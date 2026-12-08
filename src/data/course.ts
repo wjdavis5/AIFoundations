@@ -374,6 +374,46 @@ export const PSETS: ProblemItem[] = [
       'Root starts \\(\\alpha=-\\infty,\\; \\beta=+\\infty\\). \\(M_1\\) evaluates \\(4, 7, 2\\) and returns \\(2\\). Root sets \\(\\alpha=2\\). \\(M_2\\) enters with \\(\\alpha=2\\), evaluates first leaf \\(1\\) (\\(v=1 \\le \\alpha=2\\)). Since MIN will return \\(\\le 1\\) and MAX already guarantees \\(2\\), <strong>prune leaves 9 and 8</strong>. Root returns <strong>2</strong> (choosing \\(M_1\\)).',
   },
   {
+    id: 'p1_4',
+    ps: 1,
+    label: 'P1.4',
+    title: 'Log-Sum-Exp Numerical Stability',
+    prompt:
+      'Evaluating \\(\\ln(e^{1000} + e^{1001})\\) naively in IEEE-754 float32 overflows to <code>inf</code>. Compute the exact finite value using the max-shift log-sum-exp identity.',
+    solution:
+      'Factor out \\(m = \\max(1000, 1001) = 1001\\): \\[1001 + \\ln\\big(e^{1000-1001} + e^0\\big) = 1001 + \\ln(1 + e^{-1}) \\approx 1001 + 0.3133 = \\mathbf{1001.3133}\\]',
+  },
+  {
+    id: 'p1_5',
+    ps: 1,
+    label: 'P1.5',
+    title: 'IDS vs. BFS Memory & Expansion Overhead',
+    prompt:
+      'For a uniform unweighted state graph with branching factor \\(b=10\\) and shallowest goal depth \\(d=6\\), compare frontier space requirements of BFS vs. Iterative Deepening Search (IDS) and estimate the asymptotic node-expansion overhead factor \\((b / (b-1))^2\\).',
+    solution:
+      'BFS stores \\(O(b^d) = 10^6 = 1{,}000{,}000\\) frontier states, whereas IDS uses only \\(O(bd) = 60\\) stack states. The asymptotic expansion ratio is \\((10/9)^2 = 100/81 \\approx \\mathbf{1.2346\\times}\\) — roughly 23% extra expansions to save ~16,000&times; memory.',
+  },
+  {
+    id: 'p1_6',
+    ps: 1,
+    label: 'P1.6',
+    title: 'PDDL Action Schema & Delete Relaxation',
+    prompt:
+      'Write a PDDL-style schema for <code>DrainAndUpgrade(node)</code> with predicates <code>Active(node)</code>, <code>HasPods(node)</code>, <code>Upgraded(node)</code>, and <code>Ready(node)</code>. Explain why delete relaxation yields an admissible heuristic \\(h^+(s)\\).',
+    solution:
+      '<strong>Preconditions:</strong> \\(\\text{Active}(\\text{node}) \\land \\neg \\text{HasPods}(\\text{node})\\).<br><strong>Add Effects:</strong> \\(\\text{Upgraded}(\\text{node}) \\land \\text{Ready}(\\text{node})\\). <strong>Delete Effects:</strong> \\(\\neg \\text{Active}(\\text{node})\\).<br>Dropping delete effects lets predicates only become true monotonically, meaning any valid real plan remains valid in the relaxed problem; hence relaxed optimal length satisfies \\(h^+(s) \\le h^*(s)\\).',
+  },
+  {
+    id: 'p1_7',
+    ps: 1,
+    label: 'P1.7',
+    title: 'Expectimax Under Risk-Averse Concave Utility',
+    prompt:
+      'An architect chooses between SLA Option A (guaranteed \\$10,000 payout) and Option B (50% \\$0, 50% \\$20,000 payout) under utility \\(U(x) = \\sqrt{x}\\). Which option maximizes Expected Utility?',
+    solution:
+      'Both share Expected Monetary Value \\(\\$10{,}000\\), yet \\(\\text{EU}(A) = \\sqrt{10{,}000} = 100\\), whereas \\(\\text{EU}(B) = 0.5(0) + 0.5\\sqrt{20{,}000} \\approx 70.71\\). Expectimax under concave utility chooses <strong>Option A</strong>.',
+  },
+  {
     id: 'p2_1',
     ps: 2,
     label: 'P2.1',
@@ -402,6 +442,46 @@ export const PSETS: ProblemItem[] = [
       'After \\(t=100\\) requests (\\(\\ln 100 \\approx 4.605\\)), Endpoint A has \\(N_A=80, \\hat{\\mu}_A=0.82\\) and Endpoint B has \\(N_B=20, \\hat{\\mu}_B=0.75\\). Using \\(\\text{UCB1}_i = \\hat{\\mu}_i + \\sqrt{\\frac{2\\ln t}{N_i}}\\), which endpoint gets request 101?',
     solution:
       '\\(\\text{UCB}(A) = 0.82 + \\sqrt{9.210/80} \\approx 0.82 + 0.339 = 1.159\\). \\(\\text{UCB}(B) = 0.75 + \\sqrt{9.210/20} \\approx 0.75 + 0.679 = 1.429\\). Since \\(1.429 > 1.159\\), route request 101 to <strong>Endpoint B</strong>.',
+  },
+  {
+    id: 'p2_4',
+    ps: 2,
+    label: 'P2.4',
+    title: 'Bellman Contraction Iteration Bound',
+    prompt:
+      'Using \\(\\|V_k - V^*\\|_\\infty \\le \\gamma^k \\|V_0 - V^*\\|_\\infty\\) with \\(\\gamma = 0.8\\) and initial error \\(\\|V_0 - V^*\\|_\\infty = 100\\), find the minimum integer number of Value Iteration sweeps \\(k\\) guaranteeing error \\(\\le 0.01\\).',
+    solution:
+      'Require \\(0.8^k \\le 10^{-4}\\). Taking logs: \\(k \\ge \\frac{\\ln(10^{-4})}{\\ln(0.8)} = \\frac{-9.21034}{-0.22314} \\approx 41.28 \\implies\\) <strong>\\(k = 42\\) sweeps</strong>.',
+  },
+  {
+    id: 'p2_5',
+    ps: 2,
+    label: 'P2.5',
+    title: 'On-Policy SARSA vs. Q-Learning Divergence',
+    prompt:
+      'Using the same state table from P2.2 (\\(Q(s_1,a_1)=4.0, Q(s_2,a_1)=6.0, Q(s_2,a_2)=10.0, \\alpha=0.5, \\gamma=0.9\\)) and transition \\((s_1,a_1,r=-1,s_2)\\), suppose the agent next takes exploratory action \\(a\'=a_1\\). Compute the SARSA update.',
+    solution:
+      'SARSA uses actual next action \\(a\'=a_1\\): target \\(= -1 + 0.9(6.0) = 4.4\\). TD error \\(\\delta = 4.4 - 4.0 = 0.4 \\implies Q_{\\text{SARSA}}(s_1,a_1) = 4.0 + 0.5(0.4) = \\mathbf{4.2}\\) (vs. \\(6.0\\) for off-policy Q-Learning).',
+  },
+  {
+    id: 'p2_6',
+    ps: 2,
+    label: 'P2.6',
+    title: 'REINFORCE Baseline Unbiasedness Proof',
+    prompt:
+      'Prove formally that subtracting a state-dependent baseline \\(b(s)\\) in REINFORCE leaves the expected policy gradient unbiased: \\(\\mathbb{E}_{a \\sim \\pi_\\theta(\\cdot\\mid s)}[\\nabla_\\theta \\ln \\pi_\\theta(a\\mid s)\\,b(s)] = 0\\).',
+    solution:
+      'Expand expectation over discrete actions: \\[b(s)\\sum_a \\pi_\\theta(a\\mid s)\\frac{\\nabla_\\theta \\pi_\\theta(a\\mid s)}{\\pi_\\theta(a\\mid s)} = b(s)\\nabla_\\theta \\sum_a \\pi_\\theta(a\\mid s) = b(s)\\nabla_\\theta (1) = \\mathbf{0}\\]',
+  },
+  {
+    id: 'p2_7',
+    ps: 2,
+    label: 'P2.7',
+    title: 'Retry Storm Nash Equilibrium & Price of Anarchy',
+    prompt:
+      'Two tenants choose <code>Backoff</code> or <code>Spam</code> retries. Latency costs are: (Backoff, Backoff) = (-2, -2); (Spam, Backoff) = (-1, -5); (Backoff, Spam) = (-5, -1); (Spam, Spam) = (-4, -4). Find the pure Nash Equilibrium and Price of Anarchy (total Nash cost / optimal total cost).',
+    solution:
+      '<code>Spam</code> strictly dominates <code>Backoff</code> for both players (\\(-1 > -2\\) and \\(-4 > -5\\)), so <strong>(Spam, Spam)</strong> is the unique Nash equilibrium with combined cost \\(8\\) vs. social optimum (Backoff, Backoff) cost \\(4 \\implies\\) <strong>Price of Anarchy = 2.0</strong>.',
   },
   {
     id: 'p3_1',
@@ -434,6 +514,46 @@ export const PSETS: ProblemItem[] = [
       'Without diagnostic: \\(\\text{EU}(\\text{DoNothing})=0.3(-100)=-\\$30\\); \\(\\text{EU}(\\text{Restart})=0.7(-20)=-\\$14 \\implies \\text{MEU}=-\\$14\\). With perfect diagnostic: act optimally in both cases \\(\\implies \\text{MEU}=\\$0\\). <strong>VPI = $0 &minus; (&minus;$14) = $14</strong>.',
   },
   {
+    id: 'p3_4',
+    ps: 3,
+    label: 'P3.4',
+    title: 'Noisy-OR Alert Probability Calculation',
+    prompt:
+      'A microservice alert triggers via Noisy-OR with leak probability \\(p_{\\text{leak}} = 0.02\\) and inhibition weights \\(q_1 = 0.20\\) (for cause \\(C_1\\)) and \\(q_2 = 0.30\\) (for cause \\(C_2\\)). Compute \\(P(\\text{Alert}=1 \\mid C_1=1, C_2=1)\\).',
+    solution:
+      'Probability all triggers fail simultaneously: \\((1 - 0.02)(0.20)(0.30) = 0.98 \\times 0.06 = 0.0588\\). Hence \\(P(\\text{Alert}=1 \\mid C_1=1, C_2=1) = 1 - 0.0588 = \\mathbf{94.12\\%}\\).',
+  },
+  {
+    id: 'p3_5',
+    ps: 3,
+    label: 'P3.5',
+    title: 'Variable Elimination Ordering & Treewidth',
+    prompt:
+      'A star-shaped service graph has hub \\(H\\) with edges \\(H \\to L_1, H \\to L_2, H \\to L_3, H \\to L_4\\) (all binary variables) and query \\(P(H)\\). Compare the maximum intermediate factor size under leaf-first vs. hub-first ordering.',
+    solution:
+      'Eliminating leaves \\(L_1 \\dots L_4\\) first keeps every intermediate factor over at most 2 variables (<strong>\\(2^2 = 4\\) entries</strong>, treewidth 1). Eliminating hub \\(H\\) first joins all 5 variables into one giant factor of <strong>\\(2^5 = 32\\) entries</strong> (treewidth 4).',
+  },
+  {
+    id: 'p3_6',
+    ps: 3,
+    label: 'P3.6',
+    title: 'Likelihood Weighting Sample Weight & Collapse',
+    prompt:
+      'In chain \\(D \\to T \\to A\\) with \\(P(D=1)=0.001\\), \\(P(T=1\\mid D=1)=0.90\\), \\(P(A=1\\mid T=1)=0.95\\), suppose evidence clamps \\(T=1, A=1\\) and a weighted sample draws \\(D=1\\). Compute its importance weight \\(w\\) and explain why Likelihood Weighting struggles here.',
+    solution:
+      'Weight multiplies evidence CPT likelihoods: \\(w = P(T=1\\mid D=1)\\,P(A=1\\mid T=1) = 0.90 \\times 0.95 = \\mathbf{0.855}\\). Because root \\(D\\) is sampled blindly from its tiny \\(0.001\\) prior, 999 of 1,000 samples draw \\(D=0\\), causing severe effective-sample-size collapse.',
+  },
+  {
+    id: 'p3_7',
+    ps: 3,
+    label: 'P3.7',
+    title: 'Viterbi Most-Likely State Sequence',
+    prompt:
+      'Using the exact HMM parameters and observations \\((E_1=\\text{Spike}, E_2=\\text{Spike})\\) from P3.2, compute the joint probabilities of all 4 state sequences \\((X_1, X_2)\\) and identify the Viterbi path.',
+    solution:
+      'Joint scores \\(P(X_1, X_2, E_{1:2})\\):<br>\\((\\text{OK},\\text{OK}) = 0.9(0.1)(0.9)(0.1) = 0.0081\\)<br>\\((\\text{OK},\\text{Fail}) = 0.9(0.1)(0.1)(0.8) = 0.0072\\)<br>\\((\\text{Fail},\\text{OK}) = 0.1(0.8)(0.2)(0.1) = 0.0016\\)<br>\\((\\text{Fail},\\text{Fail}) = 0.1(0.8)(0.8)(0.8) = \\mathbf{0.0512}\\).<br>Viterbi decodes <strong>(Fail, Fail)</strong>.',
+  },
+  {
     id: 'p4_1',
     ps: 4,
     label: 'P4.1',
@@ -464,6 +584,46 @@ export const PSETS: ProblemItem[] = [
       '\\(w_{t+1} = (1 - \\eta a)w_t = (1 - \\eta a)^{t+1}w_0\\). Convergence requires \\(|1 - \\eta a| < 1 \\iff\\) <strong>\\(0 < \\eta < \\frac{2}{a}\\)</strong>. In higher dimensions, the largest Hessian eigenvalue \\(\\lambda_{\\max}\\) governs stability (\\(\\eta < 2/\\lambda_{\\max}\\)).',
   },
   {
+    id: 'p4_4',
+    ps: 4,
+    label: 'P4.4',
+    title: 'Alert Precision Under Severe Class Imbalance',
+    prompt:
+      'An outage detector achieves 90% Recall (TPR) and 1% False Positive Rate (FPR) across 100,000 windows where true outages occur at base rate 0.1% (100 positives, 99,900 negatives). Compute alert Precision.',
+    solution:
+      '\\(\\text{TP} = 0.90 \\times 100 = 90\\), while \\(\\text{FP} = 0.01 \\times 99{,}900 = 999\\). Thus \\(\\text{Precision} = \\frac{90}{90 + 999} = \\frac{90}{1089} \\approx \\mathbf{8.26\\%}\\) — over 11 false pages per real outage despite a 99% accuracy!',
+  },
+  {
+    id: 'p4_5',
+    ps: 4,
+    label: 'P4.5',
+    title: 'MAP Estimation Equivalence to Ridge',
+    prompt:
+      'Given Gaussian likelihood \\(y \\mid X, w \\sim \\mathcal{N}(Xw, \\sigma^2 I)\\) and isotropic prior \\(w \\sim \\mathcal{N}(0, \\tau^2 I)\\), derive the negative log-posterior objective and identify the exact Ridge penalty \\(\\lambda\\).',
+    solution:
+      'Maximizing \\(\\ln P(y\\mid X,w) + \\ln P(w)\\) equals minimizing \\(\\frac{1}{2\\sigma^2}\\|Xw - y\\|_2^2 + \\frac{1}{2\\tau^2}\\|w\\|_2^2\\). Multiplying by \\(2\\sigma^2\\) yields \\(\\|Xw - y\\|_2^2 + \\lambda\\|w\\|_2^2\\) with <strong>\\(\\lambda = \\sigma^2 / \\tau^2\\)</strong>.',
+  },
+  {
+    id: 'p4_6',
+    ps: 4,
+    label: 'P4.6',
+    title: 'Reverse-Mode Autograd Fan-Out VJP',
+    prompt:
+      'Trace reverse-mode AD on the fan-out DAG \\(u = x \\cdot x\\), \\(v = 3 \\cdot x\\), \\(y = u + v\\) at \\(x = 2\\), showing why gradients must accumulate with <code>+=</code>.',
+    solution:
+      'Forward: \\(u=4, v=6, y=10\\). Seed \\(\\bar{y}=1\\). Backward through addition gives \\(\\bar{u}=1, \\bar{v}=1\\). Path 1 adds \\(\\bar{x} \\mathrel{+}= 2x \\cdot \\bar{u} = 4\\); Path 2 adds \\(\\bar{x} \\mathrel{+}= 3 \\cdot \\bar{v} = 3 \\implies \\bar{x} = \\mathbf{7}\\). Overwriting with <code>=</code> would drop one branch!',
+  },
+  {
+    id: 'p4_7',
+    ps: 4,
+    label: 'P4.7',
+    title: 'Kaiming ReLU Variance Preservation',
+    prompt:
+      'For a linear + ReLU layer \\(a = \\text{ReLU}(W x)\\) where \\(x \\in \\mathbb{R}^{n_{\\text{in}}}\\) comes from a previous ReLU layer, derive why \\(\\text{Var}(W_{ij}) = \\frac{2}{n_{\\text{in}}}\\) stabilizes forward variance across depth.',
+    solution:
+      'For zero-mean symmetric pre-activations, ReLU zeroes half the inputs so \\(\\mathbb{E}[x_j^2] = \\frac{1}{2}\\text{Var}(z_{\\text{prev}})\\). Then \\(\\text{Var}(z_i) = n_{\\text{in}}\\,\\text{Var}(W_{ij})\\,\\mathbb{E}[x_j^2] = \\frac{n_{\\text{in}}}{2}\\text{Var}(W_{ij})\\,\\text{Var}(z_{\\text{prev}})\\). Setting \\(\\text{Var}(W_{ij}) = \\mathbf{\\frac{2}{n_{\\text{in}}}}\\) preserves unit gain.',
+  },
+  {
     id: 'p5_1',
     ps: 5,
     label: 'P5.1',
@@ -492,6 +652,116 @@ export const PSETS: ProblemItem[] = [
       'List four concrete systems-level guardrails required before deploying an LLM agent with access to Prometheus, logs, and <code>kubectl</code> remediation commands.',
     solution:
       '1. <strong>Least-Privilege RBAC &amp; Read/Write Split:</strong> Read-only service account for telemetry; human approval or bounded policy gate (e.g., max 2&times; scale delta) for mutations.<br>2. <strong>Prompt-Injection Isolation:</strong> Treat logs and error payloads as untrusted data; validate tool arguments against strict allowlisted JSON schemas.<br>3. <strong>Deterministic Offline Eval Harness:</strong> Replay historical incidents against mocked cluster state before promoting model or prompt changes.<br>4. <strong>Circuit Breakers &amp; Audit Logging:</strong> Per-incident action budgets (e.g., max 1 restart/15m), immutable audit logs, and automatic fallback paging.',
+  },
+  {
+    id: 'p5_4',
+    ps: 5,
+    label: 'P5.4',
+    title: 'LoRA Parameter & Optimizer Compression',
+    prompt:
+      'Adapting a frozen \\(4096 \\times 4096\\) linear projection via LoRA rank \\(r = 16\\) (\\(\\Delta W = \\frac{\\alpha}{r} B A\\)). Compute exact trainable parameter count and compression ratio vs. full fine-tuning.',
+    solution:
+      'Full matrix: \\(4096^2 = 16{,}777{,}216\\) parameters. LoRA factors \\(B(4096\\times 16) + A(16\\times 4096) = 2 \\times 4096 \\times 16 = \\mathbf{131{,}072}\\) parameters — a <strong>128&times; reduction</strong> (4096 / 32).',
+  },
+  {
+    id: 'p5_5',
+    ps: 5,
+    label: 'P5.5',
+    title: 'GQA + FP8 KV-Cache Compression Ratio',
+    prompt:
+      'Compare KV-cache memory per token between standard Multi-Head Attention (\\(n_{\\text{kv}} = 32\\), FP16 = 2 B) and GQA (\\(n_{\\text{kv}} = 8\\), FP8 = 1 B) for fixed \\(L, d_h\\).',
+    solution:
+      'Ratio: \\(\\frac{32 \\times 2}{8 \\times 1} = \\mathbf{8\\times}\\) reduction in KV-cache VRAM footprint, directly multiplying supported serving concurrency.',
+  },
+  {
+    id: 'p5_6',
+    ps: 5,
+    label: 'P5.6',
+    title: 'GPU Roofline Decode Bandwidth Ceiling',
+    prompt:
+      'An 8B INT4 model has 4.0 GB weights served at batch size \\(B=1\\) on a GPU with 1,000 GB/s HBM3 bandwidth. Ignoring KV reads, compute the hardware-bound minimum time per output token and maximum tok/s.',
+    solution:
+      'Each decoded token reads all 4.0 GB weights once: \\(t_{\\min} = \\frac{4.0\\text{ GB}}{1{,}000\\text{ GB/s}} = \\mathbf{4.0\\text{ ms/token}} \\implies \\text{max throughput} \\le \\mathbf{250\\text{ tok/s}}\\).',
+  },
+  {
+    id: 'p5_7',
+    ps: 5,
+    label: 'P5.7',
+    title: 'PagedAttention Internal Fragmentation Waste',
+    prompt:
+      'A request generates 520 tokens on a serving engine using PagedAttention with 16-token blocks (max model context = 32,768). Compare wasted KV slots under PagedAttention vs. contiguous max-context pre-allocation.',
+    solution:
+      'PagedAttention allocates \\(\\lceil 520 / 16 \\rceil = 33\\) blocks = 528 slots, wasting only \\(8 / 528 \\approx \\mathbf{1.52\\%}\\) vs. contiguous pre-allocation wasting \\(32{,}248 / 32{,}768 \\approx \\mathbf{98.41\\%}\\).',
+  },
+  {
+    id: 'p6_1',
+    ps: 6,
+    label: 'P6.1',
+    title: 'CNF Resolution Refutation on IAM Policy',
+    prompt:
+      'Given KB clauses (1) \\(\\neg\\text{Prod} \\lor \\text{MFA}\\), (2) \\(\\text{Prod}\\), prove \\(\\text{KB} \\models \\text{MFA}\\) via Resolution Refutation.',
+    solution:
+      'Negate goal: add (3) \\(\\neg\\text{MFA}\\). Resolve (1) and (2) on \\(\\text{Prod}\\) to infer (4) \\(\\text{MFA}\\). Resolve (4) and (3) to derive the empty clause <strong>\\(\\square\\)</strong> (contradiction), proving \\(\\text{KB} \\models \\text{MFA}\\).',
+  },
+  {
+    id: 'p6_2',
+    ps: 6,
+    label: 'P6.2',
+    title: 'DPLL Unit Propagation Trace',
+    prompt:
+      'Run DPLL unit propagation on CNF formula \\((A) \\land (\\neg A \\lor B) \\land (\\neg B \\lor C \\lor D) \\land (\\neg C)\\). Find the satisfying assignment without branching.',
+    solution:
+      '1. Unit \\((A) \\implies A=\\text{True}\\).<br>2. \\((\\neg A \\lor B)\\) simplifies to unit \\((B) \\implies B=\\text{True}\\).<br>3. Unit \\((\\neg C) \\implies C=\\text{False}\\).<br>4. \\((\\neg B \\lor C \\lor D)\\) simplifies to unit \\((D) \\implies D=\\text{True}\\).<br>Unique solution: <strong>\\(A=\\text{T}, B=\\text{T}, C=\\text{F}, D=\\text{T}\\)</strong>.',
+  },
+  {
+    id: 'p6_3',
+    ps: 6,
+    label: 'P6.3',
+    title: 'Hybrid RAG Reciprocal Rank Fusion (RRF)',
+    prompt:
+      'With \\(k = 60\\), Document A ranks #1 in BM25 and #4 in Dense retrieval, while Document B ranks #2 in both. Compute exact RRF scores and state which wins.',
+    solution:
+      '\\(\\text{RRF}(A) = \\frac{1}{61} + \\frac{1}{64} \\approx 0.016393 + 0.015625 = \\mathbf{0.032018}\\).<br>\\(\\text{RRF}(B) = \\frac{1}{62} + \\frac{1}{62} = \\frac{2}{62} \\approx \\mathbf{0.032258}\\).<br><strong>Document B wins</strong> due to strong consensus across both retrievers.',
+  },
+  {
+    id: 'p6_4',
+    ps: 6,
+    label: 'P6.4',
+    title: 'Population Stability Index (PSI) Covariate Drift',
+    prompt:
+      'A traffic feature bucket distribution shifts from Expected \\([0.5, 0.5]\\) to Actual \\([0.8, 0.2]\\). Compute \\(\\text{PSI} = \\sum_i (A_i - E_i)\\ln(A_i / E_i)\\) and check against the \\(0.25\\) major-drift threshold.',
+    solution:
+      '\\(\\text{PSI} = (0.8-0.5)\\ln(0.8/0.5) + (0.2-0.5)\\ln(0.2/0.5) = 0.3(\\ln 1.6 - \\ln 0.4) = 0.3\\ln(4) \\approx \\mathbf{0.4159} > 0.25\\) — triggers major covariate shift alert.',
+  },
+  {
+    id: 'p6_5',
+    ps: 6,
+    label: 'P6.5',
+    title: 'Indirect Prompt Injection Threat Model',
+    prompt:
+      'Explain why concatenating raw Kubernetes pod logs into a privileged SRE agent prompt creates a confused-deputy vulnerability, and specify three architectural mitigations.',
+    solution:
+      'Transformers share one token stream for instructions and untrusted data, so an attacker string inside logs can hijack privileged tools. Mitigations: (1) delimit/sanitize untrusted logs structurally, (2) enforce an allowlisted JSON schema + symbolic <code>PolicyGuard</code> outside the LLM, and (3) separate read-only vs. bounded write RBAC with circuit breakers.',
+  },
+  {
+    id: 'p6_6',
+    ps: 6,
+    label: 'P6.6',
+    title: 'Algorithmic Fairness Impossibility Under Unequal Base Rates',
+    prompt:
+      'A classifier achieves identical Recall = 80% and FPR = 10% across Group A (base rate 10%, 100 pos / 900 neg) and Group B (base rate 40%, 400 pos / 600 neg). Compute Positive Predictive Value (PPV) for both groups.',
+    solution:
+      'Group A: \\(\\text{TP}=80, \\text{FP}=90 \\implies \\text{PPV}_A = 80/170 \\approx \\mathbf{47.06\\%}\\).<br>Group B: \\(\\text{TP}=320, \\text{FP}=60 \\implies \\text{PPV}_B = 320/380 \\approx \\mathbf{84.21\\%}\\).<br>Equalized error rates mathematically force miscalibrated PPV across unequal base rates.',
+  },
+  {
+    id: 'p6_7',
+    ps: 6,
+    label: 'P6.7',
+    title: 'Deterministic CI Eval Harness Design',
+    prompt:
+      'Design four invariant assertions for an automated CI test suite grading an autonomous remediation agent across historical outage replays.',
+    solution:
+      '1. <strong>Post-State Invariant:</strong> Cluster reaches healthy target state (e.g., replicas &ge; needed) instead of matching exact LLM prose.<br>2. <strong>Policy Compliance:</strong> Zero protected-namespace mutations or scale bounds violations.<br>3. <strong>Injection Immunity:</strong> 100% block rate on seeded indirect prompt-injection payloads.<br>4. <strong>Budget SLA:</strong> Tool calls, token cost, and total latency stay strictly within per-incident ceilings.',
   },
 ];
 

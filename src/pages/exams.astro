@@ -1,0 +1,289 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { FINAL_EXAM, MIDTERM_EXAM } from '../data/exams';
+import { renderMathHtml } from '../lib/math';
+
+const renderExam = (exam: typeof MIDTERM_EXAM) => ({
+  ...exam,
+  questions: exam.questions.map((q) => ({
+    ...q,
+    promptHtml: renderMathHtml(q.prompt),
+    solutionHtml: renderMathHtml(q.solution),
+  })),
+});
+
+const exams = [renderExam(MIDTERM_EXAM), renderExam(FINAL_EXAM)];
+---
+
+<BaseLayout title="Midterm & Final Exams — AI 201-S">
+  <div class="space-y-6">
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+      <div>
+        <h1 class="text-2xl font-bold text-slate-900 dark:text-white">Self-Assessment Exams</h1>
+        <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">
+          University-rigor Midterm (90m) and Comprehensive Final (120m) with optional practice timer, verified solution keys, and local self-grading rubrics.
+        </p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" data-exam-tab="midterm" class="exam-tab-btn px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-900 dark:bg-indigo-600 text-white transition">
+          Midterm (Weeks 0–7)
+        </button>
+        <button type="button" data-exam-tab="final" class="exam-tab-btn px-4 py-2 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 transition">
+          Final Exam (Weeks 0–15)
+        </button>
+      </div>
+    </div>
+
+    {exams.map((exam, examIdx) => (
+      <section data-exam-panel={exam.id} class={`${examIdx === 0 ? '' : 'hidden'} space-y-5`}>
+        <!-- Exam Control Bar -->
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div class="space-y-1">
+            <h2 class="text-lg font-bold text-slate-900 dark:text-white">{exam.title}</h2>
+            <p class="text-xs text-slate-600 dark:text-slate-400">{exam.scope}</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3">
+            <!-- Practice Timer -->
+            <div class="flex items-center gap-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 px-3 py-2 text-xs">
+              <span data-timer-display={exam.id} class="font-mono font-bold text-slate-900 dark:text-white text-sm">
+                {String(exam.durationMinutes).padStart(2, '0')}:00
+              </span>
+              <button type="button" data-timer-start={exam.id} data-minutes={exam.durationMinutes} class="px-2 py-1 rounded bg-teal-700 hover:bg-teal-600 text-white font-semibold">
+                Start
+              </button>
+              <button type="button" data-timer-pause={exam.id} class="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 font-semibold">
+                Pause
+              </button>
+              <button type="button" data-timer-reset={exam.id} data-minutes={exam.durationMinutes} class="text-indigo-700 dark:text-indigo-400 hover:underline font-medium">
+                Reset
+              </button>
+            </div>
+
+            <!-- Live Score Summary -->
+            <div class="rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-900 px-3.5 py-2 text-xs">
+              <span class="text-slate-600 dark:text-slate-400 mr-1">Self-Score:</span>
+              <strong data-exam-score={exam.id} class="font-mono text-indigo-800 dark:text-indigo-300 text-sm">0 / {exam.totalPoints}</strong>
+              <span data-exam-band={exam.id} class="ml-2 px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 font-semibold text-slate-700 dark:text-slate-300">Ungraded</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Questions -->
+        <div class="space-y-4">
+          {exam.questions.map((q) => (
+            <article class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="px-2.5 py-0.5 rounded-md text-xs font-bold bg-indigo-50 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-300">
+                    Q{q.num} &middot; {q.points} pts
+                  </span>
+                  <span class="text-xs font-semibold text-teal-700 dark:text-teal-400">{q.topic}</span>
+                </div>
+                <label class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-400">
+                  <span>Earned:</span>
+                  <input
+                    type="number"
+                    min="0"
+                    max={q.points}
+                    step="1"
+                    placeholder="0"
+                    data-exam-input={exam.id}
+                    data-qid={q.id}
+                    data-max={q.points}
+                    class="w-16 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1 text-center font-mono text-slate-900 dark:text-white"
+                  />
+                  <span>/ {q.points}</span>
+                </label>
+              </div>
+
+              <div class="text-sm text-slate-800 dark:text-slate-200 leading-relaxed" set:html={q.promptHtml} />
+
+              <div>
+                <button
+                  type="button"
+                  data-exam-toggle={q.id}
+                  aria-expanded="false"
+                  class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition"
+                >
+                  Reveal Solution Key &amp; Rubric
+                </button>
+              </div>
+
+              <div
+                data-exam-key={q.id}
+                class="hidden rounded-xl bg-teal-50/70 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-800 p-4 space-y-2.5 text-sm text-slate-800 dark:text-slate-200 overflow-x-auto"
+              >
+                <div class="text-xs font-bold uppercase tracking-wider text-teal-800 dark:text-teal-300">Official Solution Key</div>
+                <div class="math-step" set:html={q.solutionHtml} />
+                <div class="pt-2 border-t border-teal-200/70 dark:border-teal-800/70">
+                  <div class="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1">Grading Rubric</div>
+                  <ul class="list-disc pl-5 text-xs space-y-0.5 text-slate-700 dark:text-slate-300">
+                    {q.rubric.map((r) => (
+                      <li>{r}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+    ))}
+  </div>
+</BaseLayout>
+
+<script>
+  const EXAM_KEY = 'ai201s_exams_v1';
+  let scores: Record<string, Record<string, number>> = {};
+
+  try {
+    const raw = localStorage.getItem(EXAM_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') scores = parsed;
+    }
+  } catch {}
+
+  function saveScores(): void {
+    try {
+      localStorage.setItem(EXAM_KEY, JSON.stringify(scores));
+    } catch {}
+  }
+
+  function updateExamTotals(examId: string): void {
+    const inputs = Array.from(document.querySelectorAll<HTMLInputElement>(`input[data-exam-input="${examId}"]`));
+    let sum = 0;
+    let totalMax = 0;
+    let anyEntered = false;
+    for (const inp of inputs) {
+      const max = Number.parseFloat(inp.dataset.max || '0');
+      totalMax += max;
+      const val = Number.parseFloat(inp.value);
+      if (Number.isFinite(val)) {
+        anyEntered = true;
+        sum += Math.min(max, Math.max(0, val));
+      }
+    }
+
+    const scoreEl = document.querySelector<HTMLElement>(`[data-exam-score="${examId}"]`);
+    const bandEl = document.querySelector<HTMLElement>(`[data-exam-band="${examId}"]`);
+    if (scoreEl) scoreEl.textContent = `${sum} / ${totalMax}`;
+    if (bandEl) {
+      if (!anyEntered) bandEl.textContent = 'Ungraded';
+      else if (sum >= 90) bandEl.textContent = 'A · Mastery';
+      else if (sum >= 80) bandEl.textContent = 'B · Proficient';
+      else if (sum >= 70) bandEl.textContent = 'C · Passing';
+      else bandEl.textContent = 'Review Needed';
+    }
+  }
+
+  // Restore saved scores
+  document.querySelectorAll<HTMLInputElement>('input[data-exam-input]').forEach((inp) => {
+    const examId = inp.dataset.examInput!;
+    const qid = inp.dataset.qid!;
+    const saved = scores[examId]?.[qid];
+    if (typeof saved === 'number') {
+      inp.value = String(saved);
+    }
+  });
+  ['midterm', 'final'].forEach(updateExamTotals);
+
+  document.addEventListener('input', (e) => {
+    const inp = e.target as HTMLInputElement | null;
+    if (!inp || !inp.dataset?.examInput) return;
+    const examId = inp.dataset.examInput;
+    const qid = inp.dataset.qid!;
+    const max = Number.parseFloat(inp.dataset.max || '0');
+    const rawVal = Number.parseFloat(inp.value);
+    if (!scores[examId]) scores[examId] = {};
+    if (Number.isFinite(rawVal)) {
+      const clamped = Math.min(max, Math.max(0, rawVal));
+      scores[examId][qid] = clamped;
+    } else {
+      delete scores[examId][qid];
+    }
+    saveScores();
+    updateExamTotals(examId);
+  });
+
+  // Tab switch
+  document.querySelectorAll<HTMLButtonElement>('.exam-tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.examTab!;
+      document.querySelectorAll<HTMLButtonElement>('.exam-tab-btn').forEach((b) => {
+        const active = b === btn;
+        b.className = `exam-tab-btn px-4 py-2 rounded-lg text-xs font-semibold transition ${
+          active
+            ? 'bg-indigo-900 dark:bg-indigo-600 text-white'
+            : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+        }`;
+      });
+      document.querySelectorAll<HTMLElement>('[data-exam-panel]').forEach((panel) => {
+        panel.classList.toggle('hidden', panel.dataset.examPanel !== target);
+      });
+    });
+  });
+
+  // Solution toggles
+  document.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('[data-exam-toggle]');
+    if (!btn) return;
+    const qid = btn.dataset.examToggle!;
+    const keyEl = document.querySelector<HTMLElement>(`[data-exam-key="${qid}"]`);
+    if (!keyEl) return;
+    const open = keyEl.classList.contains('hidden');
+    keyEl.classList.toggle('hidden', !open);
+    btn.setAttribute('aria-expanded', String(open));
+    btn.textContent = open ? 'Hide Solution Key & Rubric' : 'Reveal Solution Key & Rubric';
+  });
+
+  // Practice timers
+  const timers: Record<string, { remaining: number; interval?: ReturnType<typeof setInterval> }> = {};
+  const formatSec = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+
+  document.querySelectorAll<HTMLButtonElement>('[data-timer-start]').forEach((btn) => {
+    const id = btn.dataset.timerStart!;
+    const mins = Number.parseInt(btn.dataset.minutes || '90', 10);
+    timers[id] = { remaining: mins * 60 };
+    btn.addEventListener('click', () => {
+      const state = timers[id];
+      if (state.interval) return;
+      state.interval = setInterval(() => {
+        state.remaining = Math.max(0, state.remaining - 1);
+        const disp = document.querySelector(`[data-timer-display="${id}"]`);
+        if (disp) disp.textContent = formatSec(state.remaining);
+        if (state.remaining === 0 && state.interval) {
+          clearInterval(state.interval);
+          state.interval = undefined;
+        }
+      }, 1000);
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-timer-pause]').forEach((btn) => {
+    const id = btn.dataset.timerPause!;
+    btn.addEventListener('click', () => {
+      const state = timers[id];
+      if (state?.interval) {
+        clearInterval(state.interval);
+        state.interval = undefined;
+      }
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-timer-reset]').forEach((btn) => {
+    const id = btn.dataset.timerReset!;
+    const mins = Number.parseInt(btn.dataset.minutes || '90', 10);
+    btn.addEventListener('click', () => {
+      const state = timers[id];
+      if (state?.interval) {
+        clearInterval(state.interval);
+        state.interval = undefined;
+      }
+      state.remaining = mins * 60;
+      const disp = document.querySelector(`[data-timer-display="${id}"]`);
+      if (disp) disp.textContent = formatSec(state.remaining);
+    });
+  });
+</script>

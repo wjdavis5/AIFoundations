@@ -1,0 +1,167 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { withBase } from '../lib/urls';
+
+const milestones = [
+  { wk: 'Week 10', name: 'Proposal & PEAS Specification', desc: 'Define state/action/observation spaces, failure threat model, and quantitative latency/cost/quality SLAs.' },
+  { wk: 'Week 13', name: 'Architecture, Inference Sizing & Eval Prototype', desc: 'Submit GPU VRAM/roofline sizing sheet (or Bayesian/MDP model proof) plus >= 10 deterministic replay eval fixtures.' },
+  { wk: 'Week 15', name: 'Final Defense, Benchmarks & Guardrail Audit', desc: 'Ship reproducible repo passing >= 20 CI evals (including adversarial prompt-injection / drift tests) + benchmark report.' },
+];
+
+const checklist = [
+  { id: 'c_peas', label: 'Formal PEAS & mathematical formulation (Bayes Net, MDP, CSP, or Transformer architecture)' },
+  { id: 'c_threat', label: 'Threat model covering indirect prompt injection, data poisoning, or feedback-loop reward hacking' },
+  { id: 'c_guard', label: 'Symbolic policy gate (allowlisted JSON schemas, RBAC split, blast-radius bounds, circuit breaker)' },
+  { id: 'c_eval', label: 'Deterministic offline CI eval suite (>= 20 seeded test cases grading post-state invariants)' },
+  { id: 'c_sla', label: 'Roofline / VRAM capacity sheet + p50/p99 latency & cost-per-incident benchmark' },
+  { id: 'c_audit', label: 'Immutable audit trail & drift/calibration monitoring (PSI/KL + ECE)' },
+];
+
+const rubric = [
+  { area: 'Mathematical & Algorithmic Rigor', weight: '20%', bar: 'Exact derivations, complexity bounds, numerical stability (log-space / clipping), zero hand-waving.' },
+  { area: 'Production Systems Architecture', weight: '25%', bar: 'Clean state/tool boundaries, container/sandbox isolation, deterministic replayability, observability hooks.' },
+  { area: 'Safety, Policy & Guardrails', weight: '20%', bar: '100% block rate on seeded prompt-injection / destructive-mutation attacks + blast-radius circuit breakers.' },
+  { area: 'Deterministic CI Eval Harness', weight: '20%', bar: '>= 20 reproducible pytest/eval scenarios asserting post-state invariants rather than brittle string matches.' },
+  { area: 'Latency, Cost & Benchmark Evidence', weight: '15%', bar: 'Measured baseline vs. optimized throughput/VRAM/accuracy trade-offs (e.g., A* vs. UCS, FP8 vs. FP16, RRF vs. dense).' },
+];
+---
+
+<BaseLayout title="Systems AI Capstone — AI 201-S">
+  <div class="space-y-8">
+    <div class="border-b border-slate-200 dark:border-slate-800 pb-4">
+      <span class="text-xs font-bold uppercase tracking-wider text-teal-700 dark:text-teal-400">15% of Course Grade · Weeks 10–15</span>
+      <h1 class="text-2xl font-bold text-slate-900 dark:text-white mt-1">Systems AI Capstone Specification</h1>
+      <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">
+        Synthesize classical probabilistic/search foundations with modern Transformers, neuro-symbolic guards, and SRE observability into one production-grade open-source system.
+      </p>
+    </div>
+
+    <!-- Two Tracks -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <section class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 shadow-sm space-y-3">
+        <span class="px-2.5 py-0.5 rounded-md text-xs font-bold bg-indigo-50 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-300">Track A · Agentic Reliability</span>
+        <h2 class="text-lg font-bold text-slate-900 dark:text-white">Autonomous Incident Triage &amp; Remediation Copilot</h2>
+        <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+          Combine a <strong>Bayesian Network / Particle Filter RCA</strong> engine (Weeks 8–10) with <strong>Hybrid BM25 + Dense RRF runbook retrieval</strong> and a <strong>policy-guarded tool-calling loop</strong> (Weeks 14–15) operating over a local Kind/mocked cluster.
+        </p>
+        <ul class="list-disc pl-5 text-xs text-slate-700 dark:text-slate-300 space-y-1">
+          <li>Rank root-cause probabilities from partial Prometheus alerts before calling remediation tools.</li>
+          <li>Validate every mutation against an allowlisted schema + SMT/OPA-style blast-radius guard.</li>
+          <li>Prove resilience against indirect prompt injection payloads hidden inside pod logs.</li>
+        </ul>
+      </section>
+
+      <section class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 shadow-sm space-y-3">
+        <span class="px-2.5 py-0.5 rounded-md text-xs font-bold bg-teal-50 dark:bg-teal-950 text-teal-800 dark:text-teal-300">Track B · AI Inference Infrastructure</span>
+        <h2 class="text-lg font-bold text-slate-900 dark:text-white">Adaptive LLM Serving &amp; Routing Control Plane</h2>
+        <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+          Architect a local multi-tier model router and capacity controller combining <strong>UCB1 / Contextual Bandits</strong> (Week 6), <strong>KV-Cache / GPU Roofline sizing</strong> (Week 13), and <strong>PSI/KL drift &amp; calibration alarms</strong> (Week 15).
+        </p>
+        <ul class="list-disc pl-5 text-xs text-slate-700 dark:text-slate-300 space-y-1">
+          <li>Route easy queries to quantized small local models while escalating hard queries under p99 SLA budgets.</li>
+          <li>Demonstrate KV-cache memory &amp; throughput scaling across FP16 vs. FP8/INT4 or GQA configs.</li>
+          <li>Include automated rollback triggers when calibration ECE or input PSI crosses thresholds.</li>
+        </ul>
+      </section>
+    </div>
+
+    <!-- Milestones Strip -->
+    <div class="space-y-3">
+      <h2 class="text-lg font-bold text-slate-900 dark:text-white">Milestone Schedule</h2>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {milestones.map((m) => (
+          <div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-1.5 shadow-sm">
+            <div class="text-xs font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-400">{m.wk}</div>
+            <div class="font-bold text-sm text-slate-900 dark:text-white">{m.name}</div>
+            <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{m.desc}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+
+    <!-- Interactive Defense Readiness Checklist -->
+    <section class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 shadow-sm space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h2 class="text-lg font-bold text-slate-900 dark:text-white">Pre-Defense Engineering Checklist</h2>
+          <p class="text-xs text-slate-600 dark:text-slate-400">Saved locally in your browser.</p>
+        </div>
+        <span id="cap-score" class="px-3 py-1 rounded-full text-xs font-semibold bg-teal-50 dark:bg-teal-950 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800">
+          0 / {checklist.length} ready
+        </span>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        {checklist.map((item) => (
+          <label class="flex items-start gap-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 p-3 text-xs text-slate-800 dark:text-slate-200 cursor-pointer">
+            <input type="checkbox" data-cap-check={item.id} class="mt-0.5 w-4 h-4 rounded accent-teal-600 shrink-0" />
+            <span>{item.label}</span>
+          </label>
+        ))}
+      </div>
+    </section>
+
+    <!-- 100-Point Rubric -->
+    <div class="space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg font-bold text-slate-900 dark:text-white">100-Point B.S. Grading Rubric</h2>
+        <a href={withBase('labs/')} class="text-xs font-semibold text-indigo-700 dark:text-indigo-400 hover:underline">Review Lab 6 Baseline &rarr;</a>
+      </div>
+      <div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-100 dark:bg-slate-800/80 text-xs uppercase tracking-wider text-slate-600 dark:text-slate-300">
+              <tr>
+                <th class="px-4 py-3">Evaluation Dimension</th>
+                <th class="px-4 py-3">Weight</th>
+                <th class="px-4 py-3">B.S.-Level Mastery Criteria</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
+              {rubric.map((row) => (
+                <tr>
+                  <td class="px-4 py-3 font-semibold text-slate-900 dark:text-white">{row.area}</td>
+                  <td class="px-4 py-3 font-mono font-bold text-teal-700 dark:text-teal-400">{row.weight}</td>
+                  <td class="px-4 py-3 text-slate-600 dark:text-slate-300 text-xs sm:text-sm">{row.bar}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</BaseLayout>
+
+<script>
+  const CAP_KEY = 'ai201s_capstone_v1';
+  let capState: Record<string, boolean> = {};
+  try {
+    const raw = localStorage.getItem(CAP_KEY);
+    if (raw) capState = JSON.parse(raw) || {};
+  } catch {}
+
+  const boxes = Array.from(document.querySelectorAll<HTMLInputElement>('input[data-cap-check]'));
+  const scoreEl = document.getElementById('cap-score');
+
+  function syncCap(): void {
+    let done = 0;
+    boxes.forEach((b) => {
+      const checked = Boolean(capState[b.dataset.capCheck!]);
+      b.checked = checked;
+      if (checked) done++;
+    });
+    if (scoreEl) scoreEl.textContent = `${done} / ${boxes.length} ready`;
+  }
+
+  document.addEventListener('change', (e) => {
+    const inp = e.target as HTMLInputElement | null;
+    if (!inp || !inp.dataset?.capCheck) return;
+    capState[inp.dataset.capCheck] = inp.checked;
+    try {
+      localStorage.setItem(CAP_KEY, JSON.stringify(capState));
+    } catch {}
+    syncCap();
+  });
+
+  syncCap();
+</script>

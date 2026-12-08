@@ -12,21 +12,22 @@ const renderedPsets = PSETS.map((p) => ({
 
 const psFilters = [
   { id: 'all', label: `All (${PSETS.length})` },
-  { id: '1', label: 'PS 1' },
-  { id: '2', label: 'PS 2' },
-  { id: '3', label: 'PS 3' },
-  { id: '4', label: 'PS 4' },
-  { id: '5', label: 'PS 5' },
+  { id: '1', label: 'PS 1 · Math & Search' },
+  { id: '2', label: 'PS 2 · MDPs & RL' },
+  { id: '3', label: 'PS 3 · Bayes & HMMs' },
+  { id: '4', label: 'PS 4 · ML & Autograd' },
+  { id: '5', label: 'PS 5 · Transformers' },
+  { id: '6', label: 'PS 6 · Logic, RAG & Safety' },
 ];
 ---
 
-<BaseLayout title="Problem Sets 1–5 — AI 201-S">
+<BaseLayout title="Problem Sets 1–6 — AI 201-S">
   <div class="space-y-6">
     <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
       <div>
-        <h1 class="text-2xl font-bold text-slate-900 dark:text-white">Problem Sets 1–5 with Solutions</h1>
+        <h1 class="text-2xl font-bold text-slate-900 dark:text-white">Problem Sets 1–6 with Solutions</h1>
         <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">
-          Work through each problem first, then reveal the step-by-step derivation and mark it solved.
+          {PSETS.length} rigorous derivations &amp; systems problems across all course modules. Work through each problem first, then reveal the verified step-by-step solution.
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2">

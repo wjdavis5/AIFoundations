@@ -188,6 +188,68 @@ def verify_psets_and_kv_calculator() -> None:
     assert int(avail_gib // gib_per_req) == 16
 
 
+def verify_expanded_psets_and_exams() -> None:
+    # P1.4 Log-Sum-Exp
+    lse = 1001.0 + math.log(math.exp(-1.0) + 1.0)
+    assert f"{lse:.4f}" == "1001.3133"
+    # P1.5 IDS overhead
+    assert f"{(10 / 9) ** 2:.4f}" == "1.2346"
+    # P1.7 Concave utility
+    assert math.sqrt(10000) == 100.0 and 0.5 * math.sqrt(20000) < 100.0
+    # P2.4 Contraction bound
+    k_req = math.ceil(math.log(1e-4) / math.log(0.8))
+    assert k_req == 42
+    # P2.5 SARSA vs Q
+    sarsa_q = 4.0 + 0.5 * ((-1.0 + 0.9 * 6.0) - 4.0)
+    assert math.isclose(sarsa_q, 4.2)
+    # P3.4 Noisy-OR
+    p_alert = 1.0 - (1.0 - 0.02) * 0.20 * 0.30
+    assert f"{p_alert * 100:.2f}" == "94.12"
+    # P3.6 LW weight
+    assert math.isclose(0.90 * 0.95, 0.855)
+    # P3.7 Viterbi joint paths
+    j_ok_ok = 0.9 * 0.1 * 0.9 * 0.1
+    j_fail_fail = 0.1 * 0.8 * 0.8 * 0.8
+    assert j_fail_fail > j_ok_ok and math.isclose(j_fail_fail, 0.0512)
+    # P4.4 Imbalanced Precision
+    tp, fp = 90, 999
+    assert f"{(tp / (tp + fp)) * 100:.2f}" == "8.26"
+    # P4.6 Autograd fan-out
+    assert 2 * 2 + 3 == 7
+    # P5.4 LoRA compression
+    assert (4096 * 4096) // (2 * 4096 * 16) == 128
+    # P5.6 Roofline decode
+    assert math.isclose(4.0 / 1000.0, 0.004) and 1000 / 4.0 == 250.0
+    # P5.7 PagedAttention waste
+    blocks = math.ceil(520 / 16)
+    assert blocks == 33 and f"{(8 / (blocks * 16)) * 100:.2f}" == "1.52"
+    # P6.3 RRF ranking
+    rrf_a = 1 / 61 + 1 / 64
+    rrf_b = 2 / 62
+    assert rrf_b > rrf_a and f"{rrf_a:.6f}" == "0.032018" and f"{rrf_b:.6f}" == "0.032258"
+    # P6.4 PSI drift
+    psi = (0.8 - 0.5) * math.log(0.8 / 0.5) + (0.2 - 0.5) * math.log(0.2 / 0.5)
+    assert f"{psi:.4f}" == "0.4159" and psi > 0.25
+    # P6.6 Fairness PPV mismatch
+    assert f"{(80 / 170) * 100:.2f}" == "47.06"
+    assert f"{(320 / 380) * 100:.2f}" == "84.21"
+    # Midterm M3, M4, M5, M7
+    assert 9 ** 6 == 531441 and 9 ** 3 == 729
+    assert math.isclose(6.0 / (1.0 - 0.5), 12.0)
+    assert math.isclose(2.0 + 0.5 * ((0.0 + 0.9 * 10.0) - 2.0), 5.5)
+    assert math.isclose(2.0 + 0.5 * ((0.0 + 0.9 * 4.0) - 2.0), 2.8)
+    assert f"{502.0 + math.log(math.exp(-2.0) + 1.0):.4f}" == "502.1269"
+    # Final F2, F5, F6, F7, F9
+    assert math.ceil(math.log(1e-3) / math.log(0.9)) == 66
+    assert f"{(400 / 2390) * 100:.2f}" == "16.74"
+    w1, w2 = 1.0, 2.0
+    u = w1 * w2 + w1
+    assert u ** 2 == 9.0 and 2 * u * (w2 + 1) == 18.0 and 2 * u * w1 == 6.0
+    assert (2 * 40 * 4 * 128 * 1) // 1024 == 40
+    assert math.isclose((40 * 1024 * 16384) / (1024 ** 3), 0.625)
+    assert (1 / 61 + 1 / 65) > (2 / 63)
+
+
 if __name__ == "__main__":
     verify_example_1_astar()
     verify_example_2_mdp()
@@ -195,4 +257,5 @@ if __name__ == "__main__":
     verify_example_4_logreg()
     verify_example_5_attention()
     verify_psets_and_kv_calculator()
-    print("All worked examples, problem sets, and calculator formulas verified.")
+    verify_expanded_psets_and_exams()
+    print("All worked examples, problem sets, exams, and calculator formulas verified.")

@@ -12,6 +12,8 @@ const requiredFiles = [
   'problem-sets/index.html',
   'labs/index.html',
   'playground/index.html',
+  'exams/index.html',
+  'capstone/index.html',
   'aima-map/index.html',
   '404.html',
   '.nojekyll',
@@ -102,7 +104,7 @@ const weekHtmlPages = Array.from(
   (_, w) => `weeks/week-${String(w).padStart(2, '0')}/index.html`
 );
 
-for (const katexPage of ['examples/index.html', 'problem-sets/index.html', ...weekHtmlPages]) {
+for (const katexPage of ['examples/index.html', 'problem-sets/index.html', 'exams/index.html', ...weekHtmlPages]) {
   const content = readFileSync(join(distDir, katexPage), 'utf8');
   if (!content.includes('class="katex"')) {
     throw new Error(`Expected KaTeX-rendered math in ${katexPage}`);

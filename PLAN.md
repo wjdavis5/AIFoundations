@@ -146,14 +146,14 @@ The curriculum preserves a disciplined **15-week semester arc** augmented by a s
   - [x] **Causal Attention Heatmap & GPU Roofline / KV-Cache Planner:** Upgraded KV-Cache VRAM Planner with INT4 KV precision, PagedAttention blocks, prefill vs. decode roofline intensity, and live Causal Attention softmax heatmap.
   - [x] Unit-tested TypeScript simulation core (`src/lib/simulators.ts` + `scripts/verify-simulators.mjs`) wired into CI.
 
-### Phase 6 — Problem Sets, Concept Checks, Exams & Capstone
+### Phase 6 — Problem Sets, Concept Checks, Exams & Capstone *(Completed)*
 **Goal:** Provide university-grade mastery verification and a portfolio-worthy capstone.
 - **Deliverables:**
-  - Expand Problem Sets from 15 items to **6 full Problem Sets (~42+ multi-part problems)** covering every module including Classical Planning, SAT/SMT, Statistical ML, and AI Reliability — each with written derivations and verified numerical solutions.
-  - Interactive **Per-Week Active Recall Quizzes** (instant feedback + explanations, stored locally).
-  - **Midterm Exam (Weeks 1–7)** and **Comprehensive Final Exam (Weeks 1–15)** with timed practice mode, detailed solution key, and self-grading rubric.
-  - **Capstone Project Specification & Architecture Review Guide:** End-to-end engineering project specification (e.g., *Autonomous Incident Triage & Remediation Copilot* or *Hybrid Probabilistic-Agentic Infrastructure Optimizer*) complete with threat model, eval harness requirements, latency/cost SLA budget, and grading rubric.
-- **Exit Criteria:** Every exam and problem set computation verified by script; Capstone rubric reviewed against B.S. degree standards.
+  - [x] Expanded Problem Sets from 15 items to **6 full Problem Sets (42 verified problems)** (`P1.1`–`P6.7`) covering all modules including Math Stability, PDDL, Game Theory, Treewidth, Statistical ML, Roofline/PagedAttention, SAT/RRF, and Fairness/Drift.
+  - [x] Interactive **Per-Week Active Recall Quizzes** (`QuickCheck.astro`, stored locally) across all 16 weeks.
+  - [x] **Midterm Exam (Weeks 0–7)** and **Comprehensive Final Exam (Weeks 0–15)** (`/exams/`) with interactive practice timers, official solution keys, and 100-point self-grading rubrics.
+  - [x] **Capstone Project Specification & Architecture Review Guide** (`/capstone/`): dual-track engineering specifications, threat modeling, pre-defense checklist, and 100-point B.S. rubric.
+- **Exit Criteria:** Every exam and problem set computation verified by `scripts/verify-math.py`; Capstone rubric aligned with B.S. degree standards.
 
 ### Phase 7 — Polish, Accessibility, LaTeX/PDF Sync & Community Readiness
 **Goal:** Ship a publication-grade, maintainable open-source educational resource.

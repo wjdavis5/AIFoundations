@@ -19,10 +19,12 @@ const pathname = Astro.url.pathname.replace(/\/+$/, '') || '/';
 
 const navItems = [
   { label: 'Syllabus', href: withBase('/'), match: (p: string) => p === withBase('/').replace(/\/$/, '') || p.includes('/weeks/') },
-  { label: 'Worked Examples', href: withBase('examples/'), match: (p: string) => p.endsWith('/examples') },
+  { label: 'Examples', href: withBase('examples/'), match: (p: string) => p.endsWith('/examples') },
   { label: 'Problem Sets', href: withBase('problem-sets/'), match: (p: string) => p.endsWith('/problem-sets') },
-  { label: 'Labs & Calculators', href: withBase('labs/'), match: (p: string) => p.endsWith('/labs') },
+  { label: 'Labs', href: withBase('labs/'), match: (p: string) => p.endsWith('/labs') },
   { label: 'Playground', href: withBase('playground/'), match: (p: string) => p.endsWith('/playground') },
+  { label: 'Exams', href: withBase('exams/'), match: (p: string) => p.endsWith('/exams') },
+  { label: 'Capstone', href: withBase('capstone/'), match: (p: string) => p.endsWith('/capstone') },
   { label: 'AIMA Map', href: withBase('aima-map/'), match: (p: string) => p.endsWith('/aima-map') },
 ];
 ---
@@ -69,14 +71,14 @@ const navItems = [
             </div>
           </a>
 
-          <nav class="hidden md:flex items-center gap-1" aria-label="Primary">
+          <nav class="hidden lg:flex items-center gap-0.5" aria-label="Primary">
             {navItems.map((item) => {
               const active = item.match(pathname);
               return (
                 <a
                   href={item.href}
                   aria-current={active ? 'page' : undefined}
-                  class={`px-3 py-2 rounded-lg text-sm font-medium transition ${
+                  class={`px-2.5 py-1.5 rounded-lg text-xs xl:text-sm font-medium transition whitespace-nowrap ${
                     active
                       ? 'bg-indigo-900 dark:bg-indigo-600 text-white'
                       : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -132,7 +134,7 @@ const navItems = [
               type="button"
               aria-label="Open menu"
               aria-expanded="false"
-              class="md:hidden p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              class="lg:hidden p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <line x1="4" x2="20" y1="12" y2="12"></line>
@@ -143,7 +145,7 @@ const navItems = [
           </div>
         </div>
 
-        <div id="mobile-nav" class="hidden md:hidden pb-3 pt-1 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-1.5">
+        <div id="mobile-nav" class="hidden lg:hidden pb-3 pt-1 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-1.5">
           {navItems.map((item) => {
             const active = item.match(pathname);
             return (
