@@ -1,0 +1,437 @@
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[margin=20mm]{geometry}
+\usepackage{charter}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs,tabularx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{fancyhdr}
+\usepackage{microtype}
+
+\definecolor{primary}{RGB}{24, 62, 108}
+\definecolor{accent}{RGB}{15, 118, 110}
+\definecolor{codebg}{RGB}{246, 248, 250}
+\definecolor{codeframe}{RGB}{210, 218, 226}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=primary,
+  urlcolor=primary,
+  citecolor=primary,
+  pdftitle={AI 201-S: Foundations of Artificial Intelligence (Systems and Engineering Edition)},
+  pdfauthor={Undergraduate B.S. in AI Curriculum}
+}
+
+\setlength{\parskip}{6pt plus 2pt minus 1pt}
+\setlength{\parindent}{0pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small\color{gray}AI 201-S: Foundations of Artificial Intelligence (Systems Edition)}
+\rhead{\small\color{gray}15-Week Syllabus, Worked Examples \& Problem Sets}
+\cfoot{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\lstset{
+  language=Python,
+  basicstyle=\ttfamily\small,
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{codeframe},
+  keywordstyle=\color{primary}\bfseries,
+  commentstyle=\color{accent}\itshape,
+  stringstyle=\color{purple!70!black},
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  xleftmargin=4pt,
+  xrightmargin=4pt,
+  aboveskip=6pt,
+  belowskip=6pt
+}
+
+\newcommand{\takeaway}[2]{%
+  \vspace{4pt}\noindent\colorbox{primary!7}{%
+    \parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+      \vspace{3pt}\textbf{\color{primary}#1:}\hspace{0.5em}#2\vspace{3pt}%
+    }%
+  }\vspace{6pt}%
+}
+
+\newcommand{\solbox}[1]{%
+  \vspace{3pt}\noindent\colorbox{accent!6}{%
+    \parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+      \vspace{3pt}\textbf{\color{accent}Solution:}\hspace{0.4em}#1\vspace{3pt}%
+    }%
+  }\vspace{6pt}%
+}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries\color{primary} AI 201-S: Foundations of Artificial Intelligence}\\[4pt]
+  {\large\color{accent} Systems \& Software Engineering Edition (15-Week Undergraduate Course)}\\[6pt]
+  {\small\color{gray} Benchmarked to CMU BSAI, MIT 6-4, UPenn BSE in AI, UC Berkeley CS 188, and Stanford CS221}
+\end{center}
+
+\takeaway{Audience \& Design Philosophy}{Designed for an experienced practitioner with 20 years in software development and systems administration. Introductory Python, Git, Linux tooling, and basic data structures are omitted. Every mathematical and algorithmic concept is anchored directly to production systems intuition---network routing, cluster scheduling, autoscaling under stochastic load, microservice root-cause analysis, GPU memory math, and deterministic agent harnesses.}
+
+\tableofcontents
+\newpage
+
+% =====================================================================
+\section{Course Overview, Prerequisites \& Grading}
+% =====================================================================
+
+\textbf{Level:} Core Undergraduate B.S. in AI (4 Credits: 3 hrs lecture + 1 hr lab/week, 15 weeks).\\
+\textbf{Assumed Background:} Production fluency in at least two languages (e.g., Python, Go, C/C++, Rust, or Bash), graph traversal, concurrency, Linux/networking fundamentals, and distributed systems operations.\\
+\textbf{Math On-Ramp (Self-Check in Week 0):} Vector/matrix multiplication, dot products, chain rule for partial derivatives, conditional probability, and Bayes' theorem. All derivations are written explicitly from first principles in the worked examples below.
+
+\subsection{Core Textbooks \& Primary References}
+\begin{itemize}
+  \item \textbf{Primary Text:} S. Russell \& P. Norvig, \emph{Artificial Intelligence: A Modern Approach} (4th ed., \textbf{AIMA}).
+  \item \textbf{RL Supplement (Free):} R. Sutton \& A. Barto, \emph{Reinforcement Learning: An Introduction} (2nd ed., \textbf{S\&B}).
+  \item \textbf{ML Supplement (Free):} T. Hastie, R. Tibshirani \& J. Friedman, \emph{The Elements of Statistical Learning} (\textbf{ESL}).
+  \item \textbf{Foundational Paper:} A. Vaswani et al., \emph{Attention Is All You Need} (NeurIPS 2017).
+  \item \textbf{Benchmark Curricula:} \href{https://www.cs.cmu.edu/bs-in-artificial-intelligence/curriculum}{CMU BSAI}, \href{https://eecsis.mit.edu/degree_requirements.pcgi?program=6-4}{MIT Course 6-4}, \href{https://catalog.upenn.edu/undergraduate/programs/artificial-intelligence-bse/}{UPenn BSE in AI}, \href{https://inst.eecs.berkeley.edu/~cs188/}{UC Berkeley CS 188}, and \href{https://cs221.stanford.edu/}{Stanford CS221}.
+\end{itemize}
+
+\subsection{Grading Breakdown \& AI Policy}
+\begin{table}[!htbp]
+\centering
+\begin{tabularx}{\linewidth}{l r X}
+\toprule
+\textbf{Component} & \textbf{Weight} & \textbf{Deliverable \& Rigor Standard} \\
+\midrule
+Engineering Labs (Labs 1--5) & 35\% & 7\% each; production-grade Python/PyTorch implementations verified by automated unit/benchmark suites + 1-page empirical telemetry write-up. \\
+Written Problem Sets (PS 1--5) & 15\% & 3\% each; hand derivations, complexity proofs, and numerical verification (all 5 sets and complete solutions are included in Section~\ref{sec:psets}). \\
+Midterm Assessment & 15\% & Covers Modules 1--2 (Search, CSPs, Games, MDPs, RL); closed-book with one formula sheet. \\
+Final Assessment & 20\% & Cumulative with emphasis on Modules 3--5 (Graphical Models, Statistical ML, Deep Learning, Transformers, Production Systems). \\
+Systems AI Capstone & 15\% & End-to-end deployed AI system (e.g., SRE RCA engine, local quantized LLM agent harness, or RL autoscaler) with latency/accuracy benchmarks. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{AI Coding Assistant Policy:} For Labs 1--5, disable inline AI autocomplete when writing core algorithms (A*, AC-3, Value Iteration, Variable Elimination, autograd, and self-attention) so mathematical mechanics become muscle memory. For the Systems AI Capstone, AI coding tools are unrestricted provided you document your evaluation harness and verify all metrics independently.
+
+% =====================================================================
+\section{15-Week Accelerated Syllabus (Systems-Anchored)}
+% =====================================================================
+
+\begin{table}[!htbp]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.05}
+\begin{tabularx}{\linewidth}{c X l l}
+\toprule
+\textbf{Wk} & \textbf{Module, Lecture Topics \& Systems Analogy} & \textbf{Readings} & \textbf{Deliverables} \\
+\midrule
+\textbf{1} & \textbf{Agents \& Uninformed Search:} State-space modeling; BFS, DFS, UCS (Dijkstra), Iterative Deepening. \emph{Analogy: OSPF/BGP routing \& dependency resolution.} & AIMA 1--2, 3.1--3.4 & Lab 0: PyTorch/Env Setup \\
+\textbf{2} & \textbf{Informed \& Local Search:} A* optimality, admissible vs. consistent heuristics; Hill Climbing, Simulated Annealing. \emph{Analogy: Latency-aware anycast routing.} & AIMA 3.5--3.6, 4.1 & \textbf{Lab 1 Out:} Net Router A* \\
+\textbf{3} & \textbf{Constraint Satisfaction (CSPs):} Backtracking, forward checking, AC-3 arc consistency, MRV/LCV. \emph{Analogy: Kubernetes pod scheduling \& affinity rules.} & AIMA 6.1--6.5 & Lab 1 Due; \textbf{PS 1} \\
+\textbf{4} & \textbf{Adversarial Search \& MCTS:} Minimax, Alpha-Beta pruning, Expectimax, Monte Carlo Tree Search. \emph{Analogy: Red-team/blue-team security \& worst-case SLAs.} & AIMA 5.1--5.5, 16.1--16.3 & \textbf{Lab 2 Out:} CSP Scheduler \\
+\textbf{5} & \textbf{Markov Decision Processes (MDPs):} Bellman optimality, Value Iteration, Policy Iteration, discounting. \emph{Analogy: Stochastic autoscaling \& capacity planning.} & AIMA 17.1--17.2; S\&B 3--4 & Lab 2 Due \\
+\textbf{6} & \textbf{Model-Free RL:} TD learning, Q-Learning, SARSA, $\epsilon$-greedy \& UCB1 exploration. \emph{Analogy: Adaptive load-balancing without a traffic model.} & AIMA 22.1--22.4; S\&B 6 & \textbf{Lab 3 Out:} RL Autoscaler \\
+\textbf{7} & \textbf{Approximate RL \& Midterm:} Linear function approximation, DQN stability tricks (replay buffers, target nets), policy gradients. & AIMA 22.5; S\&B 9, 13 & \textbf{PS 2}; \textbf{Midterm} \\
+\textbf{8} & \textbf{Bayesian Networks I:} Joint distributions, conditional independence, d-separation, Markov blanket. \emph{Analogy: Microservice failure propagation DAGs.} & AIMA 12, 13.1--13.2 & Lab 3 Due \\
+\textbf{9} & \textbf{Bayesian Networks II:} Exact inference (Variable Elimination); approximate inference (Likelihood Weighting, Gibbs Sampling). & AIMA 13.3--13.4 & \textbf{Lab 4 Out:} RCA Engine \\
+\textbf{10} & \textbf{Temporal Models \& Decision Theory:} HMMs, Forward-Backward, Viterbi, Particle Filtering; Value of Perfect Info (VPI). \emph{Analogy: Filtering noisy metrics.} & AIMA 14.1--14.5, 16.5--16.6 & \textbf{PS 3}; Capstone Prop. \\
+\textbf{11} & \textbf{Statistical ML Foundations:} ERM, SGD, Linear/Logistic Regression, L2/Ridge regularization, bias-variance, ROC/PR curves. & AIMA 19.1--19.6; ESL 2 & Lab 4 Due \\
+\textbf{12} & \textbf{Neural Networks \& Autograd:} MLPs, DAG backpropagation, AdamW, BatchNorm/LayerNorm, vanishing gradients. \emph{Analogy: Differentiable compute graphs.} & AIMA 21.1--21.4 & \textbf{Lab 5 Out:} Mini-GPT \\
+\textbf{13} & \textbf{Attention \& Foundation Models:} Tokenization, scaled dot-product attention, RoPE, KV-cache VRAM math, quantization (INT8/INT4), LoRA/DPO. & AIMA 24.4--24.5; Vaswani & \textbf{PS 4}; Capstone Check \\
+\textbf{14} & \textbf{Logic, RAG \& Agentic Harnesses:} Propositional/FOL resolution; tool-calling loops, sandboxing, hybrid retrieval, deterministic eval suites. & AIMA 7--8 (sel.) & Lab 5 Due \\
+\textbf{15} & \textbf{AI Safety, Governance \& Capstone:} Prompt injection, drift monitoring, fairness, feedback loops, cost/latency SLAs; final demos. & Curated SRE/Safety briefs & \textbf{PS 5}; Capstone \& Final \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Hands-On Engineering Labs (Systems Edition)}
+\begin{enumerate}
+  \item \textbf{Lab 1 --- Latency-Aware Network Router (A*):} Implement UCS and A* over a 500-node weighted datacenter topology with geographic speed-of-light heuristics; benchmark node expansions and wall-clock latency.
+  \item \textbf{Lab 2 --- Kubernetes-Style Cluster Scheduler (CSP):} Build a backtracking + AC-3 solver that places pods across nodes subject to CPU/RAM capacity, anti-affinity, and taint/toleration constraints.
+  \item \textbf{Lab 3 --- Stochastic Cluster Autoscaler (MDP/RL):} Solve a discrete-state traffic simulator exactly via Value Iteration, then train a model-free Q-Learning agent when arrival rates are unknown.
+  \item \textbf{Lab 4 --- Microservice Root-Cause Analysis (Bayes Net + HMM):} Implement Variable Elimination for alert triage across a 12-service dependency DAG, plus a Particle Filter to track hidden node degradation.
+  \item \textbf{Lab 5 --- Scratch Autograd \& Causal Mini-Transformer (PyTorch):} Build a scalar/tensor reverse-mode autograd engine in NumPy, then implement a causal multi-head self-attention block with KV-caching in PyTorch.
+\end{enumerate}
+
+% =====================================================================
+\section{Complete Worked Examples (Modules 1--5)}
+% =====================================================================
+
+\subsection{Example 1 (Module 1): A* Search Trace on a Weighted Network Topology}
+\textbf{Scenario:} Route a packet from ingress node $S$ to target node $G$ minimizing total latency (ms). Directed edge latencies are:
+\[
+(S,A)=2,\quad (S,B)=5,\quad (A,C)=4,\quad (A,B)=1,\quad (B,D)=2,\quad (C,G)=3,\quad (D,G)=4.
+\]
+Estimated remaining latency heuristic $h(n)$: $h(S)=6$, $h(A)=5$, $h(B)=4$, $h(C)=2$, $h(D)=3$, $h(G)=0$.
+
+\textbf{Step 1 --- Verify Admissibility and Consistency:}\\
+True shortest distances to $G$ are: $h^*(D)=4$, $h^*(C)=3$, $h^*(B)=6$ ($B\to D\to G$), $h^*(A)=7$ ($A\to B\to D\to G$ or $A\to C\to G$), $h^*(S)=9$. Since $h(n) \le h^*(n)$ for every node, $h$ is \textbf{admissible}. Check consistency $h(u) \le c(u,v) + h(v)$ for every edge:
+\begin{itemize}
+  \item $(S,A): 6 \le 2 + 5 = 7\;\checkmark$, \quad $(S,B): 6 \le 5 + 4 = 9\;\checkmark$, \quad $(A,B): 5 \le 1 + 4 = 5\;\checkmark$,
+  \item $(A,C): 5 \le 4 + 2 = 6\;\checkmark$, \quad $(B,D): 4 \le 2 + 3 = 5\;\checkmark$, \quad $(C,G): 2 \le 3 + 0 = 3\;\checkmark$, \quad $(D,G): 3 \le 4 + 0 = 4\;\checkmark$.
+\end{itemize}
+Because $h$ is consistent, A* Graph Search is guaranteed optimal without re-expanding closed nodes.
+
+\textbf{Step 2 --- Priority Queue Trace ($f(n) = g(n) + h(n)$):}
+\begin{enumerate}
+  \item Pop $S$ ($g=0, f=6$). Push $A(g=2, f=7)$, $B(g=5, f=9)$. Closed: $\{S\}$.
+  \item Pop $A$ ($g=2, f=7$). Neighbors: $B$ gets improved path $S\to A\to B$ with $g=3, f=7$; $C$ gets $g=6, f=8$. Closed: $\{S,A\}$.
+  \item Pop $B$ ($g=3, f=7$). Push $D(g=5, f=8)$. Closed: $\{S,A,B\}$.
+  \item Pop $C$ ($g=6, f=8$, tie-break alphabetically). Push $G(g=9, f=9)$. Closed: $\{S,A,B,C\}$.
+  \item Pop $D$ ($g=5, f=8$). Neighbor $G$ has $g=5+4=9, f=9$ (no improvement). Closed: $\{S,A,B,C,D\}$.
+  \item Pop $G$ ($g=9, f=9$). \textbf{Goal reached!} Optimal path: $S \to A \to C \to G$ (or $S \to A \to B \to D \to G$), total latency $= 9\text{ ms}$.
+\end{enumerate}
+
+\subsection{Example 2 (Module 2): MDP Value Iteration for Cluster Autoscaling}
+\textbf{Scenario:} A web cluster has two states: $H$ (Healthy) and $D$ (Degraded), discount factor $\gamma = 0.9$.
+\begin{itemize}
+  \item From $H$: only action \texttt{Wait} yields reward $R=+10$; transitions $P(H\mid H,\text{Wait})=0.8$, $P(D\mid H,\text{Wait})=0.2$.
+  \item From $D$: action \texttt{Wait} yields $R=-5$ (SLA penalty) with $P(D\mid D)=0.9, P(H\mid D)=0.1$. Action \texttt{ScaleUp} yields $R=-2$ (cloud cost) with $P(H\mid D)=0.8, P(D\mid D)=0.2$.
+\end{itemize}
+
+\textbf{Bellman Optimality Backup:} $V_{k+1}(s) = \max_{a} \left[ R(s,a) + \gamma \sum_{s'} P(s'\mid s,a) V_k(s') \right]$. Starting from $V_0(H)=0, V_0(D)=0$:
+\begin{itemize}
+  \item \textbf{Iteration 1:} $V_1(H) = 10$. For $D$: $Q_1(D,\text{Wait})=-5$, $Q_1(D,\text{ScaleUp})=-2 \implies V_1(D)=-2$.
+  \item \textbf{Iteration 2:}
+  \[
+  V_2(H) = 10 + 0.9\big(0.8(10) + 0.2(-2)\big) = 10 + 0.9(7.6) = 16.84.
+  \]
+  \[
+  Q_2(D,\text{Wait}) = -5 + 0.9\big(0.1(10)+0.9(-2)\big) = -5.72, \quad Q_2(D,\text{ScaleUp}) = -2 + 0.9(7.6) = 4.84.
+  \]
+  Thus $V_2(D) = 4.84$.
+  \item \textbf{Exact Fixed Point ($V^*$):} For candidate optimal policy $\pi^*(H)=\text{Wait}, \pi^*(D)=\text{ScaleUp}$:
+  \[
+  V(H) = 10 + 0.9\big(0.8 V(H) + 0.2 V(D)\big), \qquad V(D) = -2 + 0.9\big(0.8 V(H) + 0.2 V(D)\big).
+  \]
+  Subtracting the two equations yields $V(H) - V(D) = 12 \implies V(D) = V(H) - 12$. Substituting into the first equation:
+  \[
+  V(H) = 10 + 0.9\big(0.8 V(H) + 0.2(V(H)-12)\big) = 10 + 0.9 V(H) - 2.16 \implies 0.1 V(H) = 7.84.
+  \]
+  Hence $V^*(H) = 78.4$ and $V^*(D) = 66.4$. Checking the alternative action at $D$: $Q^*(D,\text{Wait}) = -5 + 0.9(0.1\cdot 78.4 + 0.9\cdot 66.4) = 55.84 < 66.4$, confirming $\pi^*(D)=\text{ScaleUp}$ is globally optimal.
+\end{itemize}
+
+\subsection{Example 3 (Module 3): Exact Bayesian Inference for Microservice RCA}
+\textbf{Scenario:} Consider the causal DAG $D \to T \leftarrow N$ and $T \to A$, where $D=\text{DB\_Slow}$, $N=\text{Net\_PacketLoss}$, $T=\text{API\_Timeout}$, and $A=\text{PagerAlert}$. Conditional Probability Tables (CPTs):
+\begin{itemize}
+  \item Priors: $P(D=1)=0.10$, $P(N=1)=0.05$ ($D \perp N$).
+  \item $P(T=1 \mid D,N)$: $(1,1)\to 0.95$, $(1,0)\to 0.80$, $(0,1)\to 0.70$, $(0,0)\to 0.05$.
+  \item $P(A=1 \mid T=1)=0.90$, $P(A=1 \mid T=0)=0.02$.
+\end{itemize}
+\textbf{Query:} A pager fires ($A=1$), and network telemetry confirms no packet loss ($N=0$). What is $P(D=1 \mid A=1, N=0)$?
+
+\textbf{Variable Elimination (eliminating hidden variable $T$):}
+\[
+P(D \mid A=1, N=0) \propto P(D)\,P(N=0) \sum_{t\in\{0,1\}} P(T=t \mid D, N=0)\,P(A=1 \mid T=t).
+\]
+Since $P(N=0)=0.95$ is a constant across $D\in\{0,1\}$, it cancels during normalization. Define $f(D) = P(D)\sum_t P(T=t\mid D,N=0)P(A=1\mid T=t)$:
+\begin{align*}
+f(D=1) &= 0.10 \times \big(0.80 \cdot 0.90 + 0.20 \cdot 0.02\big) = 0.10 \times (0.720 + 0.004) = 0.0724, \\
+f(D=0) &= 0.90 \times \big(0.05 \cdot 0.90 + 0.95 \cdot 0.02\big) = 0.90 \times (0.045 + 0.019) = 0.0576.
+\end{align*}
+Normalizing by $Z = 0.0724 + 0.0576 = 0.1300$:
+\[
+P(D=1 \mid A=1, N=0) = \frac{0.0724}{0.1300} \approx \mathbf{0.5569}\; (55.69\%).
+\]
+\textbf{Systems Takeaway:} Even with a strong alert ($90\%$ sensitivity) and network issues ruled out, the $10\%$ base rate means there is still a $44.3\%$ chance the database is \emph{not} the root cause (e.g., transient timeout or noisy monitor).
+
+\subsection{Example 4 (Module 4): Logistic Regression Gradient \& L2 Regularization}
+\textbf{Scenario:} Binary anomaly detector predicting $P(y=1\mid x) = \hat{y} = \sigma(w^\top x + b)$ where $\sigma(z) = (1+e^{-z})^{-1}$ and regularized loss on a single example $(x,y)$ is:
+\[
+\mathcal{L}(w,b) = -\big[y\ln \hat{y} + (1-y)\ln(1-\hat{y})\big] + \frac{\lambda}{2}\|w\|_2^2.
+\]
+Using $\sigma'(z) = \sigma(z)(1-\sigma(z)) = \hat{y}(1-\hat{y})$ and the chain rule on $z = w^\top x + b$:
+\[
+\frac{\partial \mathcal{L}}{\partial z} = -\left(\frac{y}{\hat{y}} - \frac{1-y}{1-\hat{y}}\right)\hat{y}(1-\hat{y}) = -\big(y(1-\hat{y}) - (1-y)\hat{y}\big) = \hat{y} - y.
+\]
+Therefore, the exact parameter gradients are:
+\[
+\nabla_w \mathcal{L} = (\hat{y} - y)\,x + \lambda w, \qquad \frac{\partial \mathcal{L}}{\partial b} = \hat{y} - y.
+\]
+\textbf{Numerical Check:} Let $x=[2, -1]^\top$, $y=1$, $w=[0, 0]^\top$, $b=0$, $\lambda=0.1$, learning rate $\eta=0.5$. Then $z=0$, $\hat{y}=\sigma(0)=0.5$, $\nabla_w \mathcal{L} = (0.5-1)[2,-1]^\top + 0 = [-1, 0.5]^\top$, and one SGD step updates $w \leftarrow [0,0]^\top - 0.5[-1, 0.5]^\top = [0.5, -0.25]^\top$, $b \leftarrow 0.25$.
+
+\subsection{Example 5 (Module 5): Hand-Computed Causal Scaled Dot-Product Attention}
+\textbf{Scenario:} Two-token sequence with head dimension $d_k = 4$ ($\sqrt{d_k}=2$):
+\[
+Q = \begin{bmatrix} 1 & 0 & 1 & 0 \\ 0 & 2 & 0 & 2 \end{bmatrix}, \quad
+K = \begin{bmatrix} 1 & 0 & 1 & 0 \\ 1 & 1 & 1 & 1 \end{bmatrix}, \quad
+V = \begin{bmatrix} 2 & 0 \\ 0 & 4 \end{bmatrix}.
+\]
+\begin{enumerate}
+  \item \textbf{Raw scores:} $QK^\top = \begin{bmatrix} 2 & 2 \\ 0 & 4 \end{bmatrix}$.
+  \item \textbf{Scale by $1/\sqrt{d_k} = 1/2$ and apply causal mask ($M_{12}=-\infty$):} $\tilde{S} = \begin{bmatrix} 1 & -\infty \\ 0 & 2 \end{bmatrix}$.
+  \item \textbf{Row-wise Softmax:} Row 1 is $[1.0000,\; 0.0000]$. Row 2 is $\left[\frac{e^0}{e^0+e^2},\; \frac{e^2}{e^0+e^2}\right] = \left[\frac{1}{8.3891},\; \frac{7.3891}{8.3891}\right] \approx [0.1192,\; 0.8808]$.
+  \item \textbf{Output $O = \text{softmax}(\tilde{S})V$:}
+  \[
+  O = \begin{bmatrix} 1 & 0 \\ 0.1192 & 0.8808 \end{bmatrix} \begin{bmatrix} 2 & 0 \\ 0 & 4 \end{bmatrix} \approx \begin{bmatrix} 2.0000 & 0.0000 \\ 0.2384 & 3.5232 \end{bmatrix}.
+  \]
+\end{enumerate}
+
+% =====================================================================
+\section{Complete Problem Sets with Step-by-Step Solutions}\label{sec:psets}
+% =====================================================================
+
+\subsection{Problem Set 1: Search, CSPs \& Adversarial Games}
+
+\textbf{P1.1 (Admissible but Inconsistent Heuristic):} Construct a 4-node directed graph ($S, A, B, G$) with positive edge costs where $h$ is admissible ($h(n) \le h^*(n)$ for all $n$), yet A* \emph{Graph Search} (never re-expanding closed nodes) returns a suboptimal path.
+
+\solbox{Construct edges $(S,A)=1$, $(A,B)=1$, $(S,B)=3$, and $(B,G)=10$. The optimal path is $S\to A\to B\to G$ (cost $12$), while $S\to B\to G$ is suboptimal (cost $13$). Set $h(S)=10, h(A)=11, h(B)=5, h(G)=0$. Check admissibility: $h^*(S)=12\ge 10$, $h^*(A)=11\ge 11$, $h^*(B)=10\ge 5$, $h^*(G)=0$. Notice inconsistency on $(A,B)$: $h(A)=11 > c(A,B)+h(B) = 1+5 = 6$. Trace A* Graph Search: (1) Expand $S$, push $A(g=1, f=12)$ and $B(g=3, f=8)$. (2) Pop $B$ ($f=8<12$), mark $B$ closed, push $G(g=13, f=13)$. (3) Pop $A$ ($f=12$), generate $B$ with $g=2$---ignored because $B$ is already closed! (4) Pop $G(g=13)$: suboptimal path $S\to B\to G$ (cost $13 > 12$). \emph{Fix:} Enforce consistency or allow re-opening closed nodes when a lower $g$ is found.}
+
+\textbf{P1.2 (Kubernetes Pod-Scheduling CSP with AC-3):} Three pods $P_1, P_2, P_3$ must be placed on nodes from domains $D(P_1)=\{\text{N1, N2}\}$, $D(P_2)=\{\text{N1, N2, N3}\}$, $D(P_3)=\{\text{N1}\}$. Constraints: anti-affinity $P_1 \ne P_3$, $P_2 \ne P_3$, and $P_1 \ne P_2$. Run AC-3 arc consistency to find the reduced domains.
+
+\solbox{Initialize queue with all directed arcs between constrained pairs.
+\begin{enumerate}
+  \item Revise $(P_1, P_3)$: for $P_1=\text{N1}$, no value in $D(P_3)=\{\text{N1}\}$ satisfies $P_1 \ne P_3$. Prune $\text{N1}$ from $D(P_1) \implies D(P_1)=\{\text{N2}\}$.
+  \item Revise $(P_2, P_3)$: prune $\text{N1}$ from $D(P_2) \implies D(P_2)=\{\text{N2, N3}\}$.
+  \item Revise $(P_2, P_1)$: since $D(P_1)=\{\text{N2}\}$, $P_2=\text{N2}$ has no support. Prune $\text{N2}$ from $D(P_2) \implies D(P_2)=\{\text{N3}\}$.
+  \item All remaining arcs are consistent. Unique solution found with zero backtracking: $P_1=\text{N2},\; P_2=\text{N3},\; P_3=\text{N1}$.
+\end{enumerate}}
+
+\textbf{P1.3 (Alpha-Beta Pruning):} A 2-ply game tree has a MAX root with two MIN children $M_1, M_2$. Left-to-right leaf utilities under $M_1$ are $[4, 7, 2]$ and under $M_2$ are $[1, 9, 8]$. Trace Alpha-Beta pruning and identify which leaves are pruned.
+
+\solbox{Initialize root with $\alpha=-\infty, \beta=+\infty$.
+\begin{enumerate}
+  \item Visit $M_1$ (MIN): evaluates $4 \to v=4$, $7 \to v=4$, $2 \to v=2$. Returns $2$ to MAX root. Root updates $\alpha = \max(-\infty, 2) = 2$.
+  \item Visit $M_2$ (MIN) with $\alpha=2, \beta=+\infty$: evaluates first leaf $1 \to v=1$. Since $v = 1 \le \alpha = 2$, MIN will return at most $1$, which MAX will never choose over $2$. \textbf{Prune leaves $9$ and $8$.}
+  \item Root returns minimax value $\mathbf{2}$ (choosing $M_1$).
+\end{enumerate}}
+
+\subsection{Problem Set 2: MDPs \& Reinforcement Learning}
+
+\textbf{P2.1 (Discounted Infinite Horizon):} A background worker earns reward $+5$ every step forever under a fixed policy with discount factor $\gamma = 0.8$. Compute its exact state value $V^\pi(s)$ and explain what happens as $\gamma \to 1^-$.
+
+\solbox{Using the geometric series identity: $V^\pi(s) = \sum_{t=0}^{\infty} \gamma^t R = \frac{R}{1-\gamma} = \frac{5}{1-0.8} = \mathbf{25}$. As $\gamma \to 1^-$, $V^\pi(s) \to \infty$ (diverges for continuing tasks without absorbing terminal states), which is why non-episodic control problems either enforce $\gamma < 1$ or optimize average reward per step.}
+
+\textbf{P2.2 (Q-Learning Update Trace):} An RL autoscaler has current Q-table $Q(s_1, a_1)=4.0$, $Q(s_1, a_2)=2.0$, $Q(s_2, a_1)=6.0$, $Q(s_2, a_2)=10.0$. It observes transition $(s_1, a_1, r=-1, s_2)$ with learning rate $\alpha=0.5$ and discount $\gamma=0.9$. Compute the updated $Q(s_1, a_1)$ and the TD error $\delta$.
+
+\solbox{First compute the Bellman target using the greedy next action at $s_2$:
+\[
+\text{target} = r + \gamma \max_{a'} Q(s_2, a') = -1 + 0.9 \cdot \max(6.0, 10.0) = -1 + 9.0 = 8.0.
+\]
+The TD error is $\delta = \text{target} - Q(s_1, a_1) = 8.0 - 4.0 = 4.0$. Updating $Q$:
+\[
+Q_{\text{new}}(s_1, a_1) = Q(s_1, a_1) + \alpha \delta = 4.0 + 0.5(4.0) = \mathbf{6.0}.
+\]}
+
+\textbf{P2.3 (UCB1 Exploration for Canary Routing):} An A/B router tests two model endpoints after $t=100$ total requests ($\ln 100 \approx 4.605$). Endpoint A has been called $N_A=80$ times with mean reward $\hat{\mu}_A=0.82$. Endpoint B has been called $N_B=20$ times with $\hat{\mu}_B=0.75$. Using UCB1 score $\hat{\mu}_i + \sqrt{\frac{2\ln t}{N_i}}$, which endpoint receives request 101?
+
+\solbox{Compute both upper confidence bounds:
+\[
+\text{UCB}(A) = 0.82 + \sqrt{\frac{2(4.605)}{80}} = 0.82 + \sqrt{0.1151} \approx 0.82 + 0.339 = 1.159,
+\]
+\[
+\text{UCB}(B) = 0.75 + \sqrt{\frac{2(4.605)}{20}} = 0.75 + \sqrt{0.4605} \approx 0.75 + 0.679 = 1.429.
+\]
+Since $1.429 > 1.159$, UCB1 routes request 101 to \textbf{Endpoint B} to reduce uncertainty.}
+
+\subsection{Problem Set 3: Bayesian Networks, HMMs \& Filtering}
+
+\textbf{P3.1 (D-Separation in a Systems DAG):} Given the DAG $A \to C \leftarrow B$ and $C \to D$, answer True or False for each conditional independence claim and justify briefly: (a) $A \perp B$, (b) $A \perp B \mid C$, (c) $A \perp B \mid D$, (d) $A \perp D \mid C$.
+
+\solbox{\begin{itemize}
+  \item (a) \textbf{True.} Path $A \to C \leftarrow B$ is a collider (v-structure) at $C$; since neither $C$ nor its descendant $D$ is observed, the path is blocked.
+  \item (b) \textbf{False.} Observing collider $C$ opens the path ("explaining away": knowing $C$ happened makes $A$ and $B$ compete as explanations).
+  \item (c) \textbf{False.} Observing descendant $D$ of collider $C$ also opens the path $A \to C \leftarrow B$.
+  \item (d) \textbf{True.} Path $A \to C \to D$ is a causal chain; conditioning on the middle node $C$ blocks it.
+\end{itemize}}
+
+\textbf{P3.2 (HMM Forward Filtering Step):} A server's hidden state $X_t \in \{\text{OK}, \text{Fail}\}$ has prior $P(X_1=\text{OK})=0.9$. Transition matrix: $P(\text{OK}\mid\text{OK})=0.9$, $P(\text{OK}\mid\text{Fail})=0.2$. Emission model for latency spike $E_t$: $P(E=\text{Spike}\mid\text{OK})=0.1$, $P(E=\text{Spike}\mid\text{Fail})=0.8$. Given we observe $E_1=\text{Spike}$ and $E_2=\text{Spike}$, compute the filtered belief $P(X_2=\text{Fail}\mid E_1=\text{Spike}, E_2=\text{Spike})$.
+
+\solbox{\textbf{Step 1 ($t=1$ update):}
+\[
+\tilde{P}(X_1=\text{OK}, E_1) = 0.9 \times 0.1 = 0.09, \quad \tilde{P}(X_1=\text{Fail}, E_1) = 0.1 \times 0.8 = 0.08.
+\]
+Normalizing ($Z_1=0.17$): $P(X_1=\text{OK}\mid E_1) = 9/17 \approx 0.5294$, $P(X_1=\text{Fail}\mid E_1) = 8/17 \approx 0.4706$.
+
+\textbf{Step 2 ($t=2$ prediction):}
+\begin{align*}
+P(X_2=\text{OK}\mid E_1) &= 0.9(0.5294) + 0.2(0.4706) = 0.4765 + 0.0941 = 0.5706, \\
+P(X_2=\text{Fail}\mid E_1) &= 1 - 0.5706 = 0.4294.
+\end{align*}
+\textbf{Step 3 ($t=2$ update with $E_2=\text{Spike}$):}
+\[
+\tilde{P}(\text{OK}) = 0.5706 \times 0.1 = 0.05706, \quad \tilde{P}(\text{Fail}) = 0.4294 \times 0.8 = 0.34352.
+\]
+Normalizing ($Z_2 = 0.40058$): $P(X_2=\text{Fail}\mid E_{1:2}) = \frac{0.34352}{0.40058} \approx \mathbf{0.8576}\; (85.8\%)$.}
+
+\textbf{P3.3 (Value of Perfect Information):} Before restarting a service (cost \$0 if healthy, saves \$100 if stuck, costs \$20 downtime if restarted unnecessarily), your prior is $P(\text{Stuck})=0.3$. Running a deep diagnostic trace reveals the true state with $100\%$ accuracy. What is the maximum you should pay for the diagnostic (its VPI)?
+
+\solbox{\textbf{Expected utility without diagnostic:} $\text{EU}(\text{DoNothing}) = 0.3(-100) + 0.7(0) = -\$30$; $\text{EU}(\text{Restart}) = 0.3(0) + 0.7(-20) = -\$14$. Optimal baseline action is Restart, $\text{MEU}(\emptyset) = -\$14$.\\
+\textbf{Expected utility with perfect diagnostic:} If Stuck ($0.3$), Restart $\to \$0$. If Healthy ($0.7$), DoNothing $\to \$0$. Thus $\text{MEU}(\text{Diag}) = \$0$.\\
+$\text{VPI} = \text{MEU}(\text{Diag}) - \text{MEU}(\emptyset) = 0 - (-14) = \mathbf{\$14}$.}
+
+\subsection{Problem Set 4: Statistical ML, Optimization \& Backpropagation}
+
+\textbf{P4.1 (Closed-Form Ridge Regression):} Derive the exact minimizer $\hat{w}$ of the Ridge Regression objective $J(w) = \|Xw - y\|_2^2 + \lambda\|w\|_2^2$ ($\lambda > 0$), and explain why adding $\lambda I$ guarantees numerical invertibility even when features are collinear.
+
+\solbox{Expand $J(w) = (Xw-y)^\top(Xw-y) + \lambda w^\top w = w^\top X^\top X w - 2y^\top X w + y^\top y + \lambda w^\top w$. Take the gradient with respect to $w$ and set to zero:
+\[
+\nabla_w J(w) = 2 X^\top X w - 2 X^\top y + 2\lambda w = 0 \implies (X^\top X + \lambda I) w = X^\top y \implies \hat{w} = (X^\top X + \lambda I)^{-1} X^\top y.
+\]
+Since $X^\top X$ is symmetric positive semi-definite (all eigenvalues $\mu_i \ge 0$), adding $\lambda I$ shifts every eigenvalue to $\mu_i + \lambda \ge \lambda > 0$. Thus $X^\top X + \lambda I$ is strictly positive definite, full-rank, and always invertible---preventing singular matrix crashes when telemetry features are collinear.}
+
+\textbf{P4.2 (Softmax + Cross-Entropy Gradient):} For logits $z \in \mathbb{R}^K$, predicted probabilities $\hat{y}_i = \frac{e^{z_i}}{\sum_j e^{z_j}}$, and one-hot target $y$ (with $y_c=1$), prove that $\frac{\partial \mathcal{L}}{\partial z_i} = \hat{y}_i - y_i$ for $\mathcal{L} = -\ln \hat{y}_c$.
+
+\solbox{Rewrite $\mathcal{L} = -\ln \frac{e^{z_c}}{\sum_j e^{z_j}} = -z_c + \ln\!\left(\sum_j e^{z_j}\right)$. Differentiate with respect to $z_i$:
+\[
+\frac{\partial \mathcal{L}}{\partial z_i} = -\mathbf{1}[i=c] + \frac{e^{z_i}}{\sum_j e^{z_j}} = \hat{y}_i - y_i.
+\]
+In vector form, $\nabla_z \mathcal{L} = \hat{y} - y$. This clean cancellation avoids dividing by tiny probabilities $\hat{y}_c \approx 0$ and is why PyTorch fuses \texttt{LogSoftmax} and \texttt{NLLLoss} inside \texttt{CrossEntropyLoss}.}
+
+\textbf{P4.3 (Gradient Descent Stability Bound):} For the 1D quadratic loss $f(w) = \frac{1}{2} a w^2$ ($a > 0$), find the exact range of learning rates $\eta > 0$ for which gradient descent $w_{t+1} = w_t - \eta f'(w_t)$ converges to $w^* = 0$.
+
+\solbox{Since $f'(w_t) = a w_t$, we have $w_{t+1} = w_t - \eta a w_t = (1 - \eta a) w_t = (1 - \eta a)^{t+1} w_0$. Convergence for any $w_0 \ne 0$ requires $|1 - \eta a| < 1 \iff -1 < 1 - \eta a < 1 \iff \mathbf{0 < \eta < \frac{2}{a}}$. In higher dimensions, the sharpest curvature $\lambda_{\max}(H)$ dictates the maximum stable learning rate $\eta < 2/\lambda_{\max}$, explaining why feature normalization and adaptive optimizers (Adam) dramatically speed up training.}
+
+\subsection{Problem Set 5: Transformers, Inference Systems \& AI Safety}
+
+\textbf{P5.1 (KV-Cache VRAM Capacity Planning):} You are deploying an 8B-parameter LLaMA-style model on a single 24\,GiB GPU. Model weights in INT4 occupy $\approx 5.0\text{ GiB}$ (including overhead). The architecture uses Grouped-Query Attention with $L=32$ layers, $n_{\text{kv}}=8$ KV heads, and head dimension $d_h=128$, with KV cache stored in FP16 ($2$ bytes/value). Compute the exact KV-cache memory per concurrent request at sequence length $S=8{,}192$ tokens, and determine the maximum safe batch size $B$ leaving $3.0\text{ GiB}$ for CUDA activations and runtime overhead.
+
+\solbox{Memory per token across all $L$ layers (storing both $K$ and $V$ tensors):
+\[
+\text{Bytes/token} = 2 \times L \times n_{\text{kv}} \times d_h \times 2\text{ bytes} = 2 \times 32 \times 8 \times 128 \times 2 = 131{,}072\text{ bytes} = 128\text{ KiB/token}.
+\]
+At $S = 8{,}192$ tokens per request:
+\[
+\text{KV Cache / request} = 8{,}192 \times 128\text{ KiB} = 1{,}048{,}576\text{ KiB} = \mathbf{1.0\text{ GiB}}.
+\]
+Available VRAM for KV cache: $24.0 - 5.0 - 3.0 = 16.0\text{ GiB}$. Therefore, the maximum safe batch size at full 8K context is $\mathbf{B = 16}$ concurrent requests (and techniques like PagedAttention/vLLM reclaim unused context slots dynamically).}
+
+\textbf{P5.2 (Reference PyTorch Implementation of Causal Self-Attention):} Write a clean, minimal PyTorch module implementing single-head causal scaled dot-product attention with explicit tensor shape comments.
+
+\solbox{Below is the exact reference implementation expected in Lab 5:}
+\begin{lstlisting}
+import math, torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+class CausalSelfAttention(nn.Module):
+    def __init__(self, d_model: int, max_seq_len: int):
+        super().__init__()
+        self.qkv = nn.Linear(d_model, 3 * d_model, bias=False)
+        self.proj = nn.Linear(d_model, d_model, bias=False)
+        mask = torch.tril(torch.ones(max_seq_len, max_seq_len))
+        self.register_buffer("mask", mask.view(1, max_seq_len, max_seq_len))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        B, T, C = x.shape                           # (batch, seq_len, d_model)
+        q, k, v = self.qkv(x).chunk(3, dim=-1)      # each: (B, T, C)
+        scores = (q @ k.transpose(-2, -1)) / math.sqrt(C)  # (B, T, T)
+        scores = scores.masked_fill(self.mask[:, :T, :T] == 0, float("-inf"))
+        weights = F.softmax(scores, dim=-1)         # (B, T, T)
+        return self.proj(weights @ v)               # (B, T, C)
+\end{lstlisting}
+
+\textbf{P5.3 (SRE Agent Safety \& Evaluation Design):} You are building an LLM-based incident-response agent with access to read Prometheus metrics, query logs, and execute Kubernetes remediation commands (\texttt{kubectl rollout restart}, \texttt{kubectl scale}). List four concrete systems-level guardrails required before production deployment.
+
+\solbox{\begin{enumerate}
+  \item \textbf{Least-Privilege RBAC \& Read/Write Split:} Run metric/log queries under a read-only service account; gate any state-mutating tool (\texttt{rollout restart}, \texttt{scale}) behind an explicit human-in-the-loop approval token or bounded policy engine (e.g., max replica delta $\le 2\times$).
+  \item \textbf{Prompt-Injection Isolation:} Treat untrusted log lines and error payloads as data, never instructions---strip/quote untrusted telemetry and validate all tool arguments against strict JSON schemas (allowlisted namespaces and deployment names).
+  \item \textbf{Deterministic Offline Eval Harness:} Replay historical incident transcripts against mocked cluster state, scoring tool-call precision, false-positive remediation rate, and latency before promoting any prompt or model update.
+  \item \textbf{Circuit Breakers \& Audit Logging:} Enforce per-incident action budgets (e.g., max 1 restart per 15 minutes), log every prompt, tool call, and exit code immutably, and require automatic fallback to human paging on repeated tool failures.
+\end{enumerate}}
+
+\end{document}
