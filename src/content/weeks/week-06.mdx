@@ -7,28 +7,165 @@ title: "Model-Free Reinforcement Learning"
 aima: "Ch. 22.1–22.4 (p. 789)"
 analogy: "Adaptive canary traffic routing & load-balancing without an explicit traffic model."
 deliverable: "Lab 3 Released: RL Cluster Autoscaler"
+status: "Complete B.S. Lecture"
 objectives:
-  - "Derive Temporal-Difference (TD) updates and contrast on-policy SARSA against off-policy Q-Learning."
-  - "Analyze the exploration-exploitation dilemma across $\\varepsilon$-greedy, UCB1, and Thompson Sampling."
-  - "Identify non-stationarity and delayed-feedback pitfalls when running RL against live traffic."
+  - "Contrast Monte Carlo (MC) and Temporal-Difference (TD) prediction across bias, variance, and Markov exploitation."
+  - "Derive on-policy SARSA vs. off-policy Q-Learning updates and explain Robbins-Monro convergence requirements."
+  - "Compare exploration strategies: epsilon-greedy, Optimistic Initialization, UCB1, and Thompson Sampling."
 ---
 
-## Off-Policy Q-Learning vs. On-Policy SARSA
+import Callout from '../../components/Callout.astro';
+import QuickCheck from '../../components/QuickCheck.astro';
 
-When the transition model $P(s'\mid s,a)$ and reward function are unknown, we learn action-values $Q(s,a)$ from sampled transitions $(s, a, r, s')$:
+<Callout type="aima">
+  **Master:** AIMA 4th US Ed. **Ch. 22.1–22.4** (Passive RL, Active RL, TD learning, Q-Learning, SARSA, Exploration, pp. 789–808).
+</Callout>
+
+## 1. From Known MDPs to Model-Free Learning
+
+In production infrastructure, you rarely know exact arrival transition matrices $P(s' \mid s, a)$ upfront. Instead, the controller interacts with the cluster or simulator via experience tuples $(s_t, a_t, r_{t+1}, s_{t+1})$ and updates value estimates directly:
+
+- **Monte Carlo (MC):** Waits until episode end to compute full empirical return $G_t$, updating $V(s_t) \leftarrow V(s_t) + \alpha[G_t - V(s_t)]$. **Zero bias, high variance**, fails in non-episodic (continuing) servers.
+- **TD(0) Bootstrapping:** Updates immediately after *one* step using the current estimate $V(s_{t+1})$:
 
 $$
-Q(s,a) \leftarrow Q(s,a) + \alpha \Big[\underbrace{r + \gamma \max_{a'} Q(s',a')}_{\text{TD target (Q-Learning)}} - Q(s,a)\Big]
+\delta_t = \underbrace{r_{t+1} + \gamma V(s_{t+1})}_{\text{TD target}} - V(s_t), \qquad V(s_t) \leftarrow V(s_t) + \alpha \delta_t
 $$
 
-**SARSA** replaces $\max_{a'} Q(s',a')$ with $Q(s',a')$ using the actual next exploratory action $a'$, making SARSA safer when exploratory actions carry real outage penalties.
+TD(0) has **lower variance** and converges to the maximum-likelihood Markov model certainty-equivalent estimate rather than the raw empirical average.
 
-## Bandit Exploration (UCB1)
+---
 
-For adaptive canary routing over $N_i$ samples with empirical success $\hat{\mu}_i$ after $t$ total requests:
+## 2. On-Policy SARSA vs. Off-Policy Q-Learning
+
+Because estimating $V(s)$ alone isn't enough to choose actions without $P(s' \mid s, a)$, model-free control learns action-values $Q(s, a)$:
+
+| Method | Update Rule | Policy Role |
+| :--- | :--- | :--- |
+| **SARSA** (On-policy) | $Q(s,a) \leftarrow Q(s,a) + \alpha\big[r + \gamma Q(s', a') - Q(s,a)\big]$ | Evaluates the *same* $\varepsilon$-greedy behavior policy (including exploration risks) |
+| **Q-Learning** (Off-policy) | $Q(s,a) \leftarrow Q(s,a) + \alpha\big[r + \gamma \max_{a'} Q(s', a') - Q(s,a)\big]$ | Learns $Q^*$ directly regardless of exploratory actions taken |
+
+### Robbins-Monro Convergence Conditions
+Tabular Q-Learning converges to $Q^*$ with probability 1 iff every $(s, a)$ pair is visited infinitely often and the learning-rate schedule $\alpha_t$ satisfies:
 
 $$
-\text{UCB1}_i = \hat{\mu}_i + \sqrt{\frac{2\ln t}{N_i}}
+\sum_{t=1}^{\infty} \alpha_t = \infty \quad \text{(updates remain large enough to overcome initial bias)}, \qquad \sum_{t=1}^{\infty} \alpha_t^2 \lt  \infty \quad \text{(variance eventually vanishes)}
 $$
 
-- Work through exact updates in **Problem P2.2** (Q-Learning) and **Problem P2.3** (UCB1 canary routing).
+For example, $\alpha_t = 1 / N(s, a)$ satisfies both; a fixed constant $\alpha$ tracks non-stationary drift without strictly converging to zero variance.
+
+<div class="not-prose my-5">
+  <svg viewBox="0 0 720 175" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="Cliff-walking safety contrast between SARSA safe margin and Q-Learning optimal cliff-edge policy">
+    <rect x="20" y="20" width="680" height="135" rx="10" class="fill-slate-50 dark:fill-slate-900 stroke-slate-300 dark:stroke-slate-700" stroke-width="1.5" />
+    <text x="38" y="44" class="fill-slate-900 dark:fill-slate-100 text-[12px] font-bold">On-Policy Safety vs. Off-Policy Optimality ("Canary Blast-Radius Cliff")</text>
+
+    <rect x="140" y="108" width="440" height="32" rx="4" class="fill-red-100 dark:fill-red-950/60 stroke-red-400 dark:stroke-red-700" stroke-width="1.2" />
+    <text x="360" y="128" text-anchor="middle" class="fill-red-800 dark:fill-red-300 text-[11px] font-bold">OUTAGE CLIFF (SLA Violation Penalty = -100)</text>
+
+    <circle cx="90" cy="124" r="12" class="fill-indigo-600" />
+    <text x="90" y="128" text-anchor="middle" class="fill-white text-[10px] font-bold">Start</text>
+    <circle cx="630" cy="124" r="12" class="fill-teal-600" />
+    <text x="630" y="128" text-anchor="middle" class="fill-white text-[10px] font-bold">Goal</text>
+
+    <path d="M 90 112 L 90 94 L 630 94 L 630 112" fill="none" class="stroke-indigo-600 dark:stroke-indigo-400" stroke-width="2.5" stroke-dasharray="5 3" />
+    <text x="360" y="88" text-anchor="middle" class="fill-indigo-700 dark:fill-indigo-300 text-[11px] font-semibold">Q-Learning (Optimal path: hugs edge — assumes epsilon -&gt; 0 later)</text>
+
+    <path d="M 90 112 L 90 58 L 630 58 L 630 112" fill="none" class="stroke-teal-600 dark:stroke-teal-400" stroke-width="2.5" />
+    <text x="360" y="52" text-anchor="middle" class="fill-teal-700 dark:fill-teal-300 text-[11px] font-semibold">SARSA (Safe online buffer: avoids cliff while exploring live)</text>
+  </svg>
+</div>
+
+---
+
+## 3. Multi-Armed Bandits &amp; Principled Exploration
+
+In stateless adaptive traffic routing (choosing backend $i \in \{1, \dots, K\}$ per request), greedy exploitation gets stuck on whichever endpoint happened to look lucky on request 1:
+- **$\varepsilon$-greedy:** Uniform random action with probability $\varepsilon$ (wastes exploration equally across terrible backends).
+- **UCB1 (Upper Confidence Bound):** Selects $\arg\max_i \left[\hat{\mu}_i + \sqrt{\frac{2 \ln t}{N_i}}\right]$, achieving $O(\ln T)$ cumulative regret—provably near-optimal!
+- **Thompson Sampling:** Samples $\theta_i \sim \text{Posterior}_i$ (e.g., $\text{Beta}(\alpha_i, \beta_i)$ for Bernoulli success/failure) and picks $\arg\max_i \theta_i$. Naturally handles delayed batch telemetry updates.
+
+---
+
+## 4. Systems Engineering Translation
+
+| Model-Free RL Concept | Production Systems Analog |
+| :--- | :--- |
+| TD error $\delta_t$ | Real-time surprise signal between actual SLA outcome and expected cost |
+| SARSA vs. Q-Learning | Safe live online tuning (SARSA) vs. offline trace training (Q-Learning) |
+| UCB1 / Thompson Sampling | Adaptive multi-region canary routing &amp; shadow traffic allocation |
+| Constant $\alpha$ vs. decaying $\alpha_t$ | Adapting to diurnal load shifts vs. converging on stationary traffic |
+
+---
+
+## 5. Reference Python: Tabular Q-Learning Agent
+
+```python
+import random
+from collections import defaultdict
+from typing import Dict, List, Tuple
+
+class QLearningAgent:
+    def __init__(self, actions: List[str], alpha: float = 0.2, gamma: float = 0.9, eps: float = 0.1):
+        self.actions = actions
+        self.alpha = alpha
+        self.gamma = gamma
+        self.eps = eps
+        self.q: Dict[Tuple[object, str], float] = defaultdict(float)
+
+    def act(self, state, explore: bool = True) -> str:
+        if explore and random.random() < self.eps:
+            return random.choice(self.actions)
+        return max(self.actions, key=lambda a: self.q[(state, a)])
+
+    def update(self, s, a: str, r: float, s_next, done: bool) -> float:
+        best_next = 0.0 if done else max(self.q[(s_next, ap)] for ap in self.actions)
+        target = r + self.gamma * best_next
+        td_error = target - self.q[(s, a)]
+        self.q[(s, a)] += self.alpha * td_error
+        return td_error
+```
+
+<Callout type="failure-mode" title="Production Failure Mode: Maximization Bias &amp; Non-Stationarity">
+  Standard Q-Learning uses $\max_{a'} Q(s', a')$ over noisy empirical estimates; by Jensen's inequality ($\mathbb{E}[\max_a X_a] \ge \max_a \mathbb{E}[X_a]$), random noise creates positive **maximization bias** toward erratic endpoints. **Double Q-Learning** decouples selection from evaluation using two tables ($Q_A, Q_B$). Worse, deploying $\varepsilon$-greedy directly on production traffic can route bursts into unhealthy pods unless gated behind hard circuit breakers.
+</Callout>
+
+## 6. Free Reference Resources
+
+- **UC Berkeley CS 188 — Lecture 12 &amp; 13: Reinforcement Learning:** [inst.eecs.berkeley.edu/~cs188](https://inst.eecs.berkeley.edu/~cs188/)
+- **Sutton &amp; Barto (2nd Ed.) — Ch. 2 (Bandits), Ch. 5 (MC), Ch. 6 (TD):** [incompleteideas.net/book/the-book-2nd.html](http://incompleteideas.net/book/the-book-2nd.html)
+
+<QuickCheck
+  quizId="w6"
+  questions={[
+    {
+      prompt: String.raw`In SARSA vs. Q-Learning during live online exploration with constant \(\varepsilon = 0.1\), which algorithm automatically learns a safer buffer away from catastrophic states?`,
+      options: [
+        String.raw`Q-Learning, because its \(\max\) backup ignores exploratory penalties.`,
+        String.raw`SARSA, because its target \(Q(s', a')\) incorporates the actual exploratory actions \(a'\) chosen by the \(\varepsilon\)-greedy policy.`,
+        String.raw`Neither; both always learn identical policies.`,
+      ],
+      answer: 1,
+      explanation: String.raw`SARSA is on-policy: if \(\varepsilon\)-greedy exploration occasionally slips near an outage cliff, SARSA prices that risk directly into \(Q(s, a)\).`,
+    },
+    {
+      prompt: String.raw`Why do Monte Carlo updates suffer zero bootstrapping bias compared to TD(0), yet often train slower in practice?`,
+      options: [
+        String.raw`MC waits for full episode returns \(G_t\), which accumulate variance across every future stochastic transition.`,
+        String.raw`MC requires knowing the exact transition matrix \(P(s' \mid s,a)\).`,
+        String.raw`TD(0) uses a larger learning rate than MC.`,
+      ],
+      answer: 0,
+      explanation: String.raw`\(\mathbb{E}[G_t] = V^\pi(s_t)\) is unbiased, but summing many random steps inflates variance; TD(0) trades small initial bias for low-variance single-step updates.`,
+    },
+    {
+      prompt: String.raw`Why does UCB1 outperform fixed \(\varepsilon\)-greedy on multi-armed bandit canary routing?`,
+      options: [
+        String.raw`UCB1 stops checking all arms after 10 requests.`,
+        String.raw`UCB1 directs exploration toward uncertain arms via \(\sqrt{2\ln t / N_i}\) instead of wasting uniform random traffic on clearly poor backends.`,
+        String.raw`UCB1 assumes deterministic zero-variance latency.`,
+      ],
+      answer: 1,
+      explanation: String.raw`UCB1 scales exploration inversely with \(\sqrt{N_i}\), achieving logarithmic \(O(\ln T)\) regret vs. linear \(\Omega(T)\) regret for constant-\(\varepsilon\) greedy.`,
+    },
+  ]}
+/>

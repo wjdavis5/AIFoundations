@@ -7,24 +7,202 @@ title: "Bayesian Networks I: Structure"
 aima: "Ch. 12 (p. 385), Ch. 13.1–13.2 (p. 412)"
 analogy: "Microservice failure-propagation DAGs & cascading outage modeling."
 deliverable: "Lab 3 Due"
+status: "Complete B.S. Lecture"
 objectives:
-  - "Factorize full joint distributions compactly using Bayesian Network DAG semantics."
-  - "Evaluate conditional independence via d-separation across chains, forks, and colliders (explaining away)."
-  - "Identify a node's Markov Blanket (parents, children, and children's other parents)."
+  - "Factorize full joint distributions cleanly via Directed Acyclic Graph (DAG) semantics."
+  - "Analyze conditional independence using d-separation across chains, forks, and colliders (explaining away)."
+  - "Derive a node's Markov Blanket and explain Noisy-OR parameterization for microservice alerts."
 ---
 
-## Compact Joint Factorization
+import Callout from '../../components/Callout.astro';
+import QuickCheck from '../../components/QuickCheck.astro';
 
-A joint table over $N$ binary failure alerts requires $2^N - 1$ parameters. A Bayesian Network DAG factorizes the joint distribution via local conditional probability tables (CPTs):
+<Callout type="aima">
+  **Master:** AIMA 4th US Ed. **Ch. 12** (Probability axioms, Bayes' rule, joint inference, pp. 385–411) and **Ch. 13.1–13.2** (Bayesian Network syntax, semantics, conditional independence, d-separation, pp. 412–424).
+</Callout>
+
+## 1. Compact Joint Factorization via DAGs
+
+A full joint probability table over $N = 30$ binary microservice alerts needs $2^{30} - 1 \approx 1.07 \times 10^9$ floats—impossible to estimate or store. A **Bayesian Network** encodes local conditional independence in a **DAG** where every node $X_i$ is conditionally independent of its non-descendants given its parents $\text{Pa}(X_i)$:
 
 $$
-P(X_1, \dots, X_N) = \prod_{i=1}^{N} P(X_i \mid \text{Parents}(X_i))
+P(X_1, \dots, X_N) = \prod_{i=1}^{N} P\big(X_i \mid \text{Pa}(X_i)\big)
 $$
 
-## D-Separation Triples (Causal vs. Explaining Away)
+If each service depends on at most $k$ upstream parents, storage drops exponentially from $O(2^N)$ down to **$O(N \cdot 2^k)$**.
 
-For any undirected path between $A$ and $B$:
-- **Chain ($A \to C \to B$) & Fork ($A \leftarrow C \to B$):** Unblocked by default; **blocked** when $C$ is observed.
-- **Collider ($A \to C \leftarrow B$):** **Blocked** when neither $C$ nor any descendant of $C$ is observed; **unblocked** ("explaining away") as soon as $C$ (or a descendant) is observed.
+---
 
-Test your intuition on **Problem P3.1** and see explaining away live in the **Microservice RCA Bayes Net** sandbox!
+## 2. D-Separation: Reading Independence from Topology
+
+To test whether $X \perp Y \mid E$ holds in *every* distribution compatible with a DAG, inspect every undirected path between $X$ and $Y$ using **three fundamental 3-node triples** (also called Bayes Ball rules):
+
+<div class="not-prose my-5">
+  <svg viewBox="0 0 720 185" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="Three Bayesian Network d-separation triples: Chain, Fork, and Collider">
+    <defs>
+      <marker id="arrow-w8" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" class="fill-indigo-700 dark:fill-indigo-400" />
+      </marker>
+    </defs>
+
+    <rect x="16" y="18" width="215" height="150" rx="10" class="fill-slate-50 dark:fill-slate-900 stroke-slate-300 dark:stroke-slate-700" stroke-width="1.5" />
+    <text x="123" y="42" text-anchor="middle" class="fill-slate-900 dark:fill-slate-100 text-[12px] font-bold">1. Causal Chain</text>
+    <text x="50" y="92" text-anchor="middle" class="fill-slate-800 dark:fill-slate-200 text-[12px] font-mono font-bold">A</text>
+    <line x1="62" y1="88" x2="104" y2="88" class="stroke-indigo-700 dark:stroke-indigo-400" stroke-width="2" marker-end="url(#arrow-w8)" />
+    <circle cx="123" cy="88" r="14" class="fill-teal-100 dark:fill-teal-950 stroke-teal-600" stroke-width="1.5" />
+    <text x="123" y="92" text-anchor="middle" class="fill-teal-900 dark:fill-teal-200 text-[12px] font-mono font-bold">C</text>
+    <line x1="140" y1="88" x2="182" y2="88" class="stroke-indigo-700 dark:stroke-indigo-400" stroke-width="2" marker-end="url(#arrow-w8)" />
+    <text x="196" y="92" text-anchor="middle" class="fill-slate-800 dark:fill-slate-200 text-[12px] font-mono font-bold">B</text>
+    <text x="123" y="132" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[11px]">Unblocked unless C observed</text>
+    <text x="123" y="150" text-anchor="middle" class="fill-teal-700 dark:fill-teal-400 text-[11px] font-semibold">Blocked given C</text>
+
+    <rect x="252" y="18" width="215" height="150" rx="10" class="fill-slate-50 dark:fill-slate-900 stroke-slate-300 dark:stroke-slate-700" stroke-width="1.5" />
+    <text x="360" y="42" text-anchor="middle" class="fill-slate-900 dark:fill-slate-100 text-[12px] font-bold">2. Common Cause (Fork)</text>
+    <circle cx="360" cy="70" r="13" class="fill-teal-100 dark:fill-teal-950 stroke-teal-600" stroke-width="1.5" />
+    <text x="360" y="74" text-anchor="middle" class="fill-teal-900 dark:fill-teal-200 text-[12px] font-mono font-bold">C</text>
+    <line x1="348" y1="80" x2="310" y2="104" class="stroke-indigo-700 dark:stroke-indigo-400" stroke-width="2" marker-end="url(#arrow-w8)" />
+    <line x1="372" y1="80" x2="410" y2="104" class="stroke-indigo-700 dark:stroke-indigo-400" stroke-width="2" marker-end="url(#arrow-w8)" />
+    <text x="296" y="114" text-anchor="middle" class="fill-slate-800 dark:fill-slate-200 text-[12px] font-mono font-bold">A</text>
+    <text x="424" y="114" text-anchor="middle" class="fill-slate-800 dark:fill-slate-200 text-[12px] font-mono font-bold">B</text>
+    <text x="360" y="138" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[11px]">Unblocked unless C observed</text>
+    <text x="360" y="154" text-anchor="middle" class="fill-teal-700 dark:fill-teal-400 text-[11px] font-semibold">Blocked given C</text>
+
+    <rect x="488" y="18" width="215" height="150" rx="10" class="fill-indigo-50/50 dark:fill-indigo-950/30 stroke-indigo-400 dark:stroke-indigo-700" stroke-width="1.5" />
+    <text x="596" y="42" text-anchor="middle" class="fill-indigo-900 dark:fill-indigo-200 text-[12px] font-bold">3. Collider (Explaining Away)</text>
+    <text x="532" y="74" text-anchor="middle" class="fill-slate-800 dark:fill-slate-200 text-[12px] font-mono font-bold">A</text>
+    <text x="660" y="74" text-anchor="middle" class="fill-slate-800 dark:fill-slate-200 text-[12px] font-mono font-bold">B</text>
+    <line x1="544" y1="78" x2="582" y2="100" class="stroke-indigo-700 dark:stroke-indigo-400" stroke-width="2" marker-end="url(#arrow-w8)" />
+    <line x1="648" y1="78" x2="610" y2="100" class="stroke-indigo-700 dark:stroke-indigo-400" stroke-width="2" marker-end="url(#arrow-w8)" />
+    <circle cx="596" cy="108" r="13" class="fill-amber-100 dark:fill-amber-950 stroke-amber-600" stroke-width="1.5" />
+    <text x="596" y="112" text-anchor="middle" class="fill-amber-900 dark:fill-amber-200 text-[12px] font-mono font-bold">C</text>
+    <text x="596" y="138" text-anchor="middle" class="fill-amber-800 dark:fill-amber-300 text-[11px] font-semibold">BLOCKED by default!</text>
+    <text x="596" y="154" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[10px]">Opens if C or descendant observed</text>
+  </svg>
+</div>
+
+A path is **blocked** given evidence $E$ if **at least one** triple along the path is blocked (an observed non-collider, OR an unobserved collider with zero observed descendants). If *every* undirected path between $X$ and $Y$ is blocked, $X$ and $Y$ are **d-separated** ($X \perp Y \mid E$).
+
+---
+
+## 3. Markov Blanket &amp; Noisy-OR Parameterization
+
+Every node $X_i$ is conditionally independent of the entire remaining network given its **Markov Blanket** $\text{MB}(X_i)$:
+1. $X_i$'s parents
+2. $X_i$'s children
+3. All other parents ("co-parents") of $X_i$'s children
+
+Why co-parents? Because each child is a **collider**! Observing a child opens explaining-away coupling between $X_i$ and its co-parents (`DB_Slow` and `Net_Loss` are coupled once `API_Timeout` or `PagerAlert` fires).
+
+For a service with $k$ independent failure causes $C_1, \dots, C_k$, specifying a $2^k$-row CPT scales poorly; **Noisy-OR** reduces $2^k$ entries down to $k$ failure-inhibition parameters $q_i = P(\neg \text{Effect} \mid C_i = 1)$:
+
+$$
+P(\text{Effect} = 1 \mid C_{1:k}) = 1 - (1 - p_{\text{leak}})\prod_{i : C_i = 1} q_i
+$$
+
+---
+
+## 4. Systems Engineering Translation
+
+| Bayesian Network Concept | Microservice Observability Analog |
+| :--- | :--- |
+| DAG causal ordering | Upstream service call graph (`DB -> Auth -> Gateway -> Alert`) |
+| Explaining-away collider | Confirming `Net_Loss=True` drops posterior guilt of `DB_Slow` given alert |
+| Markov Blanket $\text{MB}(X)$ | Minimal telemetry set needed to infer health of service $X$ |
+| Noisy-OR CPT | Compactly modeling $k$ independent failure triggers without $2^k$ tables |
+
+---
+
+## 5. Reference Python: D-Separation Reachability (Bayes Ball)
+
+```python
+from collections import deque
+from typing import Dict, List, Set, Tuple
+
+def is_d_separated(
+    parents: Dict[str, List[str]],
+    children: Dict[str, List[str]],
+    x: str,
+    y: str,
+    observed: Set[str],
+) -> bool:
+    """True iff every undirected path between x and y is blocked given observed."""
+    ancestors_of_obs: Set[str] = set(observed)
+    q = deque(observed)
+    while q:
+        cur = q.popleft()
+        for p in parents.get(cur, []):
+            if p not in ancestors_of_obs:
+                ancestors_of_obs.add(p)
+                q.append(p)
+
+    # State: (node, direction_entered) where 'up' = from child, 'down' = from parent
+    visited: Set[Tuple[str, str]] = set()
+    queue = deque([(x, "up"), (x, "down")])
+    while queue:
+        node, direction = queue.popleft()
+        if (node, direction) in visited:
+            continue
+        visited.add((node, direction))
+        if node == y:
+            return False
+
+        if direction == "up" and node not in observed:
+            for p in parents.get(node, []):
+                queue.append((p, "up"))
+            for c in children.get(node, []):
+                queue.append((c, "down"))
+        elif direction == "down":
+            if node not in observed:
+                for c in children.get(node, []):
+                    queue.append((c, "down"))
+            if node in ancestors_of_obs:
+                for p in parents.get(node, []):
+                    queue.append((p, "up"))
+    return True
+```
+
+<Callout type="failure-mode" title="Production Failure Mode: Confusing Conditional Independence with Marginal Independence">
+  Naively assuming independent root causes (`DB_Slow` $\perp$ `Net_Loss`) remain independent *during an outage* is fatal for root-cause analysis. The instant an incident fires a shared alert (`API_Timeout` or downstream `PagerAlert`), the collider opens: confirming `Net_Loss` isn't happening causes `DB_Slow` posterior probability to surge (and vice versa). Always compute joint posteriors conditioned on observed evidence rather than thresholding each alert in isolation.
+</Callout>
+
+## 6. Free Reference Resources
+
+- **UC Berkeley CS 188 — Lecture 16 &amp; 17: Bayes Nets Representation &amp; Independence:** [inst.eecs.berkeley.edu/~cs188](https://inst.eecs.berkeley.edu/~cs188/)
+- **Stanford CS228 — Probabilistic Graphical Models Course Notes:** [ermongroup.github.io/cs228-notes](https://ermongroup.github.io/cs228-notes/)
+- **Judea Pearl — Probabilistic Reasoning in Intelligent Systems:** Foundational text defining d-separation.
+
+<QuickCheck
+  quizId="w8"
+  questions={[
+    {
+      prompt: String.raw`In the DAG \(D \to T \leftarrow N\) and \(T \to A\), which statement holds?`,
+      options: [
+        String.raw`\(D \perp N\) unconditionally, AND \(D \perp N \mid A\).`,
+        String.raw`\(D \perp N\) unconditionally, but observing \(A\) (a descendant of collider \(T\)) unblocks the path so \(D \not\perp N \mid A\).`,
+        String.raw`\(D\) and \(N\) are always dependent even with no evidence.`,
+      ],
+      answer: 1,
+      explanation: String.raw`With no evidence, collider \(T\) blocks \(D \to T \leftarrow N\). Observing \(A\) (a descendant of \(T\)) opens explaining away between \(D\) and \(N\).`,
+    },
+    {
+      prompt: String.raw`Which exact nodes belong to the Markov Blanket \(\text{MB}(X)\) in a Bayesian Network?`,
+      options: [
+        String.raw`Only \(X\)'s immediate parents and children.`,
+        String.raw`\(X\)'s parents, \(X\)'s children, and the other parents (co-parents) of \(X\)'s children.`,
+        String.raw`All ancestors of \(X\).`,
+      ],
+      answer: 1,
+      explanation: String.raw`Co-parents enter \(\text{MB}(X)\) because each shared child is a collider connecting \(X\) to its co-parents once the child is conditioned on.`,
+    },
+    {
+      prompt: String.raw`How many parameters does a Noisy-OR CPT require for a service alert triggered by \(k = 10\) independent upstream causes (plus 1 leak parameter)?`,
+      options: [
+        String.raw`\(2^{10} = 1{,}024\)`,
+        String.raw`\(11\) (linear in \(k\))`,
+        String.raw`\(10^2 = 100\)`,
+      ],
+      answer: 1,
+      explanation: String.raw`Noisy-OR requires one inhibition parameter \(q_i\) per cause plus optional leak \(p_{\text{leak}}\), scaling \(O(k)\) instead of \(O(2^k)\).`,
+    },
+  ]}
+/>

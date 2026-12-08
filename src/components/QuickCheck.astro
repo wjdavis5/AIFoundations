@@ -1,0 +1,199 @@
+---
+import { renderMathHtml } from '../lib/math';
+
+export interface QuizQuestion {
+  prompt: string;
+  options: string[];
+  answer: number;
+  explanation: string;
+}
+
+interface Props {
+  quizId: string;
+  questions: QuizQuestion[];
+}
+
+const { quizId, questions } = Astro.props;
+
+const rendered = questions.map((q) => ({
+  ...q,
+  promptHtml: renderMathHtml(q.prompt),
+  optionsHtml: q.options.map((opt) => renderMathHtml(opt)),
+  explanationHtml: renderMathHtml(q.explanation),
+}));
+---
+
+<section
+  data-quick-check={quizId}
+  data-total={questions.length}
+  class="not-prose my-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-5 sm:p-6 space-y-5"
+>
+  <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+    <div>
+      <span class="text-xs font-bold uppercase tracking-wider text-teal-700 dark:text-teal-400">Active Recall</span>
+      <h3 class="text-base font-bold text-slate-900 dark:text-white">Quick Concept Check</h3>
+    </div>
+    <div class="flex items-center gap-3">
+      <span
+        data-qc-score
+        class="px-2.5 py-1 rounded-full text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300"
+      >
+        0 / {questions.length} correct
+      </span>
+      <button
+        type="button"
+        data-qc-reset
+        class="text-xs font-medium text-indigo-700 dark:text-indigo-400 hover:underline"
+      >
+        Reset Check
+      </button>
+    </div>
+  </div>
+
+  <div class="space-y-4">
+    {rendered.map((q, qIdx) => (
+      <div
+        data-qc-question={qIdx}
+        data-answer={q.answer}
+        class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3"
+      >
+        <div class="text-sm font-semibold text-slate-900 dark:text-white leading-snug">
+          <span class="text-indigo-700 dark:text-indigo-400 mr-1.5">Q{qIdx + 1}.</span>
+          <span set:html={q.promptHtml} />
+        </div>
+        <div class="grid grid-cols-1 gap-2">
+          {q.optionsHtml.map((optHtml, oIdx) => (
+            <button
+              type="button"
+              data-qc-opt={oIdx}
+              class="text-left px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs sm:text-sm text-slate-800 dark:text-slate-200 transition flex items-start gap-2.5"
+            >
+              <span class="font-mono font-bold text-slate-500 dark:text-slate-400 shrink-0">
+                {String.fromCharCode(65 + oIdx)}.
+              </span>
+              <span set:html={optHtml} />
+            </button>
+          ))}
+        </div>
+        <div
+          data-qc-expl
+          class="hidden rounded-lg px-3.5 py-2.5 text-xs leading-relaxed border"
+        >
+          <strong data-qc-verdict class="mr-1"></strong>
+          <span set:html={q.explanationHtml} />
+        </div>
+      </div>
+    ))}
+  </div>
+</section>
+
+<script>
+  const QC_STORAGE_KEY = 'ai201s_quizzes_v1';
+
+  function loadAllQuizAnswers(): Record<string, Record<string, number>> {
+    try {
+      const raw = localStorage.getItem(QC_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch {}
+    return {};
+  }
+
+  function saveAllQuizAnswers(data: Record<string, Record<string, number>>): void {
+    try {
+      localStorage.setItem(QC_STORAGE_KEY, JSON.stringify(data));
+    } catch {}
+  }
+
+  function initQuickChecks(): void {
+    const store = loadAllQuizAnswers();
+
+    document.querySelectorAll<HTMLElement>('[data-quick-check]').forEach((root) => {
+      if (root.dataset.qcBound === '1') return;
+      root.dataset.qcBound = '1';
+
+      const quizId = root.dataset.quickCheck || 'default';
+      const total = Number.parseInt(root.dataset.total || '0', 10);
+      const scoreEl = root.querySelector<HTMLElement>('[data-qc-score]');
+      const qEls = Array.from(root.querySelectorAll<HTMLElement>('[data-qc-question]'));
+
+      function applyQuestionState(qEl: HTMLElement, selectedIdx: number | null): boolean {
+        const correctIdx = Number.parseInt(qEl.dataset.answer || '-1', 10);
+        const optBtns = Array.from(qEl.querySelectorAll<HTMLButtonElement>('[data-qc-opt]'));
+        const explEl = qEl.querySelector<HTMLElement>('[data-qc-expl]');
+        const verdictEl = qEl.querySelector<HTMLElement>('[data-qc-verdict]');
+
+        optBtns.forEach((btn, idx) => {
+          btn.className =
+            'text-left px-3.5 py-2 rounded-lg border text-xs sm:text-sm transition flex items-start gap-2.5 ';
+          if (selectedIdx === null) {
+            btn.className +=
+              'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200';
+          } else if (idx === correctIdx) {
+            btn.className +=
+              'border-teal-500 bg-teal-50 dark:bg-teal-950/50 text-teal-900 dark:text-teal-200 font-medium';
+          } else if (idx === selectedIdx) {
+            btn.className +=
+              'border-red-400 dark:border-red-600 bg-red-50 dark:bg-red-950/40 text-red-900 dark:text-red-200';
+          } else {
+            btn.className +=
+              'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 opacity-75';
+          }
+        });
+
+        if (!explEl || !verdictEl) return false;
+        if (selectedIdx === null) {
+          explEl.classList.add('hidden');
+          return false;
+        }
+
+        const isCorrect = selectedIdx === correctIdx;
+        explEl.className = `rounded-lg px-3.5 py-2.5 text-xs leading-relaxed border ${
+          isCorrect
+            ? 'border-teal-200 dark:border-teal-800 bg-teal-50/80 dark:bg-teal-950/30 text-teal-900 dark:text-teal-200'
+            : 'border-amber-200 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/30 text-slate-800 dark:text-slate-200'
+        }`;
+        verdictEl.textContent = isCorrect ? 'Correct.' : 'Not quite.';
+        return isCorrect;
+      }
+
+      function renderQuiz(): void {
+        const answers = store[quizId] || {};
+        let correctCount = 0;
+        qEls.forEach((qEl, qIdx) => {
+          const sel = typeof answers[String(qIdx)] === 'number' ? answers[String(qIdx)] : null;
+          if (applyQuestionState(qEl, sel)) correctCount++;
+        });
+        if (scoreEl) scoreEl.textContent = `${correctCount} / ${total} correct`;
+      }
+
+      qEls.forEach((qEl, qIdx) => {
+        qEl.querySelectorAll<HTMLButtonElement>('[data-qc-opt]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const optIdx = Number.parseInt(btn.dataset.qcOpt || '0', 10);
+            if (!store[quizId]) store[quizId] = {};
+            store[quizId][String(qIdx)] = optIdx;
+            saveAllQuizAnswers(store);
+            renderQuiz();
+          });
+        });
+      });
+
+      root.querySelector<HTMLButtonElement>('[data-qc-reset]')?.addEventListener('click', () => {
+        delete store[quizId];
+        saveAllQuizAnswers(store);
+        renderQuiz();
+      });
+
+      renderQuiz();
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initQuickChecks);
+  } else {
+    initQuickChecks();
+  }
+</script>

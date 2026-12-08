@@ -7,26 +7,186 @@ title: "Attention, Transformers & Inference"
 aima: "Ch. 24 (p. 856) + Vaswani et al."
 analogy: "GPU VRAM capacity planning, PagedAttention, and prefill vs. decode latency SLAs."
 deliverable: "Problem Set 4 · Capstone Check-In"
+status: "Complete B.S. Lecture"
 objectives:
-  - "Derive Causal Scaled Dot-Product Attention and explain why dividing by $\\sqrt{d_k}$ preserves softmax gradient variance."
-  - "Compute exact KV-cache memory budgets under Multi-Head Attention (MHA) and Grouped-Query Attention (GQA)."
-  - "Contrast compute-bound prefill vs. memory-bandwidth-bound autoregressive decode using roofline analysis."
+  - "Derive Causal Scaled Dot-Product Attention and prove why 1/sqrt(d_k) prevents softmax saturation."
+  - "Explain BPE tokenization, RoPE positional encodings, Pre-LN Transformer blocks, and Grouped-Query Attention (GQA)."
+  - "Analyze post-training mechanics: Supervised Fine-Tuning (SFT), LoRA low-rank adapters, and Direct Preference Optimization (DPO)."
+  - "Compute exact KV-cache memory budgets, PagedAttention savings, INT8/INT4 quantization, and GPU Roofline arithmetic intensity."
 ---
 
-## Causal Scaled Dot-Product Attention
+import Callout from '../../components/Callout.astro';
+import QuickCheck from '../../components/QuickCheck.astro';
+
+<Callout type="aima">
+  **Master:** AIMA 4th US Ed. **Ch. 24.4–24.5** (Transformers &amp; Foundation Models, pp. 870–885) paired with **Vaswani et al. (2017)** *Attention Is All You Need*.
+</Callout>
+
+## 1. Causal Scaled Dot-Product Attention &amp; GQA
+
+Given sequence length $T$ and queries $Q \in \mathbb{R}^{T \times d_k}$, keys $K \in \mathbb{R}^{T \times d_k}$, and values $V \in \mathbb{R}^{T \times d_v}$:
 
 $$
-\text{Attention}(Q, K, V) = \text{softmax}\!\left(\frac{QK^\top}{\sqrt{d_k}} + M_{\text{causal}}\right) V
+\text{Attention}(Q, K, V) = \text{softmax}\!\left(\frac{QK^\top}{\sqrt{d_k}} + M_{\text{causal}}\right)V
 $$
 
-If $q, k \sim \mathcal{N}(0, I)$, then $\text{Var}(q^\top k) = d_k$. Scaling by $1/\sqrt{d_k}$ keeps unit variance so softmax does not saturate into near-zero gradients.
+where $(M_{\text{causal}})_{ij} = 0$ for $j \le i$ and $-\infty$ for $j \gt  i$, guaranteeing autoregressive token $i$ never peeks at future tokens.
 
-## Exact KV-Cache Sizing Formula
+### Proof: Why Scale by $1/\sqrt{d_k}$?
+Suppose $q_i, k_j$ have i.i.d. unit-variance entries ($\mathbb{E}[q_i]=0, \text{Var}(q_i)=1$). Then their dot product $q^\top k = \sum_{m=1}^{d_k} q_m k_m$ has zero mean and variance:
 
-For $L$ layers, $n_{\text{kv}}$ KV heads, head dimension $d_h$, precision $b_{\text{kv}}$ bytes/element, sequence length $S$, and batch size $B$:
+$$
+\text{Var}(q^\top k) = \sum_{m=1}^{d_k} \text{Var}(q_m k_m) = \sum_{m=1}^{d_k} \mathbb{E}[q_m^2]\mathbb{E}[k_m^2] = d_k
+$$
+
+Dividing by $\sqrt{d_k}$ restores $\text{Var} = 1$. Without scaling, large $d_k$ pushes dot products into extreme tails where softmax turns near-one-hot and gradients vanish!
+
+### Multi-Head Attention (MHA) &amp; Grouped-Query Attention (GQA)
+Rather than one $d_{\text{model}}$-wide attention, splitting into $h$ heads of dimension $d_h = d_{\text{model}} / h$ lets each head specialize (syntax, long-range coreference, indentation). **GQA** shares $n_{\text{kv}} \lt  h$ Key/Value heads across query groups—slashing KV-cache VRAM by $h / n_{\text{kv}}$ (e.g., $4\times$ or $8\times$) with negligible accuracy loss!
+
+---
+
+## 2. Tokenization, RoPE &amp; Post-Training (SFT, LoRA, DPO)
+
+- **BPE Tokenization:** Iteratively merges frequent byte pairs into a compact subword vocabulary (~32k–128k tokens), avoiding out-of-vocabulary unknowns while keeping sequence lengths tight.
+- **RoPE (Rotary Position Embeddings):** Applies a position-dependent 2D rotation matrix $R_{\theta, m}$ to query/key pairs so $(R_{\theta, m} q)^\top (R_{\theta, n} k) = q^\top R_{\theta, n-m} k$ depends purely on **relative offset** $(n - m)$.
+- **LoRA (Low-Rank Adaptation):** Freezes pretrained weight $W_0 \in \mathbb{R}^{d \times k}$ and trains a low-rank update $\Delta W = \frac{\alpha}{r} B A$ ($B \in \mathbb{R}^{d \times r}, A \in \mathbb{R}^{r \times k}, r \ll d$), shrinking trainable weights and optimizer states by $10\text{–}100\times$.
+- **DPO (Direct Preference Optimization):** Aligns a model directly on chosen vs. rejected pairs $(y_w, y_l)$ without a separate reward model or PPO loop:
+
+$$
+\mathcal{L}_{\text{DPO}}(\pi_\theta; \pi_{\text{ref}}) = -\mathbb{E}\!\left[\ln \sigma\!\left(\beta \ln\frac{\pi_\theta(y_w \mid x)}{\pi_{\text{ref}}(y_w \mid x)} - \beta \ln\frac{\pi_\theta(y_l \mid x)}{\pi_{\text{ref}}(y_l \mid x)}\right)\right]
+$$
+
+---
+
+## 3. GPU Inference Systems: KV-Cache &amp; Roofline Math
+
+During autoregressive generation, past $K$ and $V$ tensors are cached so token $t$ avoids recomputing layers $1\dots L$ for tokens $1\dots t-1$. Total KV-cache bytes for batch $B$, context $S$, layers $L$, KV heads $n_{\text{kv}}$, head dim $d_h$, precision $b_{\text{kv}}$:
 
 $$
 \text{KV Bytes} = 2 \cdot L \cdot n_{\text{kv}} \cdot d_h \cdot b_{\text{kv}} \cdot S \cdot B
 $$
 
-- Verify every matrix entry by hand in **Worked Example 5**, inspect the PyTorch implementation in **Problem P5.2**, and size real GPU batches in the **LLM KV-Cache VRAM Planner** (`P5.1`).
+<div class="not-prose my-5">
+  <svg viewBox="0 0 720 185" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="GPU Roofline Model showing memory-bound decode versus compute-bound prefill">
+    <line x1="64" y1="150" x2="680" y2="150" class="stroke-slate-400 dark:stroke-slate-600" stroke-width="1.5" />
+    <line x1="64" y1="22" x2="64" y2="150" class="stroke-slate-400 dark:stroke-slate-600" stroke-width="1.5" />
+
+    <line x1="80" y1="142" x2="320" y2="42" class="stroke-indigo-600 dark:stroke-indigo-400" stroke-width="2.5" />
+    <line x1="320" y1="42" x2="660" y2="42" class="stroke-teal-600 dark:stroke-teal-400" stroke-width="2.5" />
+    <line x1="320" y1="42" x2="320" y2="150" class="stroke-slate-300 dark:stroke-slate-700" stroke-dasharray="4 3" stroke-width="1.2" />
+
+    <circle cx="135" cy="119" r="6" class="fill-amber-500" />
+    <text x="148" y="124" class="fill-amber-800 dark:fill-amber-300 text-[11px] font-bold">Decode (B=1): ~1-2 FLOP/B</text>
+    <text x="148" y="139" class="fill-slate-600 dark:fill-slate-400 text-[10px]">Memory Bandwidth Bound!</text>
+
+    <circle cx="510" cy="42" r="6" class="fill-teal-600" />
+    <text x="510" y="64" text-anchor="middle" class="fill-teal-800 dark:fill-teal-300 text-[11px] font-bold">Prefill / High-Batch</text>
+    <text x="510" y="79" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[10px]">Compute Bound (Tensor Cores)</text>
+
+    <text x="320" y="169" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[11px]">Arithmetic Intensity (FLOPs / Byte loaded from HBM) &rarr; Ridge Point</text>
+    <text x="24" y="88" text-anchor="middle" transform="rotate(-90 24 88)" class="fill-slate-600 dark:fill-slate-400 text-[11px]">Attainable TFLOP/s</text>
+  </svg>
+</div>
+
+### Roofline Arithmetic Intensity ($\text{AI} = \text{FLOPs} / \text{Bytes}_{\text{HBM}}$)
+- **Prefill (Processing prompt of $T=2{,}048$ tokens):** Matrix-matrix `GEMM` reuses every loaded weight across $2{,}048$ tokens ($\text{AI} \gg \text{ridge}$) $\implies$ **Compute Bound**.
+- **Autoregressive Decode ($B=1$):** Generating 1 token loads *all* model weights + entire KV-cache from HBM just to do 1 matrix-vector product ($\text{AI} \approx 1\text{–}2$) $\implies$ **Memory-Bandwidth Bound**! Batching multiple requests (`continuous batching`) + **PagedAttention** (virtual-memory block paging eliminating internal KV fragmentation) + **INT4 weight quantization** directly boost decode throughput.
+
+---
+
+## 4. Systems Engineering Translation
+
+| Transformer / Inference Concept | Production Capacity &amp; SRE Analog |
+| :--- | :--- |
+| GQA ($n_{\text{kv}} \ll h$) | Compressing per-connection state to fit $8\times$ higher request concurrency |
+| PagedAttention | OS virtual memory 4KB paging applied to non-contiguous GPU KV blocks |
+| Decode memory-bandwidth wall | Increasing continuous batch size $B$ until hitting HBM capacity or TTFT SLA |
+| INT4 weight quantization | Cutting HBM bytes transferred per decode token by $4\times$ |
+
+---
+
+## 5. Reference Python: Causal Multi-Head Attention with KV-Cache
+
+```python
+import math
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+class CausalMHAWithKVCache(nn.Module):
+    def __init__(self, d_model: int, n_heads: int):
+        super().__init__()
+        assert d_model % n_heads == 0
+        self.n_heads = n_heads
+        self.d_head = d_model // n_heads
+        self.qkv = nn.Linear(d_model, 3 * d_model, bias=False)
+        self.proj = nn.Linear(d_model, d_model, bias=False)
+
+    def forward(self, x: torch.Tensor, kv_cache=None):
+        B, T, C = x.shape
+        q, k, v = self.qkv(x).chunk(3, dim=-1)
+        q = q.view(B, T, self.n_heads, self.d_head).transpose(1, 2)  # (B, H, T, d_h)
+        k = k.view(B, T, self.n_heads, self.d_head).transpose(1, 2)
+        v = v.view(B, T, self.n_heads, self.d_head).transpose(1, 2)
+
+        if kv_cache is not None:
+            k = torch.cat([kv_cache[0], k], dim=-2)
+            v = torch.cat([kv_cache[1], v], dim=-2)
+        next_cache = (k, v)
+
+        S = k.size(-2)
+        scores = (q @ k.transpose(-2, -1)) / math.sqrt(self.d_head)
+        if T > 1:
+            mask = torch.ones(T, S, device=x.device, dtype=torch.bool).tril(diagonal=S - T)
+            scores = scores.masked_fill(~mask, float("-inf"))
+        out = (F.softmax(scores, dim=-1) @ v).transpose(1, 2).contiguous().view(B, T, C)
+        return self.proj(out), next_cache
+```
+
+<Callout type="failure-mode" title="Production Failure Mode: Pre-Allocated KV OOM &amp; Decode Tail Latency">
+  Pre-allocating contiguous `max_seq_len` KV buffers per request wastes 60–80% of GPU VRAM on internal fragmentation when average responses are 500 tokens vs. 32k max context—forcing artificial batch caps and OOM crashes under traffic spikes. Combine **PagedAttention** block tables with **chunked prefill** so long-prompt prefill batches never stall concurrent streaming decode requests (protecting TPOT tail latency).
+</Callout>
+
+## 6. Free Reference Resources
+
+- **Vaswani et al. (2017) — Attention Is All You Need:** [arxiv.org/abs/1706.03762](https://arxiv.org/abs/1706.03762)
+- **Stanford CS224N — Transformers &amp; Self-Attention Lectures:** [web.stanford.edu/class/cs224n](https://web.stanford.edu/class/cs224n/)
+- **Kwon et al. (2023) — PagedAttention / vLLM Paper:** [arxiv.org/abs/2309.06180](https://arxiv.org/abs/2309.06180)
+- **Rafailov et al. (2023) — Direct Preference Optimization (DPO):** [arxiv.org/abs/2305.18290](https://arxiv.org/abs/2305.18290)
+
+<QuickCheck
+  quizId="w13"
+  questions={[
+    {
+      prompt: String.raw`For unit-variance query and key vectors in \(\mathbb{R}^{d_k}\), why does Attention divide \(QK^\top\) by \(\sqrt{d_k}\)?`,
+      options: [
+        String.raw`Because \(\text{Var}(q^\top k) = d_k\), so dividing by \(\sqrt{d_k}\) restores unit variance and keeps softmax out of near-zero-gradient saturation.`,
+        String.raw`Because dividing by \(\sqrt{d_k}\) removes the need for causal masking.`,
+        String.raw`Because \(Q\) and \(K\) have different sequence lengths.`,
+      ],
+      answer: 0,
+      explanation: String.raw`Without scaling, larger \(d_k\) blows up logit variance linearly with \(d_k\), saturating softmax into near-one-hot distributions with vanishing gradients.`,
+    },
+    {
+      prompt: String.raw`Why is single-request autoregressive LLM decoding (generating 1 token per step) memory-bandwidth bound rather than compute bound on modern GPUs?`,
+      options: [
+        String.raw`Each generated token loads billions of model weights and KV-cache bytes from HBM while doing only ~1 matrix-vector product per weight, yielding tiny arithmetic intensity.`,
+        String.raw`Softmax runs on the CPU during decoding.`,
+        String.raw`Tensor cores only support FP64.`,
+      ],
+      answer: 0,
+      explanation: String.raw`At batch size \(B=1\), arithmetic intensity is ~1–2 FLOPs/byte—far below GPU ridge points (~150–300 FLOPs/byte)—leaving compute ALUs starved waiting on HBM.`,
+    },
+    {
+      prompt: String.raw`In Problem P5.1's architecture (\(L=32, n_{\text{kv}}=8, d_h=128\), FP16 KV = 2 B/val), switching from FP16 KV cache to FP8 (1 B/val) cuts KV cache per 8,192-token request from 1.00 GiB to:`,
+      options: [
+        String.raw`2.00 GiB`,
+        String.raw`0.50 GiB (doubling max batch concurrency inside fixed KV headroom)`,
+        String.raw`0.25 GiB`,
+      ],
+      answer: 1,
+      explanation: String.raw`Halving KV bytes per element halves bytes per token (128 KiB &rarr; 64 KiB) and per request (1.00 GiB &rarr; 0.50 GiB).`,
+    },
+  ]}
+/>

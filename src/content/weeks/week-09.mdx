@@ -7,20 +7,184 @@ title: "Bayesian Networks II: Inference"
 aima: "Ch. 13.3–13.4 (p. 425)"
 analogy: "Automated root-cause analysis from partial or missing incident telemetry."
 deliverable: "Lab 4 Released: Microservice RCA Engine"
+status: "Complete B.S. Lecture"
 objectives:
-  - "Execute exact Variable Elimination via pointwise factor products and marginalization."
-  - "Analyze treewidth bottlenecks ($O(d^{w+1})$) that motivate approximate inference on dense graphs."
-  - "Contrast Prior/Rejection Sampling, Likelihood Weighting, and Gibbs Sampling (MCMC)."
+  - "Derive exact Variable Elimination via factor restriction, pointwise factor multiplication, and marginalization."
+  - "Explain induced treewidth complexity O(d^(w+1)) and why elimination order critically controls runtime."
+  - "Contrast Prior Sampling, Rejection Sampling, Likelihood Weighting, and Gibbs Sampling (MCMC)."
 ---
 
-## Exact Inference via Variable Elimination
+import Callout from '../../components/Callout.astro';
+import QuickCheck from '../../components/QuickCheck.astro';
 
-Rather than materializing the full joint table and summing out hidden variables $H$ at the end, **Variable Elimination** pushes sums inside products using dynamic programming over factors:
+<Callout type="aima">
+  **Master:** AIMA 4th US Ed. **Ch. 13.3–13.4** (Exact Variable Elimination &amp; Approximate Sampling Inference, pp. 425–449).
+</Callout>
+
+## 1. Exact Inference: Variable Elimination (VE)
+
+Suppose we query $P(Q \mid E = e)$ while marginalizing over hidden variables $H = \{H_1, \dots, H_k\}$. Naive enumeration materializes a $2^{|H|}$ joint table first, then sums. **Variable Elimination** pushes sums inside products using dynamic programming over multi-dimensional **factors** $f(\text{Scope})$:
 
 $$
-P(Q \mid E=e) \propto \sum_{h_1} \cdots \sum_{h_k} \prod_{i} f_i(\text{Scope}_i, e)
+P(Q, E=e) = \sum_{h_1} \dots \sum_{h_k} \prod_{i} f_i(\text{Scope}_i, e) = \sum_{h_1} \left(\prod_{i : h_1 \notin \text{Scope}_i} f_i\right) \sum_{h_2} \dots
 $$
 
-Elimination order determines the largest intermediate factor (induced **treewidth**). When treewidth grows too large in dense service meshes, we turn to **Likelihood Weighting** (fixing evidence nodes and weighting by $\prod P(e_j \mid \text{pa}(e_j))$) or **Gibbs Sampling** (resampling each non-evidence variable conditioned on its Markov Blanket).
+Three primitive factor operations power VE:
+1. **Restrict (Evidence Slice):** Fix $E_j = e_j$, shrinking factor dimension before any products run.
+2. **Join (Pointwise Product):** Combine all factors mentioning the next variable $H_j$ to eliminate: $(f_1 \times f_2)(U, V, W) = f_1(U, V) \cdot f_2(V, W)$.
+3. **Eliminate (Sum-Out):** Marginalize $H_j$ out of the joined factor: $(\sum_{h_j} f)(U, W) = \sum_{h_j} f(U, h_j, W)$.
 
-- Walk through exact factor elimination in **Worked Example 3**.
+Finally, **normalize** the remaining factor over $Q$: $P(Q \mid e) = f(Q) / \sum_q f(q)$.
+
+### Complexity &amp; Induced Treewidth
+Eliminating variable $H_j$ creates a new factor spanning all neighbors of $H_j$ in the moralized interaction graph. The maximum number of variables in any intermediate factor minus 1 is the **induced treewidth $w$**, making VE run in **$O(n \cdot d^{w+1})$** time.
+- On trees/polytrees ($w = 1$): exact inference is **polynomial $O(n d^2)$**!
+- Choosing a bad elimination order (eliminating a high-fan-in hub node first) creates giant intermediate factors; greedy **min-fill** / **min-degree** heuristics avoid blowups, though finding optimal elimination order is NP-complete.
+
+<div class="not-prose my-5">
+  <svg viewBox="0 0 720 170" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="Variable Elimination order pipeline shrinking intermediate factor size">
+    <defs>
+      <marker id="arrow-w9" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" class="fill-indigo-700 dark:fill-indigo-400" />
+      </marker>
+    </defs>
+    <rect x="20" y="28" width="150" height="114" rx="10" class="fill-slate-50 dark:fill-slate-900 stroke-slate-400 dark:stroke-slate-700" stroke-width="1.5" />
+    <text x="95" y="54" text-anchor="middle" class="fill-slate-900 dark:fill-slate-100 text-[12px] font-bold">1. Restrict CPTs</text>
+    <text x="95" y="78" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[11px]">Slice evidence E=e</text>
+    <text x="95" y="98" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[11px]">Drop barren nodes</text>
+
+    <path d="M 176 85 L 204 85" class="stroke-indigo-700 dark:stroke-indigo-400" stroke-width="2" marker-end="url(#arrow-w9)" />
+
+    <rect x="210" y="28" width="165" height="114" rx="10" class="fill-indigo-50 dark:fill-indigo-950/40 stroke-indigo-500 dark:stroke-indigo-700" stroke-width="1.5" />
+    <text x="292" y="54" text-anchor="middle" class="fill-indigo-900 dark:fill-indigo-200 text-[12px] font-bold">2. Join Mentioning H</text>
+    <text x="292" y="78" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[11px] font-mono">prod f_i(Scope_i)</text>
+    <text x="292" y="98" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[11px]">Pick min-degree H</text>
+
+    <path d="M 381 85 L 409 85" class="stroke-indigo-700 dark:stroke-indigo-400" stroke-width="2" marker-end="url(#arrow-w9)" />
+
+    <rect x="415" y="28" width="145" height="114" rx="10" class="fill-teal-50 dark:fill-teal-950/40 stroke-teal-500 dark:stroke-teal-700" stroke-width="1.5" />
+    <text x="487" y="54" text-anchor="middle" class="fill-teal-900 dark:fill-teal-200 text-[12px] font-bold">3. Sum Out H</text>
+    <text x="487" y="78" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[11px] font-mono">sum_h f(Rest, h)</text>
+    <text x="487" y="98" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[11px]">Replace factors</text>
+
+    <path d="M 566 85 L 594 85" class="stroke-indigo-700 dark:stroke-indigo-400" stroke-width="2" marker-end="url(#arrow-w9)" />
+
+    <rect x="600" y="28" width="102" height="114" rx="10" class="fill-slate-100 dark:fill-slate-900 stroke-teal-600" stroke-width="1.5" />
+    <text x="651" y="54" text-anchor="middle" class="fill-teal-800 dark:fill-teal-300 text-[12px] font-bold">4. Norm</text>
+    <text x="651" y="84" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[11px] font-mono">f(Q) / Z</text>
+    <text x="651" y="108" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[10px]">Exact P(Q|E)</text>
+  </svg>
+</div>
+
+---
+
+## 2. Approximate Inference: Sampling &amp; MCMC
+
+When dense service meshes yield large treewidth ($w \ge 25$), exact VE blows out RAM. Approximate algorithms estimate $P(Q \mid E=e)$ via Monte Carlo samples:
+
+| Method | Mechanism | Strength / Failure Mode |
+| :--- | :--- | :--- |
+| **Prior Sampling** | Sample topologically from $P(X_i \mid \text{pa}(X_i))$ | Unbiased for $P(X)$, cannot condition on evidence alone |
+| **Rejection Sampling** | Sample from prior, discard samples mismatching $E=e$ | **Collapses on rare incidents** ($P(e)=10^{-5} \implies 99.999\%$ wasted!) |
+| **Likelihood Weighting** | Clamp evidence $E=e$, sample non-evidence, weight by $w = \prod_j P(e_j \mid \text{pa}(e_j))$ | Never wastes samples; suffers **weight collapse** if downstream evidence is unlikely given upstream draws |
+| **Gibbs Sampling (MCMC)** | Start with valid state matching $E=e$; iteratively resample each hidden $X_i \sim P(X_i \mid \text{MB}(X_i))$ | Handles downstream evidence cleanly; requires burn-in &amp; can mix slowly across tight deterministic cliques |
+
+---
+
+## 3. Systems Engineering Translation
+
+| Inference Method | Microservice RCA Analog |
+| :--- | :--- |
+| Evidence restriction | Clamping confirmed Prometheus telemetry before graph solving |
+| Variable Elimination (min-degree) | Fast exact root-cause triage on tree/low-treewidth dependency DAGs |
+| Rejection vs. Likelihood Weighting | Why sampling priors fails for rare 99.99% SLA black-swan incidents |
+| Gibbs Sampling over $\text{MB}(X_i)$ | Scalable approximate inference across dense 100-service meshes |
+
+---
+
+## 4. Reference Python: General Factor Join &amp; Variable Elimination
+
+```python
+from itertools import product
+from typing import Dict, List, Tuple
+
+class Factor:
+    def __init__(self, vars_: Tuple[str, ...], table: Dict[Tuple[int, ...], float]):
+        self.vars = vars_
+        self.table = table
+
+    def restrict(self, var: str, val: int) -> "Factor":
+        if var not in self.vars:
+            return self
+        idx = self.vars.index(var)
+        new_vars = self.vars[:idx] + self.vars[idx + 1:]
+        new_table = {
+            k[:idx] + k[idx + 1:]: p for k, p in self.table.items() if k[idx] == val
+        }
+        return Factor(new_vars, new_table)
+
+    def sum_out(self, var: str) -> "Factor":
+        idx = self.vars.index(var)
+        new_vars = self.vars[:idx] + self.vars[idx + 1:]
+        new_table: Dict[Tuple[int, ...], float] = {}
+        for k, p in self.table.items():
+            nk = k[:idx] + k[idx + 1:]
+            new_table[nk] = new_table.get(nk, 0.0) + p
+        return Factor(new_vars, new_table)
+
+def multiply_factors(f1: Factor, f2: Factor) -> Factor:
+    all_vars = f1.vars + tuple(v for v in f2.vars if v not in f1.vars)
+    i1 = [all_vars.index(v) for v in f1.vars]
+    i2 = [all_vars.index(v) for v in f2.vars]
+    new_table: Dict[Tuple[int, ...], float] = {}
+    for assign in product((0, 1), repeat=len(all_vars)):
+        k1 = tuple(assign[i] for i in i1)
+        k2 = tuple(assign[i] for i in i2)
+        new_table[assign] = f1.table[k1] * f2.table[k2]
+    return Factor(all_vars, new_table)
+```
+
+<Callout type="failure-mode" title="Production Failure Mode: Likelihood Weighting Weight Collapse">
+  In a deep microservice DAG (`RootCause -> ServiceA -> ... -> PagerAlert`), Likelihood Weighting samples `RootCause` from its *unconditional* low prior (say $P(\text{RootCause}=1)=0.001$) even when `PagerAlert=True` is observed downstream! Consequently, 999 out of 1,000 samples get tiny weights while 1 sample dominates the entire posterior estimate (**effective sample size collapse**). Use exact Variable Elimination whenever treewidth allows, or Gibbs/MCMC sampling when conditioning heavily on downstream symptoms.
+</Callout>
+
+## 5. Free Reference Resources
+
+- **UC Berkeley CS 188 — Lectures 18 &amp; 19: Variable Elimination &amp; Sampling:** [inst.eecs.berkeley.edu/~cs188](https://inst.eecs.berkeley.edu/~cs188/)
+- **Stanford CS228 — Exact &amp; Approximate Inference Notes:** [ermongroup.github.io/cs228-notes](https://ermongroup.github.io/cs228-notes/)
+
+<QuickCheck
+  quizId="w9"
+  questions={[
+    {
+      prompt: String.raw`In exact Variable Elimination, what determines the worst-case time and memory complexity?`,
+      options: [
+        String.raw`Total number of nodes \(N\) squared, regardless of topology.`,
+        String.raw`The induced treewidth \(w\) (largest intermediate factor minus 1), scaling \(O(n \cdot d^{w+1})\).`,
+        String.raw`Always \(O(2^N)\) even on simple chains.`,
+      ],
+      answer: 1,
+      explanation: String.raw`Eliminating hubs prematurely inflates factor scopes; good elimination orderings keep intermediate factor arity bounded by \(w+1\).`,
+    },
+    {
+      prompt: String.raw`Why does Rejection Sampling fail catastrophically when diagnosing a rare outage whose marginal probability is \(P(e) = 10^{-4}\)?`,
+      options: [
+        String.raw`It accepts only \(\approx 0.01\%\) of generated samples, wasting \(99.99\%\) of compute before obtaining decent posterior precision.`,
+        String.raw`Rejection sampling produces biased estimates as \(N \to \infty\).`,
+        String.raw`It cannot sample root nodes.`,
+      ],
+      answer: 0,
+      explanation: String.raw`Rejection sampling is asymptotically unbiased, but its effective throughput shrinks linearly with \(P(E=e)\).`,
+    },
+    {
+      prompt: String.raw`How does Gibbs Sampling generate each next sample for a hidden node \(X_i\)?`,
+      options: [
+        String.raw`By sampling from \(X_i\)'s unconditional prior \(P(X_i)\).`,
+        String.raw`By sampling \(X_i \sim P(X_i \mid \text{MB}(X_i))\) conditioned on current values of its Markov Blanket.`,
+        String.raw`By resetting all evidence variables randomly.`,
+      ],
+      answer: 1,
+      explanation: String.raw`Conditioning on \(\text{MB}(X_i)\) satisfies detailed balance with stationary distribution \(P(H \mid E=e)\).`,
+    },
+  ]}
+/>

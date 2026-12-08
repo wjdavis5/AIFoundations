@@ -1,0 +1,42 @@
+---
+interface Props {
+  type?: 'failure-mode' | 'systems' | 'proof' | 'aima';
+  title?: string;
+}
+
+const { type = 'systems', title } = Astro.props;
+
+const config = {
+  'failure-mode': {
+    defaultTitle: 'Production Failure Mode',
+    wrapper: 'border-amber-300 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30',
+    badge: 'text-amber-800 dark:text-amber-300',
+  },
+  systems: {
+    defaultTitle: 'Systems Engineering Lens',
+    wrapper: 'border-teal-300 dark:border-teal-800 bg-teal-50/70 dark:bg-teal-950/30',
+    badge: 'text-teal-800 dark:text-teal-300',
+  },
+  proof: {
+    defaultTitle: 'Mathematical Rigor & Proof',
+    wrapper: 'border-indigo-300 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/30',
+    badge: 'text-indigo-800 dark:text-indigo-300',
+  },
+  aima: {
+    defaultTitle: 'AIMA 4th Ed. Reading Guide',
+    wrapper: 'border-slate-300 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800/60',
+    badge: 'text-slate-800 dark:text-slate-200',
+  },
+}[type];
+
+const heading = title || config.defaultTitle;
+---
+
+<aside class={`not-prose my-5 rounded-xl border p-4 sm:p-5 space-y-2 text-sm text-slate-800 dark:text-slate-200 ${config.wrapper}`}>
+  <div class={`text-xs font-bold uppercase tracking-wider ${config.badge}`}>
+    {heading}
+  </div>
+  <div class="space-y-2 leading-relaxed [&>p]:m-0 [&>ul]:list-disc [&>ul]:pl-5 [&>ul]:space-y-1 [&_code]:px-1 [&_code]:py-0.5 [&_code]:rounded [&_code]:bg-black/5 dark:[&_code]:bg-white/10 [&_code]:text-xs [&_code]:font-mono">
+    <slot />
+  </div>
+</aside>

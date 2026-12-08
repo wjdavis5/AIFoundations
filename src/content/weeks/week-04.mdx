@@ -7,24 +7,199 @@ title: "Adversarial Search & Decision Theory"
 aima: "Ch. 5 (p. 146), Ch. 16.1–16.3 (p. 528)"
 analogy: "Red-team/blue-team attack graphs, worst-case SLA bounds, and diagnostic probe budgeting."
 deliverable: "Lab 2 Released: K8s CSP Scheduler"
+status: "Complete B.S. Lecture"
 objectives:
-  - "Implement Minimax and Alpha-Beta pruning; explain why move ordering achieves $O(b^{m/2})$ effective branching."
-  - "Distinguish worst-case Minimax from stochastic Expectimax and anytime Monte Carlo Tree Search (UCT)."
-  - "Apply Maximum Expected Utility (MEU) to engineering tradeoffs under tail-risk."
+  - "Implement Minimax and Alpha-Beta pruning; analyze why optimal move ordering halves the exponent to O(b^(m/2))."
+  - "Contrast worst-case Minimax against stochastic Expectimax and anytime Monte Carlo Tree Search (UCT)."
+  - "Apply Maximum Expected Utility (MEU), risk-aversion utility curves, and Value of Perfect Information (VPI)."
 ---
 
-## Adversarial Search & Pruning Bounds
+import Callout from '../../components/Callout.astro';
+import QuickCheck from '../../components/QuickCheck.astro';
 
-For zero-sum deterministic interaction:
-- **Minimax** searches worst-case outcomes in $O(b^m)$ time.
-- **Alpha-Beta Pruning** tracks $\alpha$ (best value guaranteed for `MAX`) and $\beta$ (best value guaranteed for `MIN`), pruning any subtree as soon as $\alpha \ge \beta$. With optimal move ordering, effective search depth **doubles** for the same compute budget: $O(b^{m/2})$.
+<Callout type="aima">
+  **Master:** AIMA 4th US Ed. **Ch. 5** (Minimax, Alpha-Beta, Stochastic Games, MCTS, pp. 146–179) and **Ch. 16.1–16.3** (Expected Utility Theory, pp. 528–544).
+</Callout>
 
-## Monte Carlo Tree Search (UCB1 / UCT)
+## 1. Minimax &amp; Alpha-Beta Pruning
 
-When branching factors defeat full-width lookahead, UCT balances exploitation and exploration in the search tree:
+In zero-sum adversarial interactions (`MAX` maximizes utility while `MIN` minimizes it), the backed-up value of any node is:
 
 $$
-\text{UCT}(s, a) = \frac{W(s,a)}{N(s,a)} + c\sqrt{\frac{\ln N(s)}{N(s,a)}}
+\text{Minimax}(s) = \begin{cases}
+\text{Utility}(s) & \text{if } \text{Terminal}(s) \\
+\max_{a \in A(s)} \text{Minimax}(\text{Result}(s,a)) & \text{if Player}(s) = \text{MAX} \\
+\min_{a \in A(s)} \text{Minimax}(\text{Result}(s,a)) & \text{if Player}(s) = \text{MIN}
+\end{cases}
 $$
 
-- Verify pruning mechanics directly in **Problem P1.3** and explore expected utility in **Problem P3.3**.
+**Alpha-Beta Pruning** computes the *exact same* root decision without traversing provably irrelevant branches by tracking bounds along the active path:
+- $\alpha$: best (highest) value already guaranteed to `MAX` somewhere above.
+- $\beta$: best (lowest) value already guaranteed to `MIN` somewhere above.
+- **Prune rule:** Inside a `MIN` node, once candidate value $v \le \alpha$, `MAX` will never choose this branch—stop expanding remaining siblings! Inside a `MAX` node, once $v \ge \beta$, `MIN` will never allow reaching this node.
+
+With worst move ordering, Alpha-Beta inspects $O(b^m)$ leaves (no savings). With **optimal move ordering** (best moves examined first), complexity drops to **$O(b^{m/2})$** — doubling reachable search depth on fixed CPU/time budgets.
+
+<div class="not-prose my-5">
+  <svg viewBox="0 0 720 185" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="Alpha-Beta pruning diagram matching Problem P1.3">
+    <line x1="360" y1="36" x2="180" y2="92" class="stroke-slate-400 dark:stroke-slate-600" stroke-width="1.8" />
+    <line x1="360" y1="36" x2="540" y2="92" class="stroke-slate-400 dark:stroke-slate-600" stroke-width="1.8" />
+    <line x1="180" y1="92" x2="90" y2="152" class="stroke-slate-400 dark:stroke-slate-600" stroke-width="1.5" />
+    <line x1="180" y1="92" x2="180" y2="152" class="stroke-slate-400 dark:stroke-slate-600" stroke-width="1.5" />
+    <line x1="180" y1="92" x2="270" y2="152" class="stroke-slate-400 dark:stroke-slate-600" stroke-width="1.5" />
+    <line x1="540" y1="92" x2="450" y2="152" class="stroke-slate-400 dark:stroke-slate-600" stroke-width="1.5" />
+    <line x1="540" y1="92" x2="540" y2="152" class="stroke-red-400 dark:stroke-red-700" stroke-dasharray="4 3" stroke-width="1.5" />
+    <line x1="540" y1="92" x2="630" y2="152" class="stroke-red-400 dark:stroke-red-700" stroke-dasharray="4 3" stroke-width="1.5" />
+
+    <rect x="295" y="12" width="130" height="30" rx="6" class="fill-indigo-100 dark:fill-indigo-950 stroke-indigo-600" stroke-width="1.5" />
+    <text x="360" y="31" text-anchor="middle" class="fill-indigo-900 dark:fill-indigo-200 text-[12px] font-bold">MAX = 2 (alpha=2)</text>
+
+    <rect x="115" y="74" width="130" height="28" rx="6" class="fill-teal-100 dark:fill-teal-950 stroke-teal-600" stroke-width="1.5" />
+    <text x="180" y="92" text-anchor="middle" class="fill-teal-900 dark:fill-teal-200 text-[12px] font-bold">MIN M1 = 2</text>
+
+    <rect x="475" y="74" width="130" height="28" rx="6" class="fill-amber-100 dark:fill-amber-950 stroke-amber-600" stroke-width="1.5" />
+    <text x="540" y="92" text-anchor="middle" class="fill-amber-900 dark:fill-amber-200 text-[12px] font-bold">MIN M2 (&le;1 &le; alpha)</text>
+
+    <text x="90" y="168" text-anchor="middle" class="fill-slate-800 dark:fill-slate-200 text-[12px] font-mono">4</text>
+    <text x="180" y="168" text-anchor="middle" class="fill-slate-800 dark:fill-slate-200 text-[12px] font-mono">7</text>
+    <text x="270" y="168" text-anchor="middle" class="fill-slate-800 dark:fill-slate-200 text-[12px] font-mono">2</text>
+    <text x="450" y="168" text-anchor="middle" class="fill-slate-800 dark:fill-slate-200 text-[12px] font-mono font-bold">1</text>
+    <text x="540" y="168" text-anchor="middle" class="fill-red-600 dark:fill-red-400 text-[12px] font-mono line-through">9 (pruned)</text>
+    <text x="630" y="168" text-anchor="middle" class="fill-red-600 dark:fill-red-400 text-[12px] font-mono line-through">8 (pruned)</text>
+  </svg>
+</div>
+
+---
+
+## 2. Expectimax &amp; Monte Carlo Tree Search (MCTS)
+
+Real infrastructure failures and stochastic workloads aren't malicious adversaries—modeling random packet loss or node reboots with worst-case Minimax yields overly pessimistic paralysis. **Expectimax** replaces `MIN` nodes with expectation `CHANCE` nodes weighted by event probability $P(r \mid s, a)$:
+
+$$
+V_{\text{chance}}(s, a) = \sum_{s'} P(s' \mid s, a) V(s')
+$$
+
+When branching factors are massive or heuristic evaluation functions are unreliable, **MCTS** builds an asymmetric search tree via repeated rollouts of four phases (**Selection** $\to$ **Expansion** $\to$ **Simulation** $\to$ **Backpropagation**), choosing child actions via **UCT**:
+
+$$
+\text{UCT}(s, a) = \frac{W(s, a)}{N(s, a)} + c\sqrt{\frac{\ln N(s)}{N(s, a)}}
+$$
+
+---
+
+## 3. Utility Theory &amp; Tail-Risk Engineering (Ch. 16)
+
+Why doesn't an SRE treat a 1% chance of losing \$1,000,000 the same as a certain \$10,000 cost? Because human and business **utility** $U(\cdot)$ is **concave** in wealth (risk-averse): expected monetary value misses tail-risk catastrophe. Rational decision-making maximizes **Expected Utility**:
+
+$$
+a^* = \arg\max_{a} \text{EU}(a \mid e), \qquad \text{EU}(a \mid e) = \sum_{s'} P(s' \mid a, e)\,U(s')
+$$
+
+Notice an important distinction: **Expectimax only makes sense under positive affine utility scaling** ($U' = aU + b, a \gt  0$), whereas Minimax is invariant to *any* strictly monotonic utility transform!
+
+---
+
+## 4. Systems Engineering Translation
+
+| Game / Decision Concept | Production Systems Analog |
+| :--- | :--- |
+| Minimax / Alpha-Beta | Adversarial attack-path modeling &amp; worst-case DDoS mitigation budgeting |
+| Expectimax | Evaluating failover routes against measured stochastic packet-loss rates |
+| MCTS (UCT) | Anytime rollout search for combinatorial deployment or query optimization |
+| Concave utility $U(x)$ | Penalizing SLA breach tail risk (p99.9 outage) non-linearly over raw EC2 dollars |
+
+---
+
+## 5. Reference Python: Alpha-Beta Pruning Search
+
+```python
+from typing import Callable, Iterable, Tuple
+
+def alphabeta(
+    state,
+    depth: int,
+    alpha: float,
+    beta: float,
+    maximizing: bool,
+    actions_fn: Callable,
+    result_fn: Callable,
+    eval_fn: Callable,
+) -> Tuple[float, object | None]:
+    actions = list(actions_fn(state))
+    if depth == 0 or not actions:
+        return eval_fn(state), None
+
+    best_act = None
+    if maximizing:
+        val = float("-inf")
+        for act in actions:
+            child_val, _ = alphabeta(
+                result_fn(state, act), depth - 1, alpha, beta, False,
+                actions_fn, result_fn, eval_fn
+            )
+            if child_val > val:
+                val, best_act = child_val, act
+            alpha = max(alpha, val)
+            if alpha >= beta:
+                break  # Beta cutoff
+        return val, best_act
+    else:
+        val = float("inf")
+        for act in actions:
+            child_val, _ = alphabeta(
+                result_fn(state, act), depth - 1, alpha, beta, True,
+                actions_fn, result_fn, eval_fn
+            )
+            if child_val < val:
+                val, best_act = child_val, act
+            beta = min(beta, val)
+            if alpha >= beta:
+                break  # Alpha cutoff
+        return val, best_act
+```
+
+<Callout type="failure-mode" title="Production Failure Mode: Horizon Effect &amp; Pruning Under Chance">
+  Fixed depth cutoffs create the **horizon effect**: delaying an inevitable failover or quota exhaustion just past `depth` makes a doomed branch look clean. Similarly, applying standard Alpha-Beta cutoffs directly across stochastic `CHANCE` nodes is **unsound** unless payoffs are strictly bounded; unbounded positive/negative utility tails mean an uninspected chance outcome can swing the average unpredictably.
+</Callout>
+
+## 6. Free Reference Resources
+
+- **UC Berkeley CS 188 — Lecture 8 &amp; 9: Games, Expectimax &amp; Utilities:** [inst.eecs.berkeley.edu/~cs188](https://inst.eecs.berkeley.edu/~cs188/)
+- **Stanford CS221 — Game Playing &amp; MCTS Notes:** [stanford-cs221.github.io](https://stanford-cs221.github.io/)
+- **Browne et al. (2012) — A Survey of Monte Carlo Tree Search Methods:** Classic algorithmic survey of UCT variants.
+
+<QuickCheck
+  quizId="w4"
+  questions={[
+    {
+      prompt: String.raw`With branching factor \(b = 16\) and depth \(m = 6\), moving from Minimax (\(O(b^m)\)) to Alpha-Beta with optimal move ordering (\(O(b^{m/2})\)) reduces worst-case leaf evaluations by roughly:`,
+      options: [
+        String.raw`A factor of \(2\)`,
+        String.raw`From \(16^6 \approx 1.68 \times 10^7\) down to \(16^3 = 4{,}096\)`,
+        String.raw`Only removes terminal duplicates`,
+      ],
+      answer: 1,
+      explanation: String.raw`Optimal move ordering halves the search exponent from \(m\) to \(m/2\), turning \(16^6\) into \(16^3 = 4{,}096\).`,
+    },
+    {
+      prompt: String.raw`If we replace utilities \(U(s)\) with \(U'(s) = U(s)^3\) (preserving rank order but skewing extreme magnitudes), which algorithm's optimal root decision can change?`,
+      options: [
+        String.raw`Minimax`,
+        String.raw`Expectimax`,
+        String.raw`Both always return identical actions`,
+      ],
+      answer: 1,
+      explanation: String.raw`Minimax depends only on ordinal comparisons (\(\max/\min\)), whereas Expectimax takes weighted averages that require affine-invariant cardinal utilities.`,
+    },
+    {
+      prompt: String.raw`In MCTS, what role does the second term \(c\sqrt{\ln N(s) / N(s,a)}\) in the UCT formula play?`,
+      options: [
+        String.raw`It penalizes states that have already won.`,
+        String.raw`It adds an optimism bonus for under-visited actions so promising lines aren't starved after one unlucky rollout.`,
+        String.raw`It computes the exact Bellman discount factor.`,
+      ],
+      answer: 1,
+      explanation: String.raw`As parent visits \(N(s)\) grow while child visits \(N(s,a)\) remain small, the exploration bonus grows logarithmically, guaranteeing every action is sampled.`,
+    },
+  ]}
+/>

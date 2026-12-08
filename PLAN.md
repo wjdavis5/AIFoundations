@@ -104,18 +104,18 @@ The curriculum preserves a disciplined **15-week semester arc** augmented by a s
   - [x] Full Light/Dark mode parity (`@custom-variant dark`), keyboard shortcuts (`/` search, `Esc` close modals), print-friendly CSS stylesheets, and mobile-first responsive navigation.
   - [x] Automated `verify-dist.mjs` (HTML/link/KaTeX check) and `verify-math.py` (worked examples/problem sets/calculators check) wired into `.github/workflows/deploy-pages.yml`.
 
-### Phase 2 — Week 0 Math Bridge & Core Lecture Modules (Weeks 0–10)
+### Phase 2 — Week 0 Math Bridge & Core Lecture Modules (Weeks 0–10) *(Completed)*
 **Goal:** Author full, textbook-grade, systems-anchored lecture pages for Week 0 and Modules 1–3.
 - **Deliverables:**
-  - Full MDX lecture chapters for **Week 0** and **Weeks 1–10** (each containing: Learning Objectives, AIMA 4th Ed. Exact Reading Guide, Rigorous Mathematical Derivations, Systems Engineering Translation Table, Annotated Python/Pseudocode, Mermaid/SVG Architecture Diagrams, "Production Failure Modes" callout, and 3-question Quick Self-Check).
-  - Curated, verified **100% Free External Resource Map** per week (MIT OCW 18.06/18.065/6.034, UC Berkeley CS 188 lectures, Stanford CS221 notes, 3Blue1Brown, seminal papers like Vaswani et al., Sutton & Barto 2nd ed. online text).
-  - Expand classical planning (AIMA Ch. 11) in Week 3 and multi-agent/game theory (AIMA Ch. 18) in Week 7.
+  - [x] Full MDX lecture chapters for **Week 0** and **Weeks 1–10** (each containing: Learning Objectives, AIMA 4th Ed. Exact Reading Guide, Rigorous Mathematical Derivations, Systems Engineering Translation Table, Annotated Python/Pseudocode, Inline Theme-Aware SVG Diagrams, "Production Failure Modes" callout, and 3-question Quick Self-Check).
+  - [x] Curated, verified **100% Free External Resource Map** per week (MIT OCW, UC Berkeley CS 188, Stanford CS221, 3Blue1Brown, Sutton & Barto 2nd ed., Stanford CS228).
+  - [x] Expanded classical planning (AIMA Ch. 11) in Week 3 and multi-agent/game theory (AIMA Ch. 18) in Week 7.
 - **Exit Criteria:** Every week 0–10 has a complete standalone study guide reviewed for B.S. mathematical rigor and AIMA copyright compliance (original synthesis).
 
-### Phase 3 — Statistical ML, Deep Learning, Transformers & AI Systems Modules (Weeks 11–15)
+### Phase 3 — Statistical ML, Deep Learning, Transformers & AI Systems Modules (Weeks 11–15) *(Completed)*
 **Goal:** Complete full lecture guides for Modules 4–5, turning engineers into fluent architects of both classical ML and modern LLM/agentic systems.
 - **Deliverables:**
-  - Full MDX lecture chapters for **Weeks 11–15**:
+  - [x] Full MDX lecture chapters for **Weeks 11–15**:
     - Week 11: Statistical ML depth (ERM, MLE/MAP, Bias-Variance derivation, Trees/GBDTs, EM/PCA, calibration curves).
     - Week 12: Deep Learning & Autograd (computational graphs, reverse-mode backprop derivations, AdamW, LayerNorm, initialization & gradient flow).
     - Week 13: Transformers & Inference Systems (attention algebra, causal masking, GQA/MQA, RoPE, KV-cache & arithmetic intensity / roofline model, quantization, LoRA/DPO).

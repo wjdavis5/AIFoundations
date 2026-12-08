@@ -7,34 +7,176 @@ title: "Markov Decision Processes (MDPs)"
 aima: "Ch. 17.1–17.2 (p. 562)"
 analogy: "Stochastic cluster autoscaling & cloud spot vs. on-demand capacity planning."
 deliverable: "Lab 2 Due"
+status: "Complete B.S. Lecture"
 objectives:
-  - "Formalize sequential stochastic control as $(S, A, P(s'\\mid s,a), R(s,a,s'), \\gamma)$."
-  - "Derive Bellman expectation and Bellman optimality equations and explain why $\\gamma < 1$ makes the backup operator a contraction."
-  - "Contrast Value Iteration and Policy Iteration in per-iteration cost and convergence behavior."
+  - "Formalize sequential decision-making under uncertainty as an MDP tuple (S, A, P, R, gamma)."
+  - "Derive Bellman expectation and optimality equations and prove discounted return finiteness."
+  - "Prove contraction of the Bellman optimality operator T* and contrast Value Iteration vs. Policy Iteration."
 ---
 
-## Bellman Equations
+import Callout from '../../components/Callout.astro';
+import QuickCheck from '../../components/QuickCheck.astro';
 
-For any fixed policy $\pi$, the state-value function satisfies a linear system:
+<Callout type="aima">
+  **Master:** AIMA 4th US Ed. **Ch. 17.1–17.2** (MDPs, Bellman equations, Value Iteration, Policy Iteration, pp. 562–579).
+</Callout>
 
-$$
-V^\pi(s) = \sum_{a} \pi(a\mid s) \sum_{s'} P(s'\mid s,a)\left[R(s,a,s') + \gamma V^\pi(s')\right]
-$$
+## 1. MDP Formulation &amp; Discounted Infinite Horizon
 
-The optimal value function satisfies the non-linear **Bellman Optimality Equation**:
-
-$$
-V^*(s) = \max_{a \in A(s)} \sum_{s'} P(s'\mid s,a)\left[R(s,a,s') + \gamma V^*(s')\right]
-$$
-
-## Contraction & Autoscaling Stability
-
-For $0 \le \gamma < 1$, the Bellman optimality backup $T^*$ is a $\gamma$-contraction in $L_\infty$ norm:
+A stationary **Markov Decision Process** models sequential control where transitions depend *only* on the current state and action: $(S, A, P(s' \mid s, a), R(s, a, s'), \gamma)$. Given a trajectory with bounded rewards $|R_t| \le R_{\max}$ and discount factor $0 \le \gamma \lt  1$, the discounted return converges unconditionally:
 
 $$
-\|T^* U - T^* V\|_\infty \le \gamma \|U - V\|_\infty
+G_t = \sum_{k=0}^{\infty} \gamma^k R_{t+k+1}, \qquad |G_t| \le \sum_{k=0}^{\infty} \gamma^k R_{\max} = \frac{R_{\max}}{1 - \gamma}
 $$
 
-This guarantees a unique fixed point $V^*$ and exponential convergence. In production autoscalers, ignoring transition latency (or setting rewards without hysteresis penalties) causes thrashing between scale-up and scale-down states.
+---
 
-- Trace every step by hand in **Worked Example 2** and analyze $\gamma \to 1^-$ in **Problem P2.1**.
+## 2. Bellman Equations &amp; Contraction Proof
+
+For a fixed policy $\pi(a \mid s)$, the **Bellman Expectation Equations** define linear consistency between a state and its one-step lookahead successors:
+
+$$
+V^\pi(s) = \sum_{a \in A(s)} \pi(a \mid s) Q^\pi(s, a), \qquad Q^\pi(s, a) = \sum_{s'} P(s' \mid s, a)\big[R(s, a, s') + \gamma V^\pi(s')\big]
+$$
+
+For the optimal policy $\pi^*$, the non-linear **Bellman Optimality Equation** replaces the policy sum with $\max$:
+
+$$
+V^*(s) = \max_{a \in A(s)} \sum_{s'} P(s' \mid s, a)\big[R(s, a, s') + \gamma V^*(s')\big] = (T^* V^*)(s)
+$$
+
+<Callout type="proof" title="Proof: Bellman Operator T* Is a Gamma-Contraction">
+  Let $U, V \in \mathbb{R}^{|S|}$. Using $|\max_a f(a) - \max_a g(a)| \le \max_a |f(a) - g(a)|$:
+  $$|(T^* U)(s) - (T^* V)(s)| \le \max_a \gamma \sum_{s'} P(s' \mid s, a)|U(s') - V(s')| \le \gamma \|U - V\|_\infty$$
+  Taking the max over $s$ yields $\|T^* U - T^* V\|_\infty \le \gamma \|U - V\|_\infty$. By the **Banach Fixed-Point Theorem**, for $\gamma \in [0, 1)$, $V^*$ is unique and Value Iteration $V_{k+1} = T^* V_k$ converges exponentially: $\|V_k - V^*\|_\infty \le \gamma^k \|V_0 - V^*\|_\infty$.
+</Callout>
+
+---
+
+## 3. Value Iteration vs. Policy Iteration
+
+<div class="not-prose my-5">
+  <svg viewBox="0 0 720 175" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="Policy Iteration alternating policy evaluation and greedy policy improvement">
+    <defs>
+      <marker id="arrow-w5" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" class="fill-indigo-700 dark:fill-indigo-400" />
+      </marker>
+    </defs>
+    <rect x="40" y="34" width="260" height="106" rx="12" class="fill-indigo-50 dark:fill-indigo-950/40 stroke-indigo-500 dark:stroke-indigo-700" stroke-width="1.5" />
+    <text x="170" y="60" text-anchor="middle" class="fill-indigo-900 dark:fill-indigo-200 text-[13px] font-bold">1. Policy Evaluation</text>
+    <text x="170" y="84" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[11px] font-mono">Solve V^pi = R^pi + gamma * P^pi V^pi</text>
+    <text x="170" y="106" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[11px]">Exact linear system O(|S|^3) or</text>
+    <text x="170" y="122" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[11px]">iterative sweeps (Modified PI)</text>
+
+    <path d="M 308 66 L 412 66" class="stroke-indigo-700 dark:stroke-indigo-400" stroke-width="2" marker-end="url(#arrow-w5)" />
+    <path d="M 412 110 L 308 110" class="stroke-teal-600 dark:stroke-teal-400" stroke-width="2" marker-end="url(#arrow-w5)" />
+
+    <rect x="420" y="34" width="260" height="106" rx="12" class="fill-teal-50 dark:fill-teal-950/40 stroke-teal-500 dark:stroke-teal-700" stroke-width="1.5" />
+    <text x="550" y="60" text-anchor="middle" class="fill-teal-900 dark:fill-teal-200 text-[13px] font-bold">2. Policy Improvement</text>
+    <text x="550" y="84" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[11px] font-mono">pi'(s) = argmax_a Q^pi(s, a)</text>
+    <text x="550" y="106" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[11px]">Guaranteed V^(pi') &ge; V^pi everywhere;</text>
+    <text x="550" y="122" text-anchor="middle" class="fill-teal-700 dark:fill-teal-300 text-[11px] font-semibold">Terminates when pi' == pi (exact!)</text>
+  </svg>
+</div>
+
+- **Value Iteration:** $O(|S|^2 |A|)$ per sweep; typically takes many sweeps when $\gamma$ is close to $1$, though policy often stabilizes well before values converge.
+- **Policy Iteration:** Converges in astonishingly few outer steps (often $3\text{–}10$), though exact policy evaluation costs $O(|S|^3)$ via linear solve `(I - gamma * P_pi) V = R_pi` unless approximated by $k$ iterative evaluation sweeps (**Modified Policy Iteration**).
+
+---
+
+## 4. Systems Engineering Translation
+
+| MDP Component | Cluster Autoscaling Analog |
+| :--- | :--- |
+| State $s \in S$ | `(active_replicas, queue_depth_bucket, traffic_regime)` |
+| Transition $P(s' \mid s, a)$ | Stochastic request arrival spikes + cold-start warmup delay |
+| Reward $R(s, a, s')$ | `-compute_cost(replicas) - sla_penalty(p99 > target) - churn_cost` |
+| Discount factor $\gamma \in [0, 1)$ | Horizon weighting: balancing short-term cloud spend vs. long-term stability |
+
+---
+
+## 5. Reference Python: Value Iteration Solver
+
+```python
+from typing import Dict, List, Tuple
+
+Transitions = Dict[Tuple[str, str], List[Tuple[float, str, float]]]
+
+def value_iteration(
+    states: List[str],
+    actions_fn,
+    transitions: Transitions,
+    gamma: float = 0.9,
+    tol: float = 1e-8,
+) -> Tuple[Dict[str, float], Dict[str, str]]:
+    V = {s: 0.0 for s in states}
+    while True:
+        delta = 0.0
+        V_next = {}
+        for s in states:
+            q_vals = [
+                sum(prob * (r + gamma * V[s_next]) for prob, s_next, r in transitions[(s, a)])
+                for a in actions_fn(s)
+            ]
+            V_next[s] = max(q_vals)
+            delta = max(delta, abs(V_next[s] - V[s]))
+        V = V_next
+        if delta < tol:
+            break
+
+    policy = {}
+    for s in states:
+        policy[s] = max(
+            actions_fn(s),
+            key=lambda a: sum(
+                prob * (r + gamma * V[s_next]) for prob, s_next, r in transitions[(s, a)]
+            ),
+        )
+    return V, policy
+```
+
+<Callout type="failure-mode" title="Production Failure Mode: Missing Hysteresis &amp; Autoscaler Thrashing">
+  If an MDP reward function omits a scaling transition cost (cold-start latency or pod churn penalty), the optimal policy sits right on a razor edge—scaling up on one noisy CPU burst and immediately scaling back down the next tick (**oscillation/thrashing**). Modeling `(prev_replicas, current_load)` in the state or adding an explicit action-change penalty induces clean hysteresis naturally.
+</Callout>
+
+## 6. Free Reference Resources
+
+- **UC Berkeley CS 188 — Lectures 10–11: MDPs I &amp; II:** [inst.eecs.berkeley.edu/~cs188](https://inst.eecs.berkeley.edu/~cs188/)
+- **Sutton &amp; Barto (2nd Ed., Free Online) — Ch. 3–4: Finite MDPs &amp; Dynamic Programming:** [incompleteideas.net/book/the-book-2nd.html](http://incompleteideas.net/book/the-book-2nd.html)
+- **David Silver (UCL / DeepMind) — Lecture 2: Markov Decision Processes:** Classic lecture slides &amp; videos.
+
+<QuickCheck
+  quizId="w5"
+  questions={[
+    {
+      prompt: String.raw`In the Bellman contraction proof \(\|T^* U - T^* V\|_\infty \le \gamma \|U - V\|_\infty\), what breaks if \(\gamma = 1\) in an infinite-horizon cyclic MDP with positive rewards?`,
+      options: [
+        String.raw`Returns \(G_t\) diverge to \(+\infty\) and \(T^*\) is no longer a strict contraction.`,
+        String.raw`Policy Iteration becomes faster than Value Iteration.`,
+        String.raw`Transition probabilities stop summing to 1.`,
+      ],
+      answer: 0,
+      explanation: String.raw`Without \(\gamma < 1\) (or guaranteed episodic termination into zero-cost absorbing states), infinite-horizon sums blow up as shown in Problem P2.1.`,
+    },
+    {
+      prompt: String.raw`Suppose you run Policy Iteration and in step \(k\), greedy improvement produces the exact same policy \(\pi' = \pi\). What can you conclude?`,
+      options: [
+        String.raw`You may be stuck in a suboptimal local policy.`,
+        String.raw`\(\pi\) is guaranteed globally optimal (\(V^\pi = V^*\)) because \(V^\pi\) satisfies the Bellman Optimality Equation.`,
+        String.raw`You must run 100 more Value Iteration steps to check.`,
+      ],
+      answer: 1,
+      explanation: String.raw`When \(\pi'(s) = \arg\max_a Q^\pi(s, a) = \pi(s)\) everywhere, \(V^\pi(s) = \max_a Q^\pi(s,a)\), which is precisely the unique Bellman optimality fixed point \(V^*\).`,
+    },
+    {
+      prompt: String.raw`If a cluster autoscaler takes 45 seconds for a new node to boot, how must an MDP model that delay cleanly?`,
+      options: [
+        String.raw`Ignore the delay and pretend replicas appear instantaneously.`,
+        String.raw`Include pending/warming capacity in the state representation \(s\) (and transitions) so the Markov property holds.`,
+        String.raw`Set \(\gamma = 0\).`,
+      ],
+      answer: 1,
+      explanation: String.raw`Delayed effects violate the Markov property unless the pending pipeline is explicitly encoded into the state vector \(s\).`,
+    },
+  ]}
+/>

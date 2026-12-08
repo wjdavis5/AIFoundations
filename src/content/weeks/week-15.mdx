@@ -7,19 +7,183 @@ title: "AI Safety, Governance & Capstone"
 aima: "Ch. 27–28 (p. 981, 1012)"
 analogy: "Production LLM guardrails, blast-radius circuit breakers, and immutable audit trails."
 deliverable: "Problem Set 5 · Capstone & Final Exam"
+status: "Complete B.S. Lecture"
 objectives:
-  - "Threat-model direct and indirect prompt injection across untrusted logs, tickets, and retrieved documents."
-  - "Detect covariate shift, concept drift, and feedback-loop degradation in deployed models."
-  - "Enforce blast-radius circuit breakers, cost/latency SLAs, and immutable audit logging for autonomous agents."
+  - "Threat-model direct and indirect prompt injection (confused deputy problem) and enforce data/instruction boundaries."
+  - "Detect covariate shift, label shift, concept drift, and feedback-loop degradation in deployed AI systems."
+  - "Explain algorithmic fairness impossibility theorems (calibration vs. equalized odds across differing base rates)."
+  - "Architect production cost/latency/quality SLAs, circuit breakers, immutable audit trails, and NIST AI RMF governance."
 ---
 
-## Production SRE Guardrails for AI Systems
+import Callout from '../../components/Callout.astro';
+import QuickCheck from '../../components/QuickCheck.astro';
 
-Deploying an AI controller or incident-triage agent into production requires the same discipline as any critical distributed control plane:
+<Callout type="aima">
+  **Master:** AIMA 4th US Ed. **Ch. 27** (Philosophy, Ethics &amp; Safety of AI, pp. 981–1011) and **Ch. 28** (The Future of AI, pp. 1012–1022), alongside NIST AI RMF 1.0 operational controls.
+</Callout>
 
-1. **Data vs. Instruction Isolation:** Treat logs, alerts, GitHub issues, and retrieved docs strictly as untrusted data—never concatenate raw payloads into privileged system prompts or shell commands.
-2. **Least-Privilege & Blast-Radius Limits:** Separate read-only diagnostic service accounts from mutation roles; enforce bounded rate limits (e.g., max 1 pod eviction per 15 min) and human sign-off above risk thresholds.
-3. **Distribution Shift & Calibration Alarms:** Monitor input KL/PSI drift and empirical outcome calibration continuously rather than trusting training-set F1 scores.
-4. **Deterministic Replay Evals:** Every prompt, model weights swap, or tool schema change must pass golden incident regression suites before rollout.
+## 1. Threat Modeling Prompt Injection &amp; The Confused Deputy
 
-- Review the four core systems guardrails in **Problem P5.3**.
+Because Transformers process system instructions, user queries, retrieved runbooks, and HTTP error logs inside **one flattened token sequence**, LLMs lack a hardware user-mode vs. kernel-mode privilege boundary!
+
+- **Direct Prompt Injection:** An untrusted caller overrides system directives directly.
+- **Indirect Prompt Injection (Confused Deputy):** An attacker embeds malicious directives inside an external artifact the agent reads—a pod log line, GitHub issue comment, or email body—tricking a privileged agent into exfiltrating secrets or mutating cluster state.
+
+### Defense-in-Depth Architecture
+1. **Structural Data Separation:** Pass untrusted log/ticket text via constrained fields or delimit/sanitize before planning, never concatenating raw external strings into `system` instructions.
+2. **Privilege Splitting &amp; Deterministic Gates:** Read-only credentials for inspection; hard symbolic policy checks (Week 14) + human-in-the-loop approval for destructive or high-blast-radius writes.
+3. **Egress &amp; Secret Controls:** Never mount raw cloud credentials or `.env` secrets inside an agent sandbox where tool outputs echo back to untrusted channels.
+
+---
+
+## 2. Distribution Shift, Drift &amp; Feedback Loops
+
+Models deployed in live systems face continuously shifting environments:
+
+| Shift Type | Formal Change | Production Example &amp; Monitoring Signal |
+| :--- | :--- | :--- |
+| **Covariate Shift** | $P(X)$ changes, $P(Y \mid X)$ stays fixed | Traffic mix moves from mobile to API batch clients; detect via **PSI / KL divergence** on inputs |
+| **Label Shift** | $P(Y)$ changes, $P(X \mid Y)$ stays fixed | Outage prevalence spikes $10\times$ during Black Friday; monitor predicted positive rate |
+| **Concept Drift** | $P(Y \mid X)$ itself changes | OS/kernel upgrade alters CPU utilization vs. latency behavior; requires ground-truth eval labels |
+
+### Feedback Loops &amp; Reward Hacking
+If a fraud classifier blocks flagged transactions automatically, you never observe ground-truth labels on blocked users (**selective label bias**)—training future models only on surviving traffic. Worse, optimizing proxy metrics triggers **Goodhart's Law**: an RL autoscaler minimizing p99 latency on served requests can learn to drop slow queries intentionally!
+
+---
+
+## 3. Fairness Tradeoffs &amp; Operational Governance (NIST AI RMF)
+
+When predicting risk scores across groups $A \in \{0, 1\}$ with unequal base rates $P(Y=1 \mid A=0) \neq P(Y=1 \mid A=1)$, **Kleinberg-Mullainathan-Raghavan / Chouldechova impossibility** proves no non-trivial imperfect classifier can simultaneously satisfy:
+1. **Calibration within groups:** $P(Y=1 \mid \hat{p}=p, A=a) = p$
+2. **Equal False Positive Rates** across groups
+3. **Equal False Negative Rates** across groups
+
+Teams must explicitly choose, document, and audit which fairness criterion matches their domain's real-world harm profile rather than blindly stripping protected attributes (which often still leak via correlated proxy features!).
+
+<div class="not-prose my-5">
+  <svg viewBox="0 0 720 175" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="NIST AI Risk Management Framework continuous loop: Govern, Map, Measure, Manage">
+    <defs>
+      <marker id="arrow-w15" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" class="fill-teal-600 dark:fill-teal-400" />
+      </marker>
+    </defs>
+
+    <rect x="20" y="34" width="150" height="106" rx="10" class="fill-indigo-50 dark:fill-indigo-950/40 stroke-indigo-500" stroke-width="1.5" />
+    <text x="95" y="58" text-anchor="middle" class="fill-indigo-900 dark:fill-indigo-200 text-[12px] font-bold">1. GOVERN</text>
+    <text x="95" y="82" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">RBAC, owners, blast-</text>
+    <text x="95" y="98" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">radius policy, human</text>
+    <text x="95" y="114" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">escalation SLAs</text>
+
+    <path d="M 176 87 L 198 87" class="stroke-teal-600 dark:stroke-teal-400" stroke-width="2" marker-end="url(#arrow-w15)" />
+
+    <rect x="204" y="34" width="150" height="106" rx="10" class="fill-slate-50 dark:fill-slate-900 stroke-slate-400 dark:stroke-slate-700" stroke-width="1.5" />
+    <text x="279" y="58" text-anchor="middle" class="fill-slate-900 dark:fill-slate-100 text-[12px] font-bold">2. MAP</text>
+    <text x="279" y="82" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">Threat model indirect</text>
+    <text x="279" y="98" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">injections, data lineage,</text>
+    <text x="279" y="114" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">failure modes</text>
+
+    <path d="M 360 87 L 382 87" class="stroke-teal-600 dark:stroke-teal-400" stroke-width="2" marker-end="url(#arrow-w15)" />
+
+    <rect x="388" y="34" width="150" height="106" rx="10" class="fill-teal-50 dark:fill-teal-950/40 stroke-teal-500" stroke-width="1.5" />
+    <text x="463" y="58" text-anchor="middle" class="fill-teal-900 dark:fill-teal-200 text-[12px] font-bold">3. MEASURE</text>
+    <text x="463" y="82" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">CI evals, calibration,</text>
+    <text x="463" y="98" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">PSI/KL drift checks,</text>
+    <text x="463" y="114" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">cost &amp; p99 latency</text>
+
+    <path d="M 544 87 L 566 87" class="stroke-teal-600 dark:stroke-teal-400" stroke-width="2" marker-end="url(#arrow-w15)" />
+
+    <rect x="572" y="34" width="130" height="106" rx="10" class="fill-amber-50 dark:fill-amber-950/30 stroke-amber-500" stroke-width="1.5" />
+    <text x="637" y="58" text-anchor="middle" class="fill-amber-900 dark:fill-amber-200 text-[12px] font-bold">4. MANAGE</text>
+    <text x="637" y="82" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">Circuit breakers,</text>
+    <text x="637" y="98" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">shadow rollbacks,</text>
+    <text x="637" y="114" text-anchor="middle" class="fill-amber-800 dark:fill-amber-300 text-[10px] font-semibold">immutable audit logs</text>
+  </svg>
+</div>
+
+---
+
+## 4. Systems Engineering Translation
+
+| AI Safety / Governance Concept | Production SRE &amp; Security Analog |
+| :--- | :--- |
+| Indirect prompt injection | SQLi / XSS equivalent when untrusted logs mix into privileged prompts |
+| PSI / KL drift monitor | Prometheus SLO alert when telemetry shifts away from validation regime |
+| Action circuit breaker | Max 1 restart per 15 min + automatic fallback to human paging |
+| Immutable audit trail | Append-only record of `(prompt_hash, model_ver, tool_call, outcome)` |
+
+---
+
+## 5. Reference Python: Population Stability Index (PSI) Drift Monitor &amp; Circuit Breaker
+
+```python
+import math
+from typing import List
+
+def population_stability_index(expected: List[float], actual: List[float], eps: float = 1e-6) -> float:
+    """Symmetric KL-style bucket drift metric (PSI > 0.25 signals major covariate shift)."""
+    psi = 0.0
+    for e_i, a_i in zip(expected, actual):
+        e = max(e_i, eps)
+        a = max(a_i, eps)
+        psi += (a - e) * math.log(a / e)
+    return psi
+
+class AgentCircuitBreaker:
+    def __init__(self, max_mutations: int = 2, window_sec: float = 900.0):
+        self.max_mutations = max_mutations
+        self.window_sec = window_sec
+        self.timestamps: List[float] = []
+
+    def allow_mutation(self, now_sec: float) -> bool:
+        self.timestamps = [t for t in self.timestamps if (now_sec - t) <= self.window_sec]
+        if len(self.timestamps) >= self.max_mutations:
+            return False  # Trip breaker -> escalate to human on-call
+        self.timestamps.append(now_sec)
+        return True
+```
+
+<Callout type="failure-mode" title="Production Failure Mode: Autonomous Retry Loops &amp; Unbounded Token Bills">
+  An agent stuck in a malformed tool-call retry loop without token/cost caps or circuit breakers can burn thousands of dollars in inference spend—or repeatedly bounce pods every 30 seconds until an entire region cascades into `CrashLoopBackOff`. Always enforce **per-incident action budgets**, **exponential backoff**, **max token/dollar caps**, and **automatic human escalation** when uncertainty remains high.
+</Callout>
+
+## 6. Free Reference Resources
+
+- **NIST AI Risk Management Framework (AI RMF 1.0, Free PDF):** [nist.gov/itl/ai-risk-management-framework](https://www.nist.gov/itl/ai-risk-management-framework)
+- **OWASP Top 10 for LLM Applications:** [owasp.org/www-project-top-10-for-large-language-model-applications](https://owasp.org/www-project-top-10-for-large-language-model-applications/)
+- **Sculley et al. (2015) — Hidden Technical Debt in Machine Learning Systems:** Seminal paper on ML ops &amp; feedback loops.
+
+<QuickCheck
+  quizId="w15"
+  questions={[
+    {
+      prompt: String.raw`What makes <em>indirect prompt injection</em> a "confused deputy" vulnerability in an SRE incident agent?`,
+      options: [
+        String.raw`Untrusted external text (like a log payload or issue comment) enters the same context window as privileged instructions and tricks the agent into misusing its legitimate tool permissions.`,
+        String.raw`The GPU runs out of KV-cache VRAM.`,
+        String.raw`TLS certificates expire on the Prometheus endpoint.`,
+      ],
+      answer: 0,
+      explanation: String.raw`Transformers process instructions and untrusted data in a single token stream; defense requires privilege splitting and symbolic policy enforcement outside the LLM.`,
+    },
+    {
+      prompt: String.raw`After a Linux kernel upgrade alters the relationship between CPU usage and tail latency, which shift occurred?`,
+      options: [
+        String.raw`Covariate shift only — inputs changed while \(P(Y \mid X)\) stayed identical.`,
+        String.raw`Concept drift — the conditional relationship \(P(Y \mid X)\) itself changed, invalidating prior training labels.`,
+        String.raw`No shift occurred.`,
+      ],
+      answer: 1,
+      explanation: String.raw`When the mapping from features \(X\) to target outcomes \(Y\) changes, models require fresh labeled data and re-calibration.`,
+    },
+    {
+      prompt: String.raw`According to algorithmic fairness impossibility results, when two groups have unequal base rates and a classifier makes imperfect predictions:`,
+      options: [
+        String.raw`Calibration, equal false positive rates, and equal false negative rates cannot all hold simultaneously.`,
+        String.raw`Simply dropping the group column guarantees all three fairness criteria hold.`,
+        String.raw`All three hold automatically under Ridge regression.`,
+      ],
+      answer: 0,
+      explanation: String.raw`With unequal base rates and non-zero error, satisfying calibration forces error rates (FPR/FNR) to differ across groups, requiring explicit engineering and policy tradeoffs.`,
+    },
+  ]}
+/>

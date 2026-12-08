@@ -7,20 +7,209 @@ title: "Neural Networks & Autograd"
 aima: "Ch. 21 (p. 750)"
 analogy: "Differentiable compute DAGs, vectorized BLAS/GPU kernels, and activation memory budgets."
 deliverable: "Lab 5 Released: Autograd & Mini-Transformer"
+status: "Complete B.S. Lecture"
 objectives:
-  - "Derive reverse-mode automatic differentiation over a computation DAG (VJP accumulation)."
-  - "Compare SGD, Momentum, and AdamW weight decay updates and explain why fused Softmax + Cross-Entropy stabilizes gradients."
-  - "Diagnose vanishing/exploding gradients using residual connections, LayerNorm, and variance-preserving initialization."
+  - "Derive reverse-mode automatic differentiation (VJP accumulation) over a computational DAG."
+  - "Explain why reverse-mode AD computes gradients wrt millions of weights in a single backward pass."
+  - "Compare SGD, Momentum, Adam, and AdamW (decoupled weight decay) and derive Xavier/Kaiming initialization."
+  - "Contrast LayerNorm vs. BatchNorm, residual highways, and activation memory vs. gradient checkpointing."
 ---
 
-## Reverse-Mode Autograd & AdamW
+import Callout from '../../components/Callout.astro';
+import QuickCheck from '../../components/QuickCheck.astro';
 
-For scalar loss $L$ and node $u$ feeding children $v \in \text{Children}(u)$, reverse-mode AD accumulates vector-Jacobian products in a single backward pass:
+<Callout type="aima">
+  **Master:** AIMA 4th US Ed. **Ch. 21.1–21.6** (Feedforward networks, Computation Graphs, Backpropagation, Regularization, CNNs/RNNs, pp. 750–788).
+</Callout>
+
+## 1. Computation Graphs &amp; Reverse-Mode Autograd
+
+Every neural network is a **Directed Acyclic Graph (DAG)** of differentiable primitives (`matmul`, `+`, `exp`, `ReLU`, `LayerNorm`) terminating in a scalar loss $L \in \mathbb{R}$.
+
+- **Forward-mode AD** propagates tangent derivatives $\frac{\partial u}{\partial x_i}$ from *one* input forward—costing $O(P)$ forward passes for $P$ parameters!
+- **Reverse-mode AD (Backpropagation)** evaluates the graph forward once, caches intermediate activations, and walks reverse topological order accumulating adjoints $\bar{u} \equiv \frac{\partial L}{\partial u}$:
 
 $$
-\frac{\partial L}{\partial u} = \sum_{v \in \text{Children}(u)} \left(\frac{\partial v}{\partial u}\right)^\top \frac{\partial L}{\partial v}
+\bar{u} = \sum_{v \in \text{Children}(u)} \left(\frac{\partial v}{\partial u}\right)^\top \bar{v}
 $$
 
-**Why training consumes far more VRAM than inference:** Reverse-mode AD must cache intermediate forward activations until the backward pass reaches each operator—unless you trade extra FLOPs via **activation checkpointing**.
+Because deep models map $P \sim 10^8\text{–}10^{11}$ parameters to **one** scalar loss $L$, reverse-mode computes *all* parameter gradients $\nabla_\theta L$ in **$O(1)$ backward sweeps** ($\approx 2\times$ forward FLOPs).
 
-- Prove the fused Softmax + Cross-Entropy gradient $\hat{y} - y$ in **Problem P4.2** and check gradient descent stability in **Problem P4.3**.
+<div class="not-prose my-5">
+  <svg viewBox="0 0 720 180" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="Computation DAG forward activations cached for reverse-mode gradient accumulation">
+    <defs>
+      <marker id="arrow-w12f" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" class="fill-indigo-600 dark:fill-indigo-400" />
+      </marker>
+      <marker id="arrow-w12b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" class="fill-teal-600 dark:fill-teal-400" />
+      </marker>
+    </defs>
+
+    <circle cx="70" cy="90" r="24" class="fill-slate-100 dark:fill-slate-900 stroke-slate-400 dark:stroke-slate-600" stroke-width="1.5" />
+    <text x="70" y="94" text-anchor="middle" class="fill-slate-800 dark:fill-slate-200 text-[12px] font-mono font-bold">x, W</text>
+
+    <path d="M 98 80 L 184 80" class="stroke-indigo-600 dark:stroke-indigo-400" stroke-width="2" marker-end="url(#arrow-w12f)" />
+    <path d="M 184 102 L 98 102" class="stroke-teal-600 dark:stroke-teal-400" stroke-width="2" stroke-dasharray="4 2" marker-end="url(#arrow-w12b)" />
+
+    <rect x="192" y="58" width="120" height="64" rx="10" class="fill-indigo-50 dark:fill-indigo-950/40 stroke-indigo-500" stroke-width="1.5" />
+    <text x="252" y="84" text-anchor="middle" class="fill-indigo-900 dark:fill-indigo-200 text-[12px] font-bold">z = Wx + b</text>
+    <text x="252" y="106" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[10px]">Cache x for dL/dW</text>
+
+    <path d="M 318 80 L 388 80" class="stroke-indigo-600 dark:stroke-indigo-400" stroke-width="2" marker-end="url(#arrow-w12f)" />
+    <path d="M 388 102 L 318 102" class="stroke-teal-600 dark:stroke-teal-400" stroke-width="2" stroke-dasharray="4 2" marker-end="url(#arrow-w12b)" />
+
+    <rect x="396" y="58" width="120" height="64" rx="10" class="fill-slate-50 dark:fill-slate-900 stroke-slate-400 dark:stroke-slate-600" stroke-width="1.5" />
+    <text x="456" y="84" text-anchor="middle" class="fill-slate-900 dark:fill-slate-100 text-[12px] font-bold">h = GELU(z)</text>
+    <text x="456" y="106" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[10px]">Cache z for local J</text>
+
+    <path d="M 522 80 L 586 80" class="stroke-indigo-600 dark:stroke-indigo-400" stroke-width="2" marker-end="url(#arrow-w12f)" />
+    <path d="M 586 102 L 522 102" class="stroke-teal-600 dark:stroke-teal-400" stroke-width="2" stroke-dasharray="4 2" marker-end="url(#arrow-w12b)" />
+
+    <circle cx="634" cy="90" r="36" class="fill-teal-50 dark:fill-teal-950/40 stroke-teal-600" stroke-width="1.5" />
+    <text x="634" y="86" text-anchor="middle" class="fill-teal-900 dark:fill-teal-200 text-[12px] font-bold">Loss L</text>
+    <text x="634" y="104" text-anchor="middle" class="fill-teal-700 dark:fill-teal-300 text-[10px] font-mono">dL/dL = 1.0</text>
+
+    <text x="360" y="158" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[11px]">Solid: Forward Pass (caches activations) &nbsp;|&nbsp; Dashed: Reverse Pass (accumulates += adjoints via chain rule)</text>
+  </svg>
+</div>
+
+---
+
+## 2. Vanishing Gradients, Initialization, Normalization &amp; Residuals
+
+Multiplying $D$ layer Jacobians across depth causes variance to explode or vanish exponentially unless each block preserves signal scale:
+1. **Xavier / Kaiming Initialization:** For $z = Wx$ with $n_{\text{in}}$ inputs, $\text{Var}(z) = n_{\text{in}}\text{Var}(W)\text{Var}(x)$. Choosing $\text{Var}(W) = \frac{1}{n_{\text{in}}}$ (Xavier) or $\frac{2}{n_{\text{in}}}$ for ReLU (**Kaiming**, accounting for half-zero kill) preserves unit variance at step 0.
+2. **Residual Connections ($y = x + F(x)$):** Differentiating yields $\frac{\partial y}{\partial x} = I + \frac{\partial F}{\partial x}$, giving gradients a direct identity highway back to early layers!
+3. **LayerNorm / RMSNorm:** Normalizes *across features per token* rather than across the batch (like BatchNorm), making sequence/Transformer behavior deterministic regardless of micro-batch size.
+
+---
+
+## 3. Optimizers: SGD, Momentum &amp; AdamW
+
+Adaptive optimizers track exponentially weighted first moment $m_t$ (momentum) and second moment $v_t$ (per-parameter gradient variance):
+
+$$
+m_t = \beta_1 m_{t-1} + (1 - \beta_1) g_t, \qquad v_t = \beta_2 v_{t-1} + (1 - \beta_2) g_t^2
+$$
+
+With bias correction $\hat{m}_t = m_t / (1 - \beta_1^t),\; \hat{v}_t = v_t / (1 - \beta_2^t)$, **AdamW** *decouples* weight decay $\lambda \theta_{t-1}$ from the adaptive denominator $\sqrt{\hat{v}_t} + \varepsilon$:
+
+$$
+\theta_t = \theta_{t-1} - \eta \left(\frac{\hat{m}_t}{\sqrt{\hat{v}_t} + \varepsilon} + \lambda \theta_{t-1}\right)
+$$
+
+Why decouple? Standard $L_2$ inside Adam gets shrunk by $\sqrt{\hat{v}_t}$ on parameters with large historical gradients, failing to regularize high-gradient weights cleanly.
+
+---
+
+## 4. Systems Engineering Translation
+
+| Deep Learning Concept | GPU / Compute Systems Analog |
+| :--- | :--- |
+| Reverse-mode `grad += ...` | Accumulation (never `=`) when a tensor fans out to multiple consumers |
+| Forward activation cache | Why training uses 4–10$\times$ more GPU VRAM than inference |
+| Gradient checkpointing | Trading ~33% extra forward FLOPs to slash activation VRAM to $O(\sqrt{L})$ |
+| Mixed-precision (`bf16` + `fp32` master) | `bf16` exponent matches `fp32` range (preventing overflow without loss scaling) |
+
+---
+
+## 5. Reference Python: Scalar Reverse-Mode Autograd Engine
+
+```python
+import math
+from typing import Callable, Set, Tuple
+
+class Value:
+    """Minimal topological reverse-mode autograd node (Lab 5 core)."""
+    def __init__(self, data: float, _children: Tuple["Value", ...] = ()):
+        self.data = float(data)
+        self.grad = 0.0
+        self._backward: Callable[[], None] = lambda: None
+        self._prev: Set["Value"] = set(_children)
+
+    def __add__(self, other: "Value") -> "Value":
+        other = other if isinstance(other, Value) else Value(other)
+        out = Value(self.data + other.data, (self, other))
+        def _backward() -> None:
+            self.grad += out.grad
+            other.grad += out.grad
+        out._backward = _backward
+        return out
+
+    def __mul__(self, other: "Value") -> "Value":
+        other = other if isinstance(other, Value) else Value(other)
+        out = Value(self.data * other.data, (self, other))
+        def _backward() -> None:
+            self.grad += other.data * out.grad
+            other.grad += self.data * out.grad
+        out._backward = _backward
+        return out
+
+    def relu(self) -> "Value":
+        out = Value(max(0.0, self.data), (self,))
+        def _backward() -> None:
+            self.grad += (1.0 if out.data > 0.0 else 0.0) * out.grad
+        out._backward = _backward
+        return out
+
+    def backward(self) -> None:
+        topo: list[Value] = []
+        visited: Set[Value] = set()
+        def dfs(v: "Value") -> None:
+            if v not in visited:
+                visited.add(v)
+                for child in v._prev:
+                    dfs(child)
+                topo.append(v)
+        dfs(self)
+        self.grad = 1.0
+        for node in reversed(topo):
+            node._backward()
+```
+
+<Callout type="failure-mode" title="Production Failure Mode: Missing zero_grad() &amp; Fan-Out Overwrites">
+  In PyTorch and custom autograd engines, gradients accumulate (`+=`) intentionally so multi-branch DAGs (`y = x + F(x)`) sum both path derivatives cleanly—and micro-batch **gradient accumulation** works seamlessly across steps. Forgetting `optimizer.zero_grad(set_to_none=True)` leaks old gradients into the next batch; conversely, writing `=` instead of `+=` in custom backward kernels silently drops gradients on residual skip paths!
+</Callout>
+
+## 6. Free Reference Resources
+
+- **Andrej Karpathy — Micrograd &amp; Backprop Video Lecture:** [karpathy.ai](https://karpathy.ai/)
+- **Stanford CS231n — Backpropagation, Optimization &amp; Normalization Notes:** [cs231n.github.io](https://cs231n.github.io/)
+- **Loshchilov &amp; Hutter (2019) — Decoupled Weight Decay Regularization (AdamW):** [arxiv.org/abs/1711.05101](https://arxiv.org/abs/1711.05101)
+
+<QuickCheck
+  quizId="w12"
+  questions={[
+    {
+      prompt: String.raw`In reverse-mode autograd, why must backward hooks accumulate gradients with <code>+=</code> rather than assigning <code>=</code>?`,
+      options: [
+        String.raw`Because a node \(u\) feeding multiple downstream branches (e.g., residual skip \(x + F(x)\)) receives additive gradient contributions from every outgoing path.`,
+        String.raw`Because <code>+=</code> prevents floating-point underflow.`,
+        String.raw`Only to double the learning rate automatically.`,
+      ],
+      answer: 0,
+      explanation: String.raw`By the multivariable chain rule, \(\partial L/\partial u = \sum_{v \in \text{Children}(u)} (\partial v/\partial u)^\top \bar{v}\) sums over all fan-out edges.`,
+    },
+    {
+      prompt: String.raw`Why does training an LLM consume dramatically more VRAM per token than running inference at the same batch size?`,
+      options: [
+        String.raw`Weights must be duplicated twice on every layer.`,
+        String.raw`Reverse-mode AD caches intermediate forward activations across all layers until backward reaches them (plus optimizer states like AdamW \(m_t, v_t\)).`,
+        String.raw`Forward-mode AD runs concurrently.`,
+      ],
+      answer: 1,
+      explanation: String.raw`Weights + AdamW optimizer states + cached layer activations dominate training VRAM; gradient checkpointing discards and recomputes activations to fit larger batches.`,
+    },
+    {
+      prompt: String.raw`Why does AdamW decouple weight decay from the adaptive gradient scaling \(\sqrt{\hat{v}_t}\)?`,
+      options: [
+        String.raw`In standard Adam with \(L_2\), parameters with large gradient variance get their effective weight decay shrunk by \(1/\sqrt{\hat{v}_t}\), weakening regularization.`,
+        String.raw`AdamW removes momentum \(m_t\).`,
+        String.raw`Decoupling makes the loss non-differentiable.`,
+      ],
+      answer: 0,
+      explanation: String.raw`Applying \(-\eta \lambda \theta\) directly ensures uniform exponential shrinkage across all weights regardless of gradient scale.`,
+    },
+  ]}
+/>

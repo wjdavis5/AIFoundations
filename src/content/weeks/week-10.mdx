@@ -7,26 +7,207 @@ title: "Temporal Models & Decision Theory"
 aima: "Ch. 14 (p. 461), Ch. 16.5–16.6 (p. 545)"
 analogy: "Filtering noisy Prometheus metrics & pricing diagnostic trace probes."
 deliverable: "Problem Set 3 · Capstone Proposal"
+status: "Complete B.S. Lecture"
 objectives:
-  - "Derive HMM forward filtering ($P(X_t \\mid e_{1:t})$) and Viterbi most-likely state sequence decoding."
-  - "Track continuous or high-dimensional hidden states using Kalman and Particle Filtering."
-  - "Quantify the Value of Perfect Information (VPI) before enabling expensive production tracing."
+  - "Derive HMM Forward Filtering, Backward Smoothing, and log-space Viterbi most-likely-sequence decoding."
+  - "Contrast discrete HMMs, linear-Gaussian Kalman Filters, and non-linear Sequential Importance Resampling (Particle Filters)."
+  - "Compute Decision Network Value of Perfect Information (VPI) to price expensive observability probes."
 ---
 
-## HMM Forward Filtering Recursion
+import Callout from '../../components/Callout.astro';
+import QuickCheck from '../../components/QuickCheck.astro';
 
-Under first-order Markov dynamics $P(X_t \mid X_{t-1})$ and sensor emission $P(e_t \mid X_t)$:
+<Callout type="aima">
+  **Master:** AIMA 4th US Ed. **Ch. 14.1–14.5** (Temporal models, HMM Filtering/Smoothing/Viterbi, Kalman &amp; Particle Filtering, pp. 461–496) and **Ch. 16.5–16.6** (Decision Networks &amp; VPI, pp. 545–556).
+</Callout>
+
+## 1. Hidden Markov Models (HMMs): Predict + Observe
+
+Dynamic infrastructure telemetry evolves over time under hidden underlying health states $X_1, X_2, \dots, X_t$ (e.g., `Healthy`, `MemoryLeak`, `Throttled`) emitting noisy observations $E_1, \dots, E_t$ (latency spikes, 5xx counts). Two Markov assumptions keep inference $O(1)$ per step:
+1. **Transition Markov Assumption:** $P(X_t \mid X_{1:t-1}) = P(X_t \mid X_{t-1})$
+2. **Sensor Markov Assumption:** $P(E_t \mid X_{1:t}, E_{1:t-1}) = P(E_t \mid X_t)$
+
+### Exact Forward Filtering Recursion
+Maintaining the belief state $b_t(x_t) = P(X_t = x_t \mid e_{1:t})$ requires only two alternating steps:
 
 $$
-P(X_t \mid e_{1:t}) = \alpha\, P(e_t \mid X_t) \sum_{x_{t-1}} P(X_t \mid x_{t-1})\,P(x_{t-1} \mid e_{1:t-1})
+b_t(x_t) = \alpha \underbrace{P(e_t \mid x_t)}_{\text{Observation Update}} \sum_{x_{t-1}} \underbrace{P(x_t \mid x_{t-1}) b_{t-1}(x_{t-1})}_{\text{Time Predict Step}}
 $$
 
-Each step alternates **Time Update (Predict)** and **Observation Update (Weight + Normalize)**. **Particle Filtering** approximates this integral with $N$ weighted samples (propagate, reweight by $P(e_t \mid x_t^{(i)})$, resample)—ideal for non-linear latency spikes.
-
-## Value of Perfect Information (VPI)
+### Four Canonical Temporal Queries
+- **Filtering:** $P(X_t \mid e_{1:t})$ — real-time server health right now ($O(|S|^2)$ per tick).
+- **Prediction:** $P(X_{t+k} \mid e_{1:t})$ — rolling forward without new sensors; converges to stationary distribution as $k \to \infty$.
+- **Smoothing (Forward-Backward):** $P(X_k \mid e_{1:t})$ ($k \lt  t$) — post-mortem RCA using future observations as well.
+- **Viterbi Decoding:** $\arg\max_{x_{1:t}} P(x_{1:t} \mid e_{1:t})$ — replaces $\sum_{x_{t-1}}$ with $\max_{x_{t-1}}$ in log-space:
 
 $$
-\text{VPI}(E_j) = \mathbb{E}_{e_j}\!\left[\max_a \text{EU}(a \mid e_j)\right] - \max_a \text{EU}(a) \ge 0
+m_t(x_t) = \ln P(e_t \mid x_t) + \max_{x_{t-1}}\big[\ln P(x_t \mid x_{t-1}) + m_{t-1}(x_{t-1})\big]
 $$
 
-- Practice exact two-step HMM filtering in **Problem P3.2** and diagnostic probe pricing in **Problem P3.3**.
+---
+
+## 2. Continuous States: Kalman &amp; Particle Filtering
+
+<div class="not-prose my-5">
+  <svg viewBox="0 0 720 175" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="Particle Filter SIR loop: Propagate, Weight by sensor emission, Resample">
+    <defs>
+      <marker id="arrow-w10" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" class="fill-teal-600 dark:fill-teal-400" />
+      </marker>
+    </defs>
+
+    <rect x="24" y="30" width="195" height="112" rx="10" class="fill-indigo-50 dark:fill-indigo-950/40 stroke-indigo-500 dark:stroke-indigo-700" stroke-width="1.5" />
+    <text x="121" y="55" text-anchor="middle" class="fill-indigo-900 dark:fill-indigo-200 text-[12px] font-bold">1. Propagate (Predict)</text>
+    <text x="121" y="80" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[11px] font-mono">x_t^(i) ~ P(X_t | x_(t-1)^(i))</text>
+    <text x="121" y="106" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[11px]">Move N particles forward</text>
+    <text x="121" y="122" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[11px]">via stochastic transition</text>
+
+    <path d="M 225 86 L 258 86" class="stroke-teal-600 dark:stroke-teal-400" stroke-width="2" marker-end="url(#arrow-w10)" />
+
+    <rect x="264" y="30" width="195" height="112" rx="10" class="fill-slate-50 dark:fill-slate-900 stroke-slate-400 dark:stroke-slate-700" stroke-width="1.5" />
+    <text x="361" y="55" text-anchor="middle" class="fill-slate-900 dark:fill-slate-100 text-[12px] font-bold">2. Weight (Observe)</text>
+    <text x="361" y="80" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[11px] font-mono">w_i = P(e_t | x_t^(i))</text>
+    <text x="361" y="106" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[11px]">Score each particle against</text>
+    <text x="361" y="122" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[11px]">noisy Prometheus telemetry</text>
+
+    <path d="M 465 86 L 498 86" class="stroke-teal-600 dark:stroke-teal-400" stroke-width="2" marker-end="url(#arrow-w10)" />
+
+    <rect x="504" y="30" width="195" height="112" rx="10" class="fill-teal-50 dark:fill-teal-950/40 stroke-teal-500 dark:stroke-teal-700" stroke-width="1.5" />
+    <text x="601" y="55" text-anchor="middle" class="fill-teal-900 dark:fill-teal-200 text-[12px] font-bold">3. Resample (Focus)</text>
+    <text x="601" y="80" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[11px] font-mono">Draw N with prob ~ w_i</text>
+    <text x="601" y="106" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[11px]">Prune dead hypotheses;</text>
+    <text x="601" y="122" text-anchor="middle" class="fill-teal-700 dark:fill-teal-300 text-[11px] font-semibold">reset uniform weights 1/N</text>
+  </svg>
+</div>
+
+- **Kalman Filter:** Assumes linear Gaussian transitions &amp; observations; exact closed-form update via **Kalman Gain** $K_t = \Sigma_{t|t-1} H^\top (H \Sigma_{t|t-1} H^\top + R)^{-1}$ that automatically balances trust between model prediction and noisy sensor readings.
+- **Particle Filter:** Handles non-linear, multimodal, or discrete+continuous hybrid states (like sudden cache eviction cliffs) via weighted Monte Carlo samples.
+
+---
+
+## 3. Value of Perfect Information (VPI) for Diagnostics
+
+Should an SRE enable expensive distributed full-trace profiling (\$50/hr overhead) before restarting a flaky worker? **VPI** measures the expected utility gain from learning variable $E_j$ *before* committing to action $a$:
+
+$$
+\text{VPI}(E_j) = \left(\sum_{e_j} P(E_j = e_j \mid e)\,\max_{a}\text{EU}(a \mid e, E_j = e_j)\right) - \max_a \text{EU}(a \mid e) \ge 0
+$$
+
+VPI is strictly **non-negative** (information never hurts a rational agent unless acquiring it incurs side costs) and equals $0$ whenever every possible probe outcome leaves your optimal action unchanged!
+
+---
+
+## 4. Systems Engineering Translation
+
+| Temporal / Decision Concept | Production Systems Analog |
+| :--- | :--- |
+| HMM Forward Filtering | Detecting true node degradation beneath noisy 1-second Prometheus spikes |
+| Log-space Viterbi decoding | Post-incident timeline reconstruction across partial health logs |
+| Kalman Filter gain $K_t$ | Adaptive latency smoothing weighting historical EWMA vs. raw probe jitter |
+| $\text{VPI}(E_j)$ | Deciding if extra profiler/tracing overhead justifies avoided downtime cost |
+
+---
+
+## 5. Reference Python: Log-Space Viterbi &amp; HMM Forward Filter
+
+```python
+import math
+from typing import Dict, List, Tuple
+
+def hmm_forward_filter(
+    states: List[str],
+    prior: Dict[str, float],
+    trans: Dict[str, Dict[str, float]],
+    emit: Dict[str, Dict[str, float]],
+    obs_seq: List[str],
+) -> List[Dict[str, float]]:
+    belief = dict(prior)
+    history: List[Dict[str, float]] = []
+    for obs in obs_seq:
+        if history:
+            # Time predict step
+            belief = {
+                s_next: sum(belief[s_prev] * trans[s_prev][s_next] for s_prev in states)
+                for s_next in states
+            }
+        # Observation update + normalize
+        unnorm = {s: belief[s] * emit[s][obs] for s in states}
+        z = sum(unnorm.values())
+        belief = {s: val / z for s, val in unnorm.items()}
+        history.append(belief)
+    return history
+
+def viterbi_log(
+    states: List[str],
+    prior: Dict[str, float],
+    trans: Dict[str, Dict[str, float]],
+    emit: Dict[str, Dict[str, float]],
+    obs_seq: List[str],
+) -> Tuple[float, List[str]]:
+    dp = {s: math.log(prior[s]) + math.log(emit[s][obs_seq[0]]) for s in states}
+    back: List[Dict[str, str]] = []
+    for obs in obs_seq[1:]:
+        new_dp: Dict[str, float] = {}
+        bp: Dict[str, str] = {}
+        for s in states:
+            best_prev, best_score = max(
+                ((p, dp[p] + math.log(trans[p][s])) for p in states),
+                key=lambda item: item[1],
+            )
+            new_dp[s] = best_score + math.log(emit[s][obs])
+            bp[s] = best_prev
+        dp = new_dp
+        back.append(bp)
+
+    cur = max(states, key=lambda s: dp[s])
+    path = [cur]
+    for bp in reversed(back):
+        cur = bp[cur]
+        path.append(cur)
+    return dp[path[0]], list(reversed(path))
+```
+
+<Callout type="failure-mode" title="Production Failure Mode: Particle Impoverishment &amp; Missing Jitter">
+  In a Particle Filter monitoring nearly deterministic state transitions, repeated resampling collapses all $N$ particles onto duplicates of a single lucky trajectory (**particle degeneracy**). When the real server suddenly transitions to `Degraded`, zero particles remain near the new state to track it! Always monitor Effective Sample Size $N_{\text{eff}} = 1 / \sum_i w_i^2$, resample only when $N_{\text{eff}} \lt  N/2$, and inject small transition process noise ("roughening") so the hypothesis cloud stays alive.
+</Callout>
+
+## 6. Free Reference Resources
+
+- **UC Berkeley CS 188 — Lectures 20 &amp; 21: HMMs, Particle Filters &amp; Decision Networks:** [inst.eecs.berkeley.edu/~cs188](https://inst.eecs.berkeley.edu/~cs188/)
+- **Stanford CS221 — Bayesian Networks &amp; Temporal Models:** [stanford-cs221.github.io](https://stanford-cs221.github.io/)
+
+<QuickCheck
+  quizId="w10"
+  questions={[
+    {
+      prompt: String.raw`How does the Viterbi algorithm modify standard HMM forward filtering to recover the single most likely state sequence?`,
+      options: [
+        String.raw`It replaces summing over prior states with \(\max\) (or log-space addition + \(\max\)) and keeps backpointers.`,
+        String.raw`It ignores emission likelihoods \(P(e_t \mid X_t)\).`,
+        String.raw`It drops the transition matrix and treats time steps independently.`,
+      ],
+      answer: 0,
+      explanation: String.raw`Forward filtering sums over paths to compute marginal \(P(X_t \mid e_{1:t})\), whereas Viterbi maximizes over paths to extract \(\arg\max_{x_{1:t}} P(x_{1:t}, e_{1:t})\).`,
+    },
+    {
+      prompt: String.raw`Suppose a diagnostic probe reveals whether a service is healthy or stuck, yet under <em>both</em> outcomes your cheapest legal action remains <code>Restart</code>. What is \(\text{VPI}(\text{Probe})\)?`,
+      options: [
+        String.raw`Strictly positive (equal to restart cost)`,
+        String.raw`Zero — information that never changes the optimal decision has zero decision value`,
+        String.raw`Negative`,
+      ],
+      answer: 1,
+      explanation: String.raw`VPI measures expected improvement in optimal action choice; if the optimal action doesn't change for any observation, \(\text{VPI} = 0\).`,
+    },
+    {
+      prompt: String.raw`Why must production Viterbi implementations operate in log-probability space rather than raw products?`,
+      options: [
+        String.raw`Multiplying hundreds of transition and emission probabilities below 1 underflows IEEE-754 floats to 0.0, whereas log-sums preserve exact ordering.`,
+        String.raw`Because raw probabilities cannot be normalized.`,
+        String.raw`Logarithms make matrix dimensions square.`,
+      ],
+      answer: 0,
+      explanation: String.raw`In log-space, \(\prod_t p_t\) becomes \(\sum_t \ln p_t\), eliminating underflow across arbitrary sequence lengths.`,
+    },
+  ]}
+/>

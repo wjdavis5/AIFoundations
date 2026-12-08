@@ -7,26 +7,197 @@ title: "Agents & Uninformed Search"
 aima: "Ch. 1–2 (p. 1, 36), Ch. 3.1–3.4 (p. 63)"
 analogy: "OSPF/BGP routing tables & microservice dependency graph traversal."
 deliverable: "Lab 0 Complete · Graph Traversal Benchmarks"
+status: "Complete B.S. Lecture"
 objectives:
-  - "Formulate operational problems as PEAS agent environments and explicit state-space search graphs."
-  - "Contrast BFS, DFS, Iterative Deepening (IDS), and Uniform-Cost Search (Dijkstra) across completeness, optimality, time, and space."
-  - "Distinguish tree search from graph search using explored sets and frontier priority queues."
+  - "Formulate operational problems as PEAS rational agents and explicit deterministic state spaces."
+  - "Contrast BFS, DFS, Depth-Limited Search, Iterative Deepening (IDS), and Uniform-Cost Search across completeness, optimality, time, and memory."
+  - "Prove Uniform-Cost Search optimality when edge costs are strictly positive and analyze Tree vs. Graph Search explored sets."
 ---
 
-## State-Space Formulation & Search Complexity
+import Callout from '../../components/Callout.astro';
+import QuickCheck from '../../components/QuickCheck.astro';
 
-Every deterministic planning or routing task reduces to $(S, A, \text{Result}, \text{GoalTest}, c(s,a,s'))$. For branching factor $b$, solution depth $d$, maximum depth $m$, optimal path cost $C^*$, and minimum step cost $\varepsilon > 0$:
+<Callout type="aima">
+  **Skim:** AIMA Ch. 1 (History &amp; overview, pp. 1–35). **Master:** Ch. 2 (PEAS &amp; task environments, pp. 36–62) and Ch. 3.1–3.4 (Problem formulation, BFS, DFS, IDS, Uniform-Cost Search, pp. 63–84).
+</Callout>
 
-| Algorithm | Complete? | Optimal? | Time | Space |
-| :--- | :--- | :--- | :--- | :--- |
-| BFS | Yes (finite $b$) | Only if step cost $= 1$ | $O(b^d)$ | $O(b^d)$ |
-| DFS | No (cycles / $\infty$) | No | $O(b^m)$ | $O(bm)$ |
-| IDS | Yes | Only if step cost $= 1$ | $O(b^d)$ | $O(bd)$ |
-| Uniform-Cost Search | Yes ($c \ge \varepsilon > 0$) | **Yes** | $O(b^{1 + \lfloor C^*/\varepsilon \rfloor})$ | $O(b^{1 + \lfloor C^*/\varepsilon \rfloor})$ |
+## 1. Rational Agents &amp; Task Environments (PEAS)
 
-## Why Systems Engineers Care
+An agent perceives its environment through sensors and acts via actuators to maximize an expected **performance measure**. Defining **PEAS** (Performance, Environment, Actuators, Sensors) prevents ambiguous controller specs:
+- **Fully vs. Partially Observable:** Do metrics show full cluster state or noisy HTTP 5xx rates?
+- **Deterministic vs. Stochastic:** Does a routing update always land in 10 ms, or do packets drop randomly?
+- **Static vs. Dynamic:** Does the topology change while the solver is computing a path?
+- **Known vs. Unknown:** Are transition latencies and failure probabilities measured upfront?
 
-- **OSPF & Weighted Routing:** Uniform-Cost Search is Dijkstra's algorithm driven lazily on a state graph—expanding the minimum cumulative cost $g(n)$ first.
-- **Memory Exhaustion Failure Mode:** BFS stores the entire exponential frontier in RAM ($O(b^d)$); Iterative Deepening gives BFS-level shortest-hop guarantees with DFS-level $O(bd)$ stack memory.
+A deterministic, fully observable, discrete, static problem reduces to **classical state-space search**:
+1. Initial state $s_0$
+2. Actions $\text{Actions}(s)$
+3. Transition model $\text{Result}(s, a) = s'$
+4. Goal test $\text{IsGoal}(s)$
+5. Step cost $c(s, a, s') \ge \varepsilon > 0$
 
-> **Roadmap Note:** Full lecture narrative, SVG search-tree diagrams, and interactive frontier visualizers are scheduled in **Phase 2 & Phase 5** of `PLAN.md`.
+---
+
+## 2. Tree Search vs. Graph Search &amp; Frontier Discipline
+
+**Tree Search** never remembers previously visited states; on cyclic graphs (like network topologies), DFS or BFS without cycle detection either loops infinitely or explodes exponentially. **Graph Search** maintains a `reached` / `explored` set so each state is expanded at most once.
+
+<div class="not-prose my-5">
+  <svg viewBox="0 0 720 185" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="Graph search architecture showing explored set, priority frontier, and goal test on pop">
+    <defs>
+      <marker id="arrow-w1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" class="fill-indigo-700 dark:fill-indigo-400" />
+      </marker>
+    </defs>
+    <rect x="20" y="30" width="150" height="120" rx="10" class="fill-slate-100 dark:fill-slate-900 stroke-slate-400 dark:stroke-slate-700" stroke-width="1.5" />
+    <text x="38" y="56" class="fill-slate-800 dark:fill-slate-100 text-[12px] font-bold">Explored Set</text>
+    <text x="38" y="80" class="fill-slate-600 dark:fill-slate-400 text-[11px] font-mono">S (g=0)</text>
+    <text x="38" y="100" class="fill-slate-600 dark:fill-slate-400 text-[11px] font-mono">A (g=2)</text>
+    <text x="38" y="130" class="fill-slate-500 dark:fill-slate-400 text-[10px]">Finalized shortest g</text>
+
+    <path d="M 175 90 L 225 90" class="stroke-indigo-700 dark:stroke-indigo-400" stroke-width="2" marker-end="url(#arrow-w1)" />
+
+    <rect x="232" y="30" width="220" height="120" rx="10" class="fill-indigo-50 dark:fill-indigo-950/40 stroke-indigo-500 dark:stroke-indigo-600" stroke-width="1.5" />
+    <text x="250" y="56" class="fill-indigo-900 dark:fill-indigo-200 text-[12px] font-bold">Frontier (Queue / Min-Heap)</text>
+    <text x="250" y="80" class="fill-slate-700 dark:fill-slate-300 text-[11px] font-mono">FIFO (BFS)  |  LIFO (DFS)</text>
+    <text x="250" y="102" class="fill-slate-700 dark:fill-slate-300 text-[11px] font-mono">Min-Heap by g(n) (UCS)</text>
+    <text x="250" y="130" class="fill-indigo-700 dark:fill-indigo-300 text-[10px] font-semibold">Pop best candidate &rarr; check Goal!</text>
+
+    <path d="M 458 90 L 508 90" class="stroke-indigo-700 dark:stroke-indigo-400" stroke-width="2" marker-end="url(#arrow-w1)" />
+
+    <rect x="515" y="30" width="185" height="120" rx="10" class="fill-teal-50 dark:fill-teal-950/40 stroke-teal-500 dark:stroke-teal-700" stroke-width="1.5" />
+    <text x="532" y="56" class="fill-teal-900 dark:fill-teal-200 text-[12px] font-bold">Goal Test ON POP</text>
+    <text x="532" y="82" class="fill-slate-700 dark:fill-slate-300 text-[11px]">Critical for UCS/A*:</text>
+    <text x="532" y="100" class="fill-slate-700 dark:fill-slate-300 text-[11px]">First generated path to G</text>
+    <text x="532" y="118" class="fill-slate-700 dark:fill-slate-300 text-[11px]">may NOT be shortest path!</text>
+  </svg>
+</div>
+
+---
+
+## 3. Complexity &amp; Optimality Analysis
+
+Let $b$ be the maximum branching factor, $d$ the depth of the shallowest goal, $m$ the maximum path length, $C^*$ the optimal path cost, and $\varepsilon > 0$ the minimum edge cost.
+
+| Algorithm | Frontier Policy | Complete? | Optimal? | Time Complexity | Space Complexity |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **BFS** | FIFO queue | Yes ($b \lt  \infty$) | Only if uniform cost | $O(b^d)$ | $O(b^d)$ |
+| **DFS** | LIFO stack | Graph: finite $V$; Tree: No | No | $O(b^m)$ | Tree: $O(bm)$ |
+| **IDS** | Iterative depth-limited DFS | Yes ($b \lt  \infty$) | Only if uniform cost | $O(b^d)$ | **$O(bd)$** |
+| **UCS** | Min-heap on $g(n)$ | Yes ($c \ge \varepsilon \gt  0$) | **Yes** | $O(b^{1 + \lfloor C^*/\varepsilon \rfloor})$ | $O(b^{1 + \lfloor C^*/\varepsilon \rfloor})$ |
+
+### Why Iterative Deepening Is Asymptotically Free
+IDS re-runs depth-limited search for depths $0, 1, \dots, d$. Total expansions equal:
+
+$$
+N_{\text{IDS}} = \sum_{k=0}^{d} (d + 1 - k) b^k \approx b^d \left(\frac{b}{b-1}\right)^2
+$$
+
+For $b = 10$, IDS expands only $\approx 1.23 \times$ the nodes of BFS while cutting RAM from $O(b^d)$ down to $O(bd)$—eliminating frontier OOM crashes on deep unweighted state spaces.
+
+### Proof Sketch: Uniform-Cost Search Optimality
+Assume every edge cost $c(u, v) \ge \varepsilon > 0$. Because UCS always pops the frontier node with minimum $g(n)$, and edge additions can only increase $g$:
+1. The sequence of popped $g$-values is monotonically non-decreasing.
+2. When node $u$ is popped, every unexpanded path in the frontier already has $g \ge g(u)$, so no future path through unexpanded nodes can beat $g(u)$.
+3. Therefore, the **first time** UCS pops a goal state $G$ (not when $G$ is first generated!), $g(G) = C^*$.
+
+---
+
+## 4. Systems Engineering Translation
+
+| Algorithm / Property | Production Systems Analog |
+| :--- | :--- |
+| Uniform-Cost Search (UCS) | OSPF/IS-IS link-state Dijkstra shortest-latency pathfinding |
+| BFS frontier $O(b^d)$ | Breadth-first microservice blast-radius discovery blowing heap memory |
+| Goal test on pop vs. push | Returning a 2-hop high-latency link before discovering a 3-hop fiber path |
+| $c(u, v) \ge \varepsilon \gt  0$ | Positive latency/cost weights; zero-cost cycles cause infinite tie loops |
+
+---
+
+## 5. Reference Python: Uniform-Cost Search (Dijkstra with Lazy Frontier)
+
+```python
+import heapq
+from typing import Dict, Hashable, List, Tuple
+
+Graph = Dict[Hashable, List[Tuple[Hashable, float]]]
+
+def uniform_cost_search(
+    graph: Graph, start: Hashable, goal: Hashable
+) -> Tuple[float, List[Hashable]]:
+    """Optimal shortest path for strictly positive edge costs."""
+    pq: List[Tuple[float, Hashable]] = [(0.0, start)]
+    best_g: Dict[Hashable, float] = {start: 0.0}
+    parent: Dict[Hashable, Hashable | None] = {start: None}
+    closed: set[Hashable] = set()
+
+    while pq:
+        g, u = heapq.heappop(pq)
+        if u in closed:
+            continue
+        closed.add(u)
+        if u == goal:  # Goal test MUST happen on pop, not on neighbor push
+            path: List[Hashable] = []
+            cur: Hashable | None = u
+            while cur is not None:
+                path.append(cur)
+                cur = parent[cur]
+            return g, list(reversed(path))
+
+        for v, cost in graph.get(u, []):
+            if cost <= 0:
+                raise ValueError(f"Edge ({u}, {v}) must have positive cost; got {cost}")
+            ng = g + cost
+            if ng < best_g.get(v, float("inf")):
+                best_g[v] = ng
+                parent[v] = u
+                heapq.heappush(pq, (ng, v))
+
+    return float("inf"), []
+```
+
+<Callout type="failure-mode" title="Production Failure Mode: Goal Test on Push">
+  A classic bug in weighted graph routing is checking `if v == goal: return path` while pushing neighbors. Suppose $S \to G$ costs $10\text{ ms}$, while $S \to A \to G$ costs $2 + 3 = 5\text{ ms}$. Checking on push immediately returns the suboptimal $10\text{ ms}$ route before $A$ is even expanded. Always test the goal **when popping from the min-heap**.
+</Callout>
+
+## 6. Free Reference Resources
+
+- **UC Berkeley CS 188 — Lecture 2: Uninformed Search:** [inst.eecs.berkeley.edu/~cs188](https://inst.eecs.berkeley.edu/~cs188/)
+- **MIT OCW 6.034 — Search Lectures (Patrick Winston):** [ocw.mit.edu/courses/6-034-artificial-intelligence-fall-2010](https://ocw.mit.edu/courses/6-034-artificial-intelligence-fall-2010/)
+- **Stanford CS221 — Search Notes:** [stanford-cs221.github.io](https://stanford-cs221.github.io/)
+
+<QuickCheck
+  quizId="w1"
+  questions={[
+    {
+      prompt: String.raw`In a weighted routing graph where edge \((S,G)\) has latency \(10\text{ ms}\) and \(S \to A \to G\) has latency \(2 + 3 = 5\text{ ms}\), why does checking the goal test on <em>push</em> fail?`,
+      options: [
+        String.raw`Because BFS does not use a priority queue.`,
+        String.raw`It immediately accepts the direct \(10\text{ ms}\) edge before popping \(A\) (\(g=2\)) and discovering the \(5\text{ ms}\) route.`,
+        String.raw`Because Dijkstra requires negative edge weights.`,
+      ],
+      answer: 1,
+      explanation: String.raw`UCS guarantees optimality only for the node popped with minimum \(g(n)\), never when a neighbor is first pushed onto the frontier.`,
+    },
+    {
+      prompt: String.raw`With branching factor \(b = 12\) and shallowest unweighted solution at depth \(d = 8\), which algorithm prevents frontier RAM exhaustion while preserving shortest-hop optimality?`,
+      options: [
+        String.raw`Iterative Deepening Search (IDS) — \(O(bd)\) space`,
+        String.raw`Breadth-First Search (BFS) — \(O(b^d)\) space`,
+        String.raw`Pure Depth-First Search without depth limit`,
+      ],
+      answer: 0,
+      explanation: String.raw`BFS must hold \(12^8 \approx 4.3 \times 10^8\) frontier states in memory, whereas IDS stores only \(O(bd) \approx 96\) states while finding the shallowest goal.`,
+    },
+    {
+      prompt: String.raw`If a network graph has a zero-cost cycle \(A \leftrightarrow B\) with \(c = 0\), what property of Uniform-Cost Search can break?`,
+      options: [
+        String.raw`Completeness (if negative weights exist) or tie-breaking explosion without an explored set`,
+        String.raw`Graph Search memory becomes \(O(1)\)`,
+        String.raw`UCS turns into greedy hill climbing`,
+      ],
+      answer: 0,
+      explanation: String.raw`UCS requires strictly positive step costs \(c \ge \varepsilon > 0\) so \(g(n)\) grows without bound along cycles and Tree Search terminates.`,
+    },
+  ]}
+/>

@@ -7,21 +7,173 @@ title: "Constraint Satisfaction & Planning"
 aima: "Ch. 6 (p. 180), Ch. 11 (sel.)"
 analogy: "Kubernetes pod scheduling (affinity, taints, capacity) & Terraform/K8s declarative reconciliation."
 deliverable: "Lab 1 Due · Problem Set 1"
+status: "Complete B.S. Lecture"
 objectives:
-  - "Model scheduling, placement, and configuration problems as CSPs (X, D, C)."
-  - "Trace AC-3 arc consistency ($O(cd^3)$ worst-case complexity) and combine it with Backtracking, Forward Checking, MRV, and LCV."
-  - "Connect Classical Planning (PDDL states, preconditions, add/delete effects) to declarative infrastructure reconciliation."
+  - "Formulate scheduling, bin-packing, and configuration problems as factored CSPs (X, D, C)."
+  - "Derive AC-3 arc consistency propagation and prove its O(c d^3) worst-case time complexity."
+  - "Combine Backtracking, Forward Checking, MRV, LCV, and tree-CSP topological ordering."
+  - "Connect Classical Planning (PDDL schemas, preconditions, effects, delete relaxation) to declarative IaC reconciliation."
 ---
 
-## Arc Consistency (AC-3) & Variable Ordering
+import Callout from '../../components/Callout.astro';
+import QuickCheck from '../../components/QuickCheck.astro';
 
-Given variables $X$, domains $D$ of max size $d$, and $c$ binary constraints:
-- **Arc consistency:** An arc $(X_i, X_j)$ is consistent iff for every value $x \in D_i$, there exists some $y \in D_j$ satisfying the constraint between $X_i$ and $X_j$.
-- **Complexity:** Each deleted domain value can re-enqueue at most $O(d)$ arcs, giving worst-case $O(cd^3)$ time—often pruning entire subtrees before search even branches.
-- **Heuristics:** Pick the next variable with **Minimum Remaining Values (MRV)** (fail-first) and order its values by **Least Constraining Value (LCV)** (fail-last).
+<Callout type="aima">
+  **Master:** AIMA 4th US Ed. **Ch. 6** (CSPs, AC-3, Backtracking heuristics, Tree CSPs, pp. 180–207). **Selected Reading:** **Ch. 11.1–11.2** (Classical Planning / PDDL &amp; Planning Heuristics, pp. 344–356).
+</Callout>
 
-## Classical Planning ↔ Declarative Reconciliation
+## 1. Factored State Representation: CSPs
 
-A PDDL action schema specifies `Preconditions`, `AddEffects`, and `DeleteEffects` over grounded state predicates. Kubernetes controllers and Terraform plans solve an analogous state-transition problem: computing a safe dependency-ordered sequence of mutations from observed cluster state to declared desired state.
+Unlike atomic search where states are opaque, a **Constraint Satisfaction Problem** factors each state into variables $X = \{X_1, \dots, X_n\}$, finite domains $D = \{D_1, \dots, D_n\}$, and constraints $C$ restricting valid value tuples. Because variable order is irrelevant, partial assignments commute—eliminating $n!$ redundant search paths immediately.
 
-- Practice AC-3 domain pruning step by step in **Problem P1.2** (Kubernetes pod anti-affinity).
+---
+
+## 2. Inference Before Search: AC-3 Arc Consistency
+
+A directed arc $(X_i, X_j)$ is **arc consistent** iff for every $x \in D_i$, there exists at least one $y \in D_j$ satisfying the binary constraint $C_{ij}(x, y)$.
+
+- **`REVISE(X_i, X_j)`**: deletes any $x \in D_i$ lacking support in $D_j$.
+- **Propagation loop**: Whenever $D_i$ shrinks, enqueue every neighbor arc $(X_k, X_i)$ ($k \neq j$) back onto the queue because losing $x$ might have broken support for some value in $D_k$.
+
+<Callout type="proof" title="Proof: AC-3 Worst-Case Time Complexity O(c d^3)">
+  Let $c$ be the number of binary constraints ($2c$ directed arcs) and $d = \max_i |D_i|$ be the maximum domain size. Each time an arc $(X_k, X_i)$ is re-enqueued, the domain $D_i$ must have lost at least one value. Because $D_i$ starts with at most $d$ values, any arc $(X_k, X_i)$ enters the queue at most $d$ times. Each `REVISE` checks up to $d$ values in $D_k$ against up to $d$ values in $D_i$ in $O(d^2)$ time. Total worst-case work: $2c \cdot d \cdot O(d^2) = O(c d^3)$.
+</Callout>
+
+### Variable &amp; Value Ordering Heuristics
+When propagation leaves multi-value domains, **Backtracking Search** branches using two complementary heuristics:
+1. **MRV (Minimum Remaining Values — "fail-first"):** Pick the unassigned variable with the fewest legal values left ($|D_i|$ smallest), triggering dead-ends immediately. Break ties via **Degree heuristic** (most constraints on unassigned neighbors).
+2. **LCV (Least Constraining Value — "fail-last"):** Order candidate values for the chosen variable by how *few* options they rule out for neighbors, maximizing downstream slack.
+
+### Exploiting Graph Structure: Tree CSPs in $O(n d^2)$
+If the constraint graph has no cycles (a tree), topological ordering + one reverse pass of directed arc consistency (from leaves to root) followed by a single forward greedy assignment solves the entire CSP in **$O(n d^2)$** time with **zero backtracking**. For nearly tree-like graphs, **cutset conditioning** assigns a small cycle-cutset $S$ of size $c$, leaving a tree solved in $O(d^c (n-c) d^2)$.
+
+<div class="not-prose my-5">
+  <svg viewBox="0 0 720 175" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="AC-3 Kubernetes pod anti-affinity pruning example from P1.2">
+    <rect x="20" y="24" width="200" height="126" rx="10" class="fill-indigo-50 dark:fill-indigo-950/40 stroke-indigo-500 dark:stroke-indigo-700" stroke-width="1.5" />
+    <text x="36" y="48" class="fill-indigo-900 dark:fill-indigo-200 text-[12px] font-bold">Initial Pod Domains</text>
+    <text x="36" y="74" class="fill-slate-700 dark:fill-slate-300 text-[11px] font-mono">D(P1) = &#123;N1, N2&#125;</text>
+    <text x="36" y="96" class="fill-slate-700 dark:fill-slate-300 text-[11px] font-mono">D(P2) = &#123;N1, N2, N3&#125;</text>
+    <text x="36" y="118" class="fill-slate-700 dark:fill-slate-300 text-[11px] font-mono">D(P3) = &#123;N1&#125; (taint pin)</text>
+    <text x="36" y="138" class="fill-slate-500 dark:fill-slate-400 text-[10px]">All-different anti-affinity</text>
+
+    <path d="M 228 87 L 268 87" class="stroke-teal-600 dark:stroke-teal-400" stroke-width="2" />
+
+    <rect x="276" y="24" width="215" height="126" rx="10" class="fill-slate-50 dark:fill-slate-900 stroke-slate-400 dark:stroke-slate-700" stroke-width="1.5" />
+    <text x="292" y="48" class="fill-slate-900 dark:fill-slate-100 text-[12px] font-bold">AC-3 Revisions</text>
+    <text x="292" y="74" class="fill-slate-700 dark:fill-slate-300 text-[11px] font-mono">Revise(P1,P3): drop N1</text>
+    <text x="292" y="96" class="fill-slate-700 dark:fill-slate-300 text-[11px] font-mono">Revise(P2,P3): drop N1</text>
+    <text x="292" y="118" class="fill-slate-700 dark:fill-slate-300 text-[11px] font-mono">Revise(P2,P1): drop N2</text>
+    <text x="292" y="138" class="fill-teal-700 dark:fill-teal-400 text-[10px] font-semibold">Zero backtracking required</text>
+
+    <path d="M 499 87 L 539 87" class="stroke-teal-600 dark:stroke-teal-400" stroke-width="2" />
+
+    <rect x="546" y="24" width="154" height="126" rx="10" class="fill-teal-50 dark:fill-teal-950/40 stroke-teal-500 dark:stroke-teal-700" stroke-width="1.5" />
+    <text x="562" y="48" class="fill-teal-900 dark:fill-teal-200 text-[12px] font-bold">Solved Schedule</text>
+    <text x="562" y="76" class="fill-teal-800 dark:fill-teal-300 text-[12px] font-mono font-bold">P1 -&gt; N2</text>
+    <text x="562" y="98" class="fill-teal-800 dark:fill-teal-300 text-[12px] font-mono font-bold">P2 -&gt; N3</text>
+    <text x="562" y="120" class="fill-teal-800 dark:fill-teal-300 text-[12px] font-mono font-bold">P3 -&gt; N1</text>
+  </svg>
+</div>
+
+---
+
+## 3. Classical Planning (PDDL) &amp; Declarative Infrastructure
+
+While CSPs assign static variables, **Classical Planning (AIMA Ch. 11)** synthesizes ordered *mutation plans* from initial state $s_0$ to goal $g$. An action schema (e.g., PDDL) specifies:
+- `Action(DrainAndUpgradeNode(n))`
+- **Preconditions:** $\text{Active}(n) \land \neg \text{HasRunningPods}(n)$
+- **Add Effects:** $\text{Upgraded}(n) \land \text{Ready}(n)$
+- **Delete Effects:** $\neg \text{Active}(n)$
+
+Notice **delete relaxation** (ignoring delete effects so actions only make predicates true): solving the relaxed planning graph yields a fast admissible heuristic $h^+(s)$ estimating minimum deployment steps. Terraform DAG planning and Kubernetes reconciliation controllers solve grounded variants of this exact dependency-precondition problem—and non-commutative actions (destroying a VPC before draining subnets) mirror PDDL **clobbering** conflicts.
+
+---
+
+## 4. Systems Engineering Translation
+
+| CSP / Planning Concept | Production Systems Analog |
+| :--- | :--- |
+| AC-3 domain pruning | Kubernetes `kube-scheduler` filter predicates eliminating infeasible nodes early |
+| MRV + LCV ordering | Placing GPU/high-memory stateful pods first onto least-fragmented nodes |
+| Global capacity constraints | Bin-packing CPU/RAM requests so $\sum_{\text{pod} \in N_j} \text{req} \le \text{cap}(N_j)$ |
+| PDDL preconditions / delete effects | Terraform DAG `depends_on` &amp; blue-green drain-before-terminate safety |
+
+---
+
+## 5. Reference Python: AC-3 Arc Consistency Engine
+
+```python
+from collections import deque
+from typing import Callable, Dict, Hashable, List, Set, Tuple
+
+ConstraintFn = Callable[[Hashable, Hashable], bool]
+
+def ac3(
+    domains: Dict[Hashable, Set[Hashable]],
+    neighbors: Dict[Hashable, List[Hashable]],
+    consistent: Callable[[Hashable, Hashable, Hashable, Hashable], bool],
+) -> bool:
+    """Enforce binary arc consistency in-place; returns False on domain wipeout."""
+    queue = deque((xi, xj) for xi in domains for xj in neighbors.get(xi, []))
+
+    while queue:
+        xi, xj = queue.popleft()
+        removed = {
+            x for x in domains[xi]
+            if not any(consistent(xi, x, xj, y) for y in domains[xj])
+        }
+        if removed:
+            domains[xi] -= removed
+            if not domains[xi]:
+                return False  # Early failure detection: no valid assignment exists
+            for xk in neighbors.get(xi, []):
+                if xk != xj:
+                    queue.append((xk, xi))
+    return True
+```
+
+<Callout type="failure-mode" title="Production Failure Mode: Unary vs. Global Capacity Blindness">
+  Binary AC-3 checks pairs of pods (`P1 != P2`) very quickly, yet cannot natively detect global sum limits—for example, 4 pods each needing 4 GiB RAM can individually fit on a 12 GiB node pairwise while violating $\sum \text{RAM} \le 12\text{ GiB}$. Production schedulers combine binary affinity filtering with **global resource-vector bounds checks** inside backtracking or MILP/CP-SAT solvers (`OR-Tools`).
+</Callout>
+
+## 6. Free Reference Resources
+
+- **UC Berkeley CS 188 — Lecture 6 &amp; 7: CSPs:** [inst.eecs.berkeley.edu/~cs188](https://inst.eecs.berkeley.edu/~cs188/)
+- **Stanford CS221 — Constraint Satisfaction Problems:** [stanford-cs221.github.io](https://stanford-cs221.github.io/)
+- **MIT OCW 6.034 — Constraint Propagation &amp; Search:** [ocw.mit.edu/courses/6-034-artificial-intelligence-fall-2010](https://ocw.mit.edu/courses/6-034-artificial-intelligence-fall-2010/)
+
+<QuickCheck
+  quizId="w3"
+  questions={[
+    {
+      prompt: String.raw`In Backtracking + MRV + LCV, which statement explains why MRV chooses the most constrained variable while LCV chooses the least constraining value?`,
+      options: [
+        String.raw`Every variable must be assigned eventually (so fail early on dead-ends), whereas we only need <em>one</em> valid value (so preserve maximum slack for neighbors).`,
+        String.raw`MRV minimizes total graph nodes while LCV increases constraint violations.`,
+        String.raw`Both heuristics exist only to convert graphs into trees.`,
+      ],
+      answer: 0,
+      explanation: String.raw`All variables must receive an assignment (fail-first cuts doomed subtrees early), whereas any single feasible value suffices (fail-last maximizes remaining solutions).`,
+    },
+    {
+      prompt: String.raw`What is the worst-case time complexity of AC-3 on a CSP with \(c\) binary constraints and maximum domain size \(d\)?`,
+      options: [
+        String.raw`\(O(d^n)\)`,
+        String.raw`\(O(c d^3)\)`,
+        String.raw`\(O(n \log d)\)`,
+      ],
+      answer: 1,
+      explanation: String.raw`Each of \(2c\) directed arcs is re-queued at most \(d\) times (once per deletion), and each <code>REVISE</code> takes \(O(d^2)\) pair checks, totaling \(O(cd^3)\).`,
+    },
+    {
+      prompt: String.raw`In PDDL planning, how does delete relaxation produce an admissible heuristic \(h^+(s)\)?`,
+      options: [
+        String.raw`Dropping delete effects makes goals strictly easier to reach (monotonically accumulating predicates), so relaxed optimal plan length never exceeds true optimal plan length.`,
+        String.raw`Dropping preconditions forces every action to fail immediately.`,
+        String.raw`It doubles every action cost to penalize backtracking.`,
+      ],
+      answer: 0,
+      explanation: String.raw`A relaxed problem has fewer restrictions, so any real plan remains valid in the relaxed model; therefore \(h^+(s) \le h^*(s)\).`,
+    },
+  ]}
+/>

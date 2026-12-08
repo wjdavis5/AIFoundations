@@ -7,26 +7,142 @@ title: "Approximate RL, Games & Midterm"
 aima: "Ch. 22.5 (p. 808), Ch. 18 (sel.)"
 analogy: "Continuous telemetry control loops, oscillation stability, and congestion/bidding games."
 deliverable: "Problem Set 2 · Midterm Assessment"
+status: "Complete B.S. Lecture"
 objectives:
-  - "Scale RL from lookup tables to linear function approximation and Deep Q-Networks (DQN)."
-  - "Explain the deadly triad (function approximation + bootstrapping + off-policy) and how replay buffers and target networks stabilize training."
-  - "Connect Policy Gradients (REINFORCE) and multi-agent Nash equilibria to infrastructure congestion and spot markets."
+  - "Scale RL from lookup tables to linear value approximation and Deep Q-Networks (DQN)."
+  - "Diagnose the Deadly Triad and explain how experience replay, target networks, and Double DQN restore stability."
+  - "Derive the REINFORCE Policy Gradient theorem with variance-reducing baselines."
+  - "Analyze Multi-Agent Game Theory (Nash equilibrium, Price of Anarchy, VCG/second-price auctions) for shared infrastructure."
 ---
 
-## Function Approximation & The Deadly Triad
+import Callout from '../../components/Callout.astro';
+import QuickCheck from '../../components/QuickCheck.astro';
 
-Tabular Q-learning collapses when states contain continuous CPU/RAM/queue-depth vectors. Parameterizing $Q_\theta(s,a) = \theta^\top \phi(s,a)$ (or a neural network) introduces generalization—but combining **function approximation**, **bootstrapping**, and **off-policy updates** can diverge.
+<Callout type="aima">
+  **Master:** AIMA 4th US Ed. **Ch. 22.5–22.6** (Generalization / Function Approximation &amp; Policy Search, pp. 808–820). **Selected Reading:** **Ch. 18.1–18.2** (Multi-Agent Decisions, Game Theory &amp; Mechanism Design, pp. 600–626).
+</Callout>
 
-Modern stabilization techniques:
-1. **Experience Replay:** Decorrelates sequential telemetry transitions into i.i.d. mini-batches.
-2. **Target Networks ($\theta^-$):** Holds the Bellman target fixed across $C$ gradient steps so you stop chasing a moving target.
+## 1. Function Approximation &amp; The Deadly Triad
 
-## Policy Gradients (REINFORCE)
+Real systems observe continuous state vectors (CPU %, queue latency, error rate, active nodes) where exact lookup tables fail completely. Parameterizing $Q_\theta(s, a) = \theta^\top \phi(s, a)$ (or a deep network $Q_\theta$) generalizes across unseen states using semi-gradient TD updates:
 
-Instead of deriving policies indirectly from $Q$, optimize policy parameters $\theta$ directly via the log-derivative trick:
+$$
+\theta \leftarrow \theta + \alpha \Big[r + \gamma \max_{a'} Q_{\theta^-}(s', a') - Q_\theta(s, a)\Big]\nabla_\theta Q_\theta(s, a)
+$$
+
+### The Deadly Triad &amp; DQN Stabilization
+Combining **(1) Function Approximation**, **(2) Bootstrapping**, and **(3) Off-Policy updates** creates instability where weights can diverge to infinity because the Bellman update isn't a contraction under arbitrary feature projections. Deep Q-Networks (**DQN**) stabilize training via two mechanisms:
+1. **Experience Replay Buffer:** Samples randomized mini-batches from past transitions, breaking temporal correlation across consecutive seconds of telemetry.
+2. **Frozen Target Network ($\theta^-$):** Holds Bellman target weights $\theta^-$ fixed across $C$ updates (or Polyak averaging $\theta^- \leftarrow \tau\theta + (1-\tau)\theta^-$), preventing chasing a moving target.
+
+---
+
+## 2. Policy Gradients: REINFORCE &amp; Baselines
+
+Instead of deriving discrete actions via $\arg\max_a Q_\theta$, policy-based methods directly parameterize a differentiable policy $\pi_\theta(a \mid s)$ (supporting continuous actions like *set target CPU limit* or *fractional canary weight*).
+
+Using the **log-derivative identity** $\nabla_\theta \pi_\theta(\tau) = \pi_\theta(\tau) \nabla_\theta \ln \pi_\theta(\tau)$, differentiating expected return $J(\theta) = \mathbb{E}_{\tau \sim \pi_\theta}[G(\tau)]$ yields:
 
 $$
 \nabla_\theta J(\theta) = \mathbb{E}_{\tau \sim \pi_\theta}\!\left[\sum_{t=0}^T \nabla_\theta \ln \pi_\theta(a_t \mid s_t)\,\big(G_t - b(s_t)\big)\right]
 $$
 
-Subtracting a state-dependent baseline $b(s_t)$ preserves unbiased gradients while slashing variance.
+<Callout type="proof" title="Proof: State Baselines b(s) Preserve Zero Gradient Bias">
+  For any function $b(s)$ independent of action $a$:
+  $$\mathbb{E}_{a \sim \pi_\theta(\cdot \mid s)}\big[\nabla_\theta \ln \pi_\theta(a \mid s)\, b(s)\big] = b(s)\sum_a \pi_\theta(a \mid s)\frac{\nabla_\theta \pi_\theta(a \mid s)}{\pi_\theta(a \mid s)} = b(s)\nabla_\theta \underbrace{\sum_a \pi_\theta(a \mid s)}_{=1} = 0$$
+  Choosing $b(s) \approx V^\pi(s)$ yields **Advantage Actor-Critic (A2C/PPO intuition)**, slashing gradient variance by measuring *how much better* action $a$ performed relative to average state return.
+</Callout>
+
+---
+
+## 3. Multi-Agent Decision Making &amp; Game Theory (Ch. 18)
+
+When multiple autoscalers, microservices, or tenants share bandwidth/spot instances, each agent's reward depends on *everyone else's* actions:
+- **Nash Equilibrium:** A joint strategy profile $(s_1^*, \dots, s_k^*)$ where no agent can strictly gain by unilaterally deviating.
+- **Prisoner's Dilemma &amp; Retry Storms:** If every client increases retry aggressiveness under load, individual latency briefly looks safer while collective cluster throughput collapses (**Tragedy of the Commons / Price of Anarchy**).
+- **Mechanism Design (VCG / Second-Price Auctions):** Designing pricing/quota rules so truthful reporting of capacity needs is a **dominant strategy** (truthful spot-instance or GPU cluster scheduling).
+
+---
+
+## 4. Systems Engineering Translation
+
+| RL / Game Theory Concept | Production Systems Analog |
+| :--- | :--- |
+| Linear / Neural $Q_\theta(s, a)$ | Generalizing over continuous CPU/memory/p99 metric telemetry |
+| Experience replay + target net | Preventing feedback-loop weight explosions in adaptive controllers |
+| Policy gradient advantage $A(s, a)$ | Tuning continuous traffic split percentages without discretization |
+| Retry storm Nash equilibrium | Selfish client retries driving all tenants into worse collective latency |
+
+---
+
+## 5. Reference Python: REINFORCE Policy Gradient Step (NumPy)
+
+```python
+import numpy as np
+
+def reinforce_step(
+    states: np.ndarray,    # (T, D)
+    actions: np.ndarray,   # (T,) integer action indices
+    returns: np.ndarray,   # (T,) discounted returns G_t
+    W: np.ndarray,         # (K, D) linear softmax policy weights
+    lr: float = 0.05,
+) -> np.ndarray:
+    """Single episodic REINFORCE update with mean-return baseline."""
+    advantages = returns - np.mean(returns)
+    grad_W = np.zeros_like(W)
+    for s, a, adv in zip(states, actions, advantages):
+        logits = W @ s
+        logits -= np.max(logits)
+        probs = np.exp(logits) / np.sum(np.exp(logits))
+        one_hot = np.zeros_like(probs)
+        one_hot[a] = 1.0
+        # grad log pi(a|s) wrt logits is (one_hot - probs)
+        grad_W += np.outer(one_hot - probs, s) * adv
+    return W + lr * grad_W
+```
+
+<Callout type="failure-mode" title="Production Failure Mode: Reward Hacking &amp; Oscillatory Feedback Loops">
+  Optimizing a misspecified proxy metric causes **Goodhart's Law / reward hacking**: e.g., an autoscaler rewarded strictly on *p99 latency per request* might learn to reject/drop slow heavy requests or health-check failures early so the surviving requests look fast! Worse, deploying unstabilized off-policy updates in live loops induces delayed oscillation unless policy updates are clipped (TRPO/PPO trust-region style) and verified offline.
+</Callout>
+
+## 6. Free Reference Resources
+
+- **UC Berkeley CS 188 — Lecture 14: Deep RL &amp; Approximate RL:** [inst.eecs.berkeley.edu/~cs188](https://inst.eecs.berkeley.edu/~cs188/)
+- **OpenAI Spinning Up — Intro to Policy Optimization:** [spinningup.openai.com/en/latest/spinningup/rl_intro3.html](https://spinningup.openai.com/en/latest/spinningup/rl_intro3.html)
+- **Tim Roughgarden — Algorithmic Game Theory Lectures:** [timroughgarden.org](https://timroughgarden.org/)
+
+<QuickCheck
+  quizId="w7"
+  questions={[
+    {
+      prompt: String.raw`Which three ingredients form Sutton's "Deadly Triad" capable of causing value-function divergence?`,
+      options: [
+        String.raw`Monte Carlo returns, \(\gamma < 1\), and tabular state dictionaries`,
+        String.raw`Function approximation, bootstrapping (TD), and off-policy training`,
+        String.raw`Policy gradients, baselines, and replay buffers`,
+      ],
+      answer: 1,
+      explanation: String.raw`Combining generalization (function approximation), TD bootstrapping, and an off-policy target distribution breaks contraction guarantees.`,
+    },
+    {
+      prompt: String.raw`Why can we subtract a state-dependent baseline \(b(s_t)\) in REINFORCE without biasing \(\nabla_\theta J(\theta)\)?`,
+      options: [
+        String.raw`Because \(\mathbb{E}_{a \sim \pi_\theta}[\nabla_\theta \ln \pi_\theta(a \mid s)\, b(s)] = b(s)\nabla_\theta(1) = 0\).`,
+        String.raw`Because \(b(s_t)\) is added back during backpropagation.`,
+        String.raw`Because baselines are only used when \(\gamma = 0\).`,
+      ],
+      answer: 0,
+      explanation: String.raw`The expectation of the score function \(\nabla_\theta \ln \pi_\theta(a \mid s)\) under \(\pi_\theta\) is identically zero, so any baseline independent of \(a\) leaves the expected gradient unchanged while cutting variance.`,
+    },
+    {
+      prompt: String.raw`In multi-agent network congestion, why do uncoordinated greedy retry loops degrade system throughput at Nash equilibrium?`,
+      options: [
+        String.raw`Each client's individually rational retry reduces its own timeout risk locally, driving aggregate queue load into collapse (Price of Anarchy > 1).`,
+        String.raw`Nash equilibrium guarantees global Pareto optimality.`,
+        String.raw`Second-price auctions forbid retries.`,
+      ],
+      answer: 0,
+      explanation: String.raw`Selfish local best-responses ignore negative congestion externalities imposed on peers—solved operationally via exponential backoff + jitter and adaptive admission control.`,
+    },
+  ]}
+/>

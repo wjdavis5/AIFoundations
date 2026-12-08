@@ -7,46 +7,202 @@ title: "Mathematical Foundations Bridge"
 aima: "Appendix A (p. 1023)"
 analogy: "BLAS/SIMD tensor layouts, floating-point overflow/underflow guards, and telemetry distributions."
 deliverable: "Lab 0: PyTorch & Appendix A Math Self-Check"
+status: "Complete B.S. Lecture"
 objectives:
-  - "Review vector/matrix calculus, Jacobians, norms, and spectral intuition (eigenvalues & SVD)."
-  - "Apply Bayes' rule, expectations, variance, entropy, and KL divergence to systems telemetry."
-  - "Prevent floating-point underflow/overflow using log-space arithmetic and the log-sum-exp trick."
+  - "Review vector norms, Cauchy-Schwarz, positive semi-definiteness, eigenvalues/SVD, and matrix condition numbers."
+  - "Derive gradients, Jacobians, Hessians, and multivariable chain rule updates used in optimization and autograd."
+  - "Compute Bayes' rule, expectations, variance, Shannon entropy, cross-entropy, and KL divergence."
+  - "Prevent silent floating-point overflow, underflow, and catastrophic cancellation via log-space arithmetic and log-sum-exp."
 ---
 
-## Why Week 0 Exists
+import Callout from '../../components/Callout.astro';
+import QuickCheck from '../../components/QuickCheck.astro';
 
-Experienced engineers rarely struggle with loops or recursion—they hit friction when papers and proofs jump straight into Jacobian chain rules, eigenvalues of $X^\top X$, or log-likelihoods without pausing to calibrate notation. Week 0 removes that friction upfront before Module 1 begins.
+<Callout type="aima">
+  **Master:** AIMA 4th US Ed. **Appendix A: Mathematical Background** (pp. 1023–1031) — Sections A.1 (Complexity &amp; $O(\cdot)$), A.2 (Vectors, Matrices, Linear Algebra), and A.3 (Probability Distributions). Skip basic modular arithmetic if familiar; focus on matrix calculus and conditioning.
+</Callout>
 
-## Key Equations & Numerical Stability
+## 1. Linear Algebra for Compute &amp; Optimization
 
-### 1. Inner Products, Norms & Conditioning
-For ridge regression and gradient descent stability (Module 4), matrix conditioning matters directly:
+Every modern AI workload—from Ridge regression on Prometheus telemetry to multi-head attention—executes sequences of inner products, projections, and low-rank decompositions.
 
-$$
-\|x\|_2 = \sqrt{\sum_{i=1}^d x_i^2}, \qquad \kappa(A) = \frac{\sigma_{\max}(A)}{\sigma_{\min}(A)}
-$$
-
-### 2. Probability, Entropy & KL Divergence
-Quantifying uncertainty and model drift across telemetry distributions $P$ and $Q$:
+### Norms, Inner Products &amp; Cauchy-Schwarz
+For vectors $x, y \in \mathbb{R}^d$:
 
 $$
-H(P) = -\sum_x P(x)\log_2 P(x), \qquad D_{\mathrm{KL}}(P \,\|\, Q) = \sum_x P(x)\ln\frac{P(x)}{Q(x)} \ge 0
+\langle x, y \rangle = x^\top y = \sum_{i=1}^d x_i y_i = \|x\|_2 \|y\|_2 \cos\theta, \qquad \|x\|_p = \left(\sum_{i=1}^d |x_i|^p\right)^{1/p}
 $$
 
-### 3. Log-Sum-Exp Stability Trick
-Naive softmax $\frac{e^{z_i}}{\sum_j e^{z_j}}$ overflows `float32` around $z_i \approx 89$. Shift by $m = \max_j z_j$:
+By the **Cauchy-Schwarz inequality**, $|x^\top y| \le \|x\|_2 \|y\|_2$ with equality iff $x$ and $y$ are collinear. Cosine similarity $\frac{x^\top y}{\|x\|_2 \|y\|_2}$ drives dense vector retrieval (RAG) because it normalizes out document length magnitude.
+
+### Spectral Decomposition, Positive Semi-Definiteness &amp; Conditioning
+A symmetric matrix $A = A^\top \in \mathbb{R}^{d \times d}$ admits real orthogonal eigendecomposition $A = Q \Lambda Q^\top$ ($Q^\top Q = I$). $A$ is **positive semi-definite (PSD)** ($A \succeq 0$) iff $v^\top A v \ge 0$ for all $v \in \mathbb{R}^d$, equivalently all eigenvalues $\lambda_i \ge 0$. Any Gram matrix $X^\top X$ is automatically PSD because $v^\top (X^\top X) v = \|Xv\|_2^2 \ge 0$.
+
+For any $m \times n$ matrix $M$, the **Singular Value Decomposition (SVD)** factorizes $M = U \Sigma V^\top$ with singular values $\sigma_1 \ge \sigma_2 \ge \dots \ge 0$. The **spectral condition number** measures sensitivity to input noise and gradient ill-conditioning:
 
 $$
-\ln \sum_{j=1}^K e^{z_j} = m + \ln \sum_{j=1}^K e^{z_j - m}
+\kappa_2(A) = \frac{\sigma_{\max}(A)}{\sigma_{\min}(A)}
 $$
 
-## Systems Engineering Translation
+When $\kappa(X^\top X) \gg 10^6$ (e.g., two nearly identical CPU utilization metrics in a feature matrix), matrix inversion amplifies telemetry noise by $\kappa$, and gradient descent zig-zags violently across narrow valleys.
 
-| Mathematical Concept | Production Systems Anchor |
+---
+
+## 2. Multivariable Calculus: Gradients, Jacobians &amp; Hessians
+
+Let $f: \mathbb{R}^n \to \mathbb{R}$ be scalar-valued and $g: \mathbb{R}^n \to \mathbb{R}^m$ be vector-valued:
+- **Gradient** $\nabla_x f(x) \in \mathbb{R}^n$: column vector of partial derivatives $\left[\frac{\partial f}{\partial x_1}, \dots, \frac{\partial f}{\partial x_n}\right]^\top$, pointing in the direction of steepest ascent.
+- **Jacobian** $J_g(x) \in \mathbb{R}^{m \times n}$: $(J_g)_{ij} = \frac{\partial g_i}{\partial x_j}$.
+- **Hessian** $H_f(x) \in \mathbb{R}^{n \times n}$: $(H_f)_{ij} = \frac{\partial^2 f}{\partial x_i \partial x_j}$. If $H_f \succ 0$ everywhere, $f$ is strictly convex with a unique global minimum.
+
+For a scalar loss $L = f(g(x))$ where $y = g(x) \in \mathbb{R}^m$, the **multivariable chain rule** states:
+
+$$
+\nabla_x L = J_g(x)^\top \nabla_y L
+$$
+
+This transpose-Jacobian product is the exact **Vector-Jacobian Product (VJP)** executed by PyTorch and JAX during reverse-mode backpropagation (Week 12).
+
+---
+
+## 3. Probability, Expectation &amp; Information Theory
+
+For discrete or continuous random variables $X, Y$:
+
+$$
+P(X \mid Y) = \frac{P(Y \mid X) P(X)}{P(Y)}, \qquad \text{Var}(X) = \mathbb{E}\big[(X - \mathbb{E}[X])^2\big] = \mathbb{E}[X^2] - (\mathbb{E}[X])^2
+$$
+
+**Shannon Entropy**, **Cross-Entropy**, and **KL Divergence** connect information theory directly to ML loss functions:
+
+$$
+H(P) = -\sum_x P(x)\ln P(x), \qquad H(P, Q) = -\sum_x P(x)\ln Q(x) = H(P) + D_{\mathrm{KL}}(P \,\|\, Q)
+$$
+
+$$
+D_{\mathrm{KL}}(P \,\|\, Q) = \sum_x P(x)\ln\frac{P(x)}{Q(x)} \ge 0
+$$
+
+By **Gibbs' inequality** (proven via Jensen's inequality on the strictly concave $\ln$), $D_{\mathrm{KL}}(P \,\|\, Q) = 0$ iff $P = Q$ almost everywhere. Minimizing cross-entropy $H(P_{\text{data}}, Q_\theta)$ with respect to model parameters $\theta$ is mathematically identical to minimizing KL divergence from the empirical data distribution to the model.
+
+---
+
+## 4. Numerical Stability: Log-Sum-Exp &amp; IEEE-754 Reality
+
+In IEEE-754 `float32`, the maximum representable finite value is $\approx 3.4 \times 10^{38}$ ($e^{89} \approx 4.5 \times 10^{38}$ overflows to `inf`), and `float16` overflows at $65{,}504$ ($e^{11.1}$). Naive softmax or long HMM product chains $\prod_{t=1}^{1000} p_t$ silently collapse to `NaN` or `0.0`.
+
+<div class="not-prose my-5">
+  <svg viewBox="0 0 720 190" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="Naive exponential overflow versus log-sum-exp shifted stability diagram">
+    <rect x="16" y="20" width="320" height="150" rx="10" class="fill-amber-50 dark:fill-amber-950/30 stroke-amber-400 dark:stroke-amber-700" stroke-width="1.5" />
+    <text x="32" y="46" class="fill-amber-900 dark:fill-amber-200 text-[13px] font-bold">Naive Space: z = [100.0, 101.0]</text>
+    <text x="32" y="72" class="fill-slate-700 dark:fill-slate-300 text-[12px] font-mono">exp(100) = inf  (float32 overflow)</text>
+    <text x="32" y="96" class="fill-slate-700 dark:fill-slate-300 text-[12px] font-mono">exp(101) = inf</text>
+    <text x="32" y="124" class="fill-red-700 dark:fill-red-400 text-[12px] font-bold font-mono">inf / (inf + inf) = NaN</text>
+    <text x="32" y="150" class="fill-slate-600 dark:fill-slate-400 text-[11px]">Silent NaN propagates across whole batch</text>
+
+    <path d="M 344 95 L 376 95" class="stroke-teal-600 dark:stroke-teal-400" stroke-width="2" marker-end="url(#arrow-w0)" />
+    <defs>
+      <marker id="arrow-w0" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" class="fill-teal-600 dark:fill-teal-400" />
+      </marker>
+    </defs>
+
+    <rect x="384" y="20" width="320" height="150" rx="10" class="fill-teal-50 dark:fill-teal-950/30 stroke-teal-500 dark:stroke-teal-700" stroke-width="1.5" />
+    <text x="400" y="46" class="fill-teal-900 dark:fill-teal-200 text-[13px] font-bold">Log-Sum-Exp Shift: m = max(z) = 101.0</text>
+    <text x="400" y="72" class="fill-slate-700 dark:fill-slate-300 text-[12px] font-mono">z - m = [-1.0, 0.0]  (max exp = 1.0)</text>
+    <text x="400" y="96" class="fill-slate-700 dark:fill-slate-300 text-[12px] font-mono">exp(z - m) = [0.3679, 1.0000]</text>
+    <text x="400" y="124" class="fill-teal-800 dark:fill-teal-300 text-[12px] font-bold font-mono">softmax = [0.2689, 0.7311]</text>
+    <text x="400" y="150" class="fill-slate-600 dark:fill-slate-400 text-[11px]">Exact algebra, zero overflow, bounded in [0, 1]</text>
+  </svg>
+</div>
+
+Shifting logits by $m = \max_j z_j$ leaves ratios mathematically invariant because $e^m$ factors out:
+
+$$
+\ln \sum_{j=1}^K e^{z_j} = m + \ln \sum_{j=1}^K e^{z_j - m}, \qquad \text{softmax}(z)_i = \frac{e^{z_i - m}}{\sum_{j=1}^K e^{z_j - m}}
+$$
+
+---
+
+## 5. Systems Engineering Translation
+
+| Mathematical Abstraction | Production Systems Analog |
 | :--- | :--- |
-| Matrix multiplication & stride | BLAS `gemm`, cache locality, GPU tensor core shapes |
-| Condition number $\kappa(X^\top X)$ | Collinear metrics (CPU % vs. load average) causing unstable weights |
-| Log-sum-exp shift | Numerically safe log-probabilities in HMMs and Transformer softmax |
-| KL divergence | Detecting feature/prediction drift in production inference pipelines |
+| Matrix multiply $AB$ ($O(MKN)$) | BLAS `gemm`, cache-line tiling, tensor core utilization |
+| Condition number $\kappa(X^\top X)$ | Collinear metrics (CPU % vs. load avg) destabilizing regression |
+| Vector-Jacobian Product $J^\top v$ | Reverse-mode autograd graph traversal in PyTorch/XLA |
+| Log-sum-exp shift | Overflow-free attention scores &amp; HMM forward passes in `fp16`/`bf16` |
+| KL divergence $D_{\mathrm{KL}}(P \,\|\, Q)$ | Feature drift and output distribution monitoring in inference pipelines |
 
-> **Roadmap Note:** Full multi-section derivations, interactive Jacobian checks, and Lab 0 runnable code are scheduled in **Phase 2 & Phase 4** of `PLAN.md`.
+---
+
+## 6. Reference Python: Numerically Stable Primitives &amp; Finite-Difference Check
+
+```python
+import numpy as np
+
+def logsumexp(z: np.ndarray, axis: int = -1) -> np.ndarray:
+    m = np.max(z, axis=axis, keepdims=True)
+    return np.squeeze(m, axis=axis) + np.log(np.sum(np.exp(z - m), axis=axis))
+
+def stable_softmax(z: np.ndarray, axis: int = -1) -> np.ndarray:
+    lse = np.expand_dims(logsumexp(z, axis=axis), axis=axis)
+    return np.exp(z - lse)
+
+def finite_diff_jacobian(f, x: np.ndarray, eps: float = 1e-6) -> np.ndarray:
+    """Central-difference Jacobian check to validate analytic gradients."""
+    y0 = np.asarray(f(x), dtype=np.float64)
+    jac = np.zeros((y0.size, x.size), dtype=np.float64)
+    for j in range(x.size):
+        step = np.zeros_like(x, dtype=np.float64)
+        step[j] = eps
+        jac[:, j] = (np.asarray(f(x + step)) - np.asarray(f(x - step))).ravel() / (2.0 * eps)
+    return jac
+```
+
+<Callout type="failure-mode" title="Production Failure Mode: Silent fp16 Overflow &amp; Underflow">
+  Multiplying 200 emission probabilities $p \approx 0.05$ in a long-running HMM log-trace gives $0.05^{200} \approx 10^{-260}$ (near `float64` underflow) and $0.0$ in `float32`. Likewise, raw attention dot products in `float16` overflow past $65{,}504$ unless scaled and shifted via `logsumexp`. Always accumulate long likelihood chains in **log-space** and verify analytic gradients against central finite differences (`eps = 1e-6`).
+</Callout>
+
+## 7. Free Reference Resources
+
+- **MIT OCW 18.06 — Linear Algebra (Gilbert Strang):** [ocw.mit.edu/courses/18-06-linear-algebra-spring-2010](https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010/)
+- **3Blue1Brown — Essence of Linear Algebra &amp; Calculus:** [3blue1brown.com](https://www.3blue1brown.com/)
+- **Stanford CS229 Linear Algebra &amp; Probability Review Notes:** [cs229.stanford.edu](https://cs229.stanford.edu/)
+- **What Every Computer Scientist Should Know About Floating-Point Arithmetic (Goldberg):** Classic IEEE-754 reference for numerical hygiene.
+
+<QuickCheck
+  quizId="w0"
+  questions={[
+    {
+      prompt: String.raw`For a non-zero data matrix \(X \in \mathbb{R}^{n \times d}\) with two linearly dependent feature columns, what happens to the Gram matrix \(X^\top X\)?`,
+      options: [
+        String.raw`It remains strictly positive definite with \(\kappa = 1\).`,
+        String.raw`It has a zero eigenvalue (\(\lambda_{\min} = 0\)), making \((X^\top X)^{-1}\) singular / undefined.`,
+        String.raw`Its trace becomes negative.`,
+      ],
+      answer: 1,
+      explanation: String.raw`Linearly dependent columns imply a non-zero nullspace vector \(v \neq 0\) with \(Xv = 0\), so \(v^\top (X^\top X) v = \|Xv\|_2^2 = 0\), forcing \(\lambda_{\min} = 0\).`,
+    },
+    {
+      prompt: String.raw`Why is minimizing cross-entropy \(H(P, Q_\theta)\) over training labels equivalent to minimizing KL divergence \(D_{\mathrm{KL}}(P \,\|\, Q_\theta)\)?`,
+      options: [
+        String.raw`Because \(H(P)\) depends linearly on \(\theta\).`,
+        String.raw`Because \(H(P, Q_\theta) = H(P) + D_{\mathrm{KL}}(P \,\|\, Q_\theta)\) and the data entropy \(H(P)\) is constant with respect to \(\theta\).`,
+        String.raw`Because KL divergence is symmetric: \(D_{\mathrm{KL}}(P \,\|\, Q) = D_{\mathrm{KL}}(Q \,\|\, P)\).`,
+      ],
+      answer: 1,
+      explanation: String.raw`Only \(D_{\mathrm{KL}}(P \,\|\, Q_\theta)\) depends on model parameters \(\theta\); \(H(P)\) is fixed by the empirical dataset distribution.`,
+    },
+    {
+      prompt: String.raw`Computing \(\ln(e^{100} + e^{101})\) naively in IEEE-754 float32 produces:`,
+      options: [
+        String.raw`101.3133`,
+        String.raw`inf (overflow because \(e^{89}\) exceeds float32 max \(\approx 3.4 \times 10^{38}\))`,
+        String.raw`0.0 (underflow)`,
+      ],
+      answer: 1,
+      explanation: String.raw`Both \(e^{100}\) and \(e^{101}\) exceed float32 max; shifting by \(m = 101\) computes \(101 + \ln(e^{-1} + e^0) \approx 101.3133\) safely.`,
+    },
+  ]}
+/>

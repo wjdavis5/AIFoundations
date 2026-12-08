@@ -96,10 +96,22 @@ for (const file of htmlFiles) {
   }
 }
 
-for (const katexPage of ['examples/index.html', 'problem-sets/index.html', 'weeks/week-00/index.html']) {
+const weekHtmlPages = Array.from(
+  { length: 16 },
+  (_, w) => `weeks/week-${String(w).padStart(2, '0')}/index.html`
+);
+
+for (const katexPage of ['examples/index.html', 'problem-sets/index.html', ...weekHtmlPages]) {
   const content = readFileSync(join(distDir, katexPage), 'utf8');
   if (!content.includes('class="katex"')) {
     throw new Error(`Expected KaTeX-rendered math in ${katexPage}`);
+  }
+}
+
+for (const weekPage of weekHtmlPages) {
+  const content = readFileSync(join(distDir, weekPage), 'utf8');
+  if (!content.includes('data-quick-check')) {
+    throw new Error(`Expected QuickCheck quiz in ${weekPage}`);
   }
 }
 
