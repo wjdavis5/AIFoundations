@@ -104,6 +104,7 @@ Run the applicable verification checks before committing or pushing changes:
 
 4. **Workflow & Deployment Verification Gate:**
    - Ensure `.gitignore` prevents temporary/local agent files (`.opencode/`, `node_modules/`, `.venv/`, `_site/`, `dist/`) from entering git.
+   - Note that `wjdavis5/AIFoundations` uses Git's **SHA-256** object format; all GitHub Actions workflows must use `actions/checkout@v7` (or newer) rather than `@v4` so SHA-256 checkout succeeds.
    - After pushing to `main`, verify that `.github/workflows/deploy-pages.yml` passes cleanly and `https://wjdavis5.github.io/AIFoundations/` serves the updated content over HTTPS.
 
 ---
