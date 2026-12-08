@@ -92,7 +92,7 @@ $$
 </div>
 
 ### Roofline Arithmetic Intensity ($\text{AI} = \text{FLOPs} / \text{Bytes}_{\text{HBM}}$) &amp; Quantization
-- **Prefill (Processing prompt of $T=2{,}048$ tokens):** Matrix-matrix `GEMM` reuses every loaded weight across tokens ($\text{AI} = \frac{2Td}{b_w(2T + d)} \gg \text{ridge}$) $\implies$ **Compute Bound**.
+- **Prefill (Processing prompt of $T=2{,}048$ tokens):** Matrix-matrix `GEMM` reuses weights loaded in $b_w$ bytes across activation reads/writes in $b_a$ bytes ($\text{AI} = \frac{2Td}{b_w d + 2 b_a T} \gg \text{ridge}$, simplifying to $\frac{2Td}{b_w(2T + d)}$ when $b_a = b_w$) $\implies$ **Compute Bound**.
 - **Autoregressive Decode ($B=1$):** Generating 1 token loads *all* model weights ($b_w$ bytes/weight) + KV cache from HBM to run 1 multiply-add (**2 FLOPs**) per weight ($\text{AI}_{\text{decode}}(B) \approx 2B / b_w$, i.e., `1 FLOP/B` FP16, `4 FLOP/B` INT4 at $B=1$) $\implies$ **Memory-Bandwidth Bound**! Saturated compute throughput requires reaching **critical batch size** $B_{\text{crit}} \approx \frac{b_w}{2}\cdot \text{Ridge}$ via continuous batching + **PagedAttention**.
 - **Quantization (INT8 / INT4):** Affine/symmetric mapping $q = \text{clip}\big(\text{round}(x / s) + z, q_{\min}, q_{\max}\big)$ (with group-wise scales `g=128` and salient-channel protection like AWQ/SmoothQuant) cuts **weight HBM bytes by $\approx 4\times$ vs. FP16/BF16**, accelerating decode directly.
 
@@ -179,7 +179,7 @@ class CausalMHAWithKVCache(nn.Module):
         String.raw`Tensor cores only support FP64.`,
       ],
       answer: 0,
-      explanation: String.raw`At batch size \(B=1\), arithmetic intensity is ~1–2 FLOPs/byte—far below GPU ridge points (~150–300 FLOPs/byte)—leaving compute ALUs starved waiting on HBM.`,
+      explanation: String.raw`At batch size \(B=1\), arithmetic intensity is ~1–4 FLOPs/byte (1 FP16, 2 FP8, 4 INT4)—far below GPU ridge points (~150–300 FLOPs/byte)—leaving compute ALUs starved waiting on HBM.`,
     },
     {
       prompt: String.raw`In Problem P5.1's architecture (\(L=32, n_{\text{kv}}=8, d_h=128\), FP16 KV = 2 B/val), switching from FP16 KV cache to FP8 (1 B/val) cuts KV cache per 8,192-token request from 1.00 GiB to:`,

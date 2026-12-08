@@ -37,7 +37,7 @@ $$
 - **High Variance (Overfitting):** Model memorizes training noise (deep unpruned tree or unregularized high-degree polynomial).
 
 ### MLE vs. MAP &amp; Closed-Form Ridge Proof
-Assuming Gaussian observation noise $y \mid X, w \sim \mathcal{N}(Xw, \sigma^2 I)$ and a zero-mean Gaussian weight prior $w \sim \mathcal{N}(0, \tau^2 I)$, **maximizing log-posterior** $\ln p(w \mid X, y) \propto -\frac{1}{2\sigma^2}\|Xw-y\|_2^2 - \frac{1}{2\tau^2}\|w\|_2^2$ (note: omit bias/intercept from regularization) yields **MAP estimation**, mathematically identical to **L2 / Ridge Regression**:
+Assuming Gaussian observation noise $y \mid X, w \sim \mathcal{N}(Xw, \sigma^2 I)$ and a zero-mean Gaussian weight prior $w \sim \mathcal{N}(0, \tau^2 I)$, **maximizing log-posterior** $\ln p(w \mid X, y) = -\frac{1}{2\sigma^2}\|Xw-y\|_2^2 - \frac{1}{2\tau^2}\|w\|_2^2 + \text{const}$ (note: omit bias/intercept from regularization) yields **MAP estimation**, mathematically identical to **L2 / Ridge Regression**:
 
 $$
 J(w) = \|Xw - y\|_2^2 + \lambda \|w\|_2^2 \qquad \left(\lambda = \frac{\sigma^2}{\tau^2} \gt  0\right)
@@ -67,12 +67,12 @@ $$
 Notice discriminative Logistic Regression models $P(y \mid x)$ directly, whereas generative **Naive Bayes** factors $P(y \mid x) \propto P(y)\prod_j P(x_j \mid y)$ in log-space using **Laplace smoothing** to prevent unseen-feature zero-probability collapse.
 
 ### Trees, Random Forests &amp; Gradient Boosted Trees (GBDTs)
-- **Decision Trees &amp; Random Forests:** CART splits features to maximize **Gini impurity** ($1 - \sum_k p_k^2$) or entropy **Information Gain** reduction. **Bagging (Random Forests)** trains $B$ deep high-variance trees on bootstrap samples + random feature subsets and averages them—slashing **Variance** while keeping low bias.
+- **Decision Trees &amp; Random Forests:** CART splits features to maximize **Gini impurity reduction** (impurity $1 - \sum_k p_k^2$) or entropy **Information Gain** ($H(Y) - H(Y \mid X)$). **Bagging (Random Forests)** trains $B$ deep high-variance trees on bootstrap samples + random feature subsets and averages them—slashing **Variance** while keeping low bias.
 - **Gradient Boosting (XGBoost / LightGBM):** Sequentially fits shallow trees to negative functional gradients (pseudo-residuals $r_{im} = -\partial \ell(y_i, F(x_i)) / \partial F(x_i)$; XGBoost adds second-order Hessian leaf scaling)—driving down **Bias** on tabular telemetry.
 
 ### Unsupervised Structure: k-Means, EM (GMM) &amp; PCA
 - **k-Means:** Minimizes within-cluster sum of squares $\sum_{k=1}^K \sum_{x_i \in C_k}\|x_i - \mu_k\|_2^2$ via alternating nearest-centroid and mean updates.
-- **Expectation-Maximization (EM) for GMMs:** E-step evaluates soft posteriors $\gamma_{ik} = \frac{\pi_k \mathcal{N}(x_i \mid \mu_k, \Sigma_k)}{\sum_j \pi_j \mathcal{N}(x_i \mid \mu_j, \Sigma_j)}$; M-step updates $\pi_k = \frac{N_k}{n}, \mu_k = \frac{1}{N_k}\sum_i \gamma_{ik} x_i, \Sigma_k = \frac{1}{N_k}\sum_i \gamma_{ik}(x_i-\mu_k)(x_i-\mu_k)^\top$, monotonically increasing log-likelihood (via Jensen's ELBO lower bound).
+- **Expectation-Maximization (EM) for GMMs:** E-step evaluates soft posteriors $\gamma_{ik} = \frac{\pi_k \mathcal{N}(x_i \mid \mu_k, \Sigma_k)}{\sum_j \pi_j \mathcal{N}(x_i \mid \mu_j, \Sigma_j)}$; M-step (with effective component count $N_k = \sum_{i=1}^n \gamma_{ik}$) updates $\pi_k = \frac{N_k}{n}, \mu_k = \frac{1}{N_k}\sum_i \gamma_{ik} x_i, \Sigma_k = \frac{1}{N_k}\sum_i \gamma_{ik}(x_i-\mu_k)(x_i-\mu_k)^\top$, monotonically increasing log-likelihood (via Jensen's ELBO lower bound).
 - **PCA via SVD:** Factorizing centered telemetry $X = U \Sigma V^\top$ yields covariance eigen-decomposition $\frac{1}{n}X^\top X = V \frac{\Sigma^2}{n} V^\top$; projecting onto top-$k$ right singular vectors captures **orthogonal principal directions of maximum variance** with fraction $\frac{\sum_{j=1}^k \sigma_j^2}{\sum_m \sigma_m^2}$ explained.
 
 ---

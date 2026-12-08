@@ -23,9 +23,10 @@ import KvCacheCalculator from '../components/KvCacheCalculator.astro';
         <a href="#viz-astar" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-indigo-500 transition">1. A* Routing</a>
         <a href="#viz-csp" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-indigo-500 transition">2. K8s CSP / AC-3</a>
         <a href="#viz-mdp" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-indigo-500 transition">3. MDP Autoscaler</a>
-        <a href="#viz-pf" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-indigo-500 transition">4. Bayes &amp; Particle Filter</a>
-        <a href="#viz-opt" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-indigo-500 transition">5. Optimizer Landscape</a>
-        <a href="#viz-attn" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-indigo-500 transition">6. Attention &amp; KV Roofline</a>
+        <a href="#viz-pf" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-indigo-500 transition">4. Particle Filter</a>
+        <a href="#viz-calcs" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-indigo-500 transition">5. Bayes &amp; KV Calculators</a>
+        <a href="#viz-opt" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-indigo-500 transition">6. Optimizer Landscape</a>
+        <a href="#viz-attn" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-indigo-500 transition">7. Attention Heatmap</a>
       </div>
     </div>
 
@@ -34,7 +35,7 @@ import KvCacheCalculator from '../components/KvCacheCalculator.astro';
     <MdpVisualizer />
     <ParticleFilterVisualizer />
 
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div id="viz-calcs" class="scroll-mt-20 grid grid-cols-1 lg:grid-cols-2 gap-6">
       <BayesCalculator />
       <KvCacheCalculator />
     </div>

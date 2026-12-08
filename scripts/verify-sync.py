@@ -35,12 +35,27 @@ def verify_course_ts() -> list[str]:
 
 
 def verify_weeks_mdx() -> None:
+    course_ts = read_text("src/data/course.ts")
+    course_weeks = {
+        k: (int(slug_num), int(num))
+        for k, slug_num, num in re.findall(
+            r"id:\s*'(w\d+)',\s*slug:\s*'week-(\d+)',\s*num:\s*(\d+),", course_ts
+        )
+    }
+    expected = {f"w{i}": (i, i) for i in range(16)}
+    assert course_weeks == expected, f"Mismatch in course.ts WEEKS id/slug/num mapping: {course_weeks}"
     for week in range(16):
         rel = f"src/content/weeks/week-{week:02d}.mdx"
         path = ROOT / rel
         assert path.exists(), f"Missing lecture MDX file: {rel}"
         content = path.read_text(encoding="utf-8")
         assert "<QuickCheck" in content, f"Missing <QuickCheck> component in {rel}"
+        fm_match = re.match(r"^---\s*\n([\s\S]*?)\n---", content)
+        assert fm_match, f"Missing YAML frontmatter in {rel}"
+        fm = fm_match.group(1)
+        assert re.search(rf'^id:\s*["\']?w{week}["\']?\s*$', fm, re.M) and re.search(rf'^week:\s*{week}\s*$', fm, re.M), (
+            f"Frontmatter id/week mismatch in {rel}"
+        )
 
 
 def verify_labs_tree(lab_slugs: list[str]) -> None:
@@ -63,6 +78,11 @@ def verify_exams() -> None:
     assert sum(mid_pts) == 100, f"Midterm points sum to {sum(mid_pts)}, expected 100"
     assert len(fin_pts) == 10, f"Expected 10 Final questions, found {len(fin_pts)}"
     assert sum(fin_pts) == 100, f"Final points sum to {sum(fin_pts)}, expected 100"
+
+    for q_match in re.finditer(r"points:\s*(\d+),[\s\S]*?rubric:\s*\[([\s\S]*?)\]", exams_ts):
+        q_pts = int(q_match.group(1))
+        r_pts = [int(x) for x in re.findall(r"(\d+)\s*pts?:", q_match.group(2))]
+        assert sum(r_pts) == q_pts, f"Rubric points {r_pts} do not sum to question points {q_pts}"
 
 
 def verify_latex_and_pdf() -> None:
@@ -88,12 +108,20 @@ def verify_latex_and_pdf() -> None:
 
     for ps_idx in range(1, 7):
         assert f"P{ps_idx}.1" in tex, f"LaTeX workbook missing Problem P{ps_idx}.1"
+    for extra in ("P1.4", "P6.4", "P6.6"):
+        assert extra in tex, f"LaTeX workbook missing synchronized Problem {extra}"
 
     pdf_path = ROOT / "docs/AI201_Foundations_of_AI_Systems_Edition.pdf"
     assert pdf_path.exists(), "Missing docs/AI201_Foundations_of_AI_Systems_Edition.pdf"
     pdf_bytes = pdf_path.read_bytes()
     assert pdf_bytes.startswith(b"%PDF-"), "PDF file does not begin with %PDF- signature"
     assert len(pdf_bytes) >= 50_000, f"PDF unexpectedly small ({len(pdf_bytes)} bytes)"
+
+    for fname in ("AI201_Foundations_of_AI_Systems_Edition.tex", "AI201_Foundations_of_AI_Systems_Edition.pdf"):
+        pub_file = ROOT / "public/docs" / fname
+        doc_file = ROOT / "docs" / fname
+        assert pub_file.exists(), f"Missing synced file public/docs/{fname}"
+        assert pub_file.read_bytes() == doc_file.read_bytes(), f"public/docs/{fname} out of sync with docs/{fname}"
 
 
 def main() -> None:

@@ -119,6 +119,8 @@ def population_stability_index(expected: List[float], actual: List[float], eps: 
     """Symmetric KL-style bucket drift metric (PSI > 0.25 signals major covariate shift)."""
     if len(expected) != len(actual) or not expected:
         raise ValueError("expected and actual must be non-empty histograms of equal length.")
+    if any(v < 0.0 for v in expected) or any(v < 0.0 for v in actual):
+        raise ValueError("Histogram entries must be non-negative.")
     e_sum = sum(expected)
     a_sum = sum(actual)
     if e_sum <= 0.0 or a_sum <= 0.0:

@@ -293,7 +293,7 @@ export const EXAMPLES: WorkedExample[] = [
     steps: [
       '<strong>Variable Elimination (summing out \\(T\\)):</strong>\\[P(D \\mid A=1, N=0) \\propto P(D) \\sum_{t \\in \\{0,1\\}} P(T=t \\mid D, N=0)\\,P(A=1 \\mid T=t)\\](since \\(P(N=0)=0.95\\) cancels during normalization).',
       '<strong>Unnormalized Factors:</strong><br>\\(f(D=1) = 0.10 \\times (0.80\\cdot 0.90 + 0.20\\cdot 0.02) = 0.10 \\times 0.724 =\\) <strong>\\(0.0724\\)</strong>.<br>\\(f(D=0) = 0.90 \\times (0.05\\cdot 0.90 + 0.95\\cdot 0.02) = 0.90 \\times 0.064 =\\) <strong>\\(0.0576\\)</strong>.',
-      '<strong>Normalize:</strong> \\(Z = 0.0724 + 0.0576 = 0.1300 \\implies\\) <strong>\\(P(D=1 \\mid A=1, N=0) = \\frac{0.0724}{0.1300} \\approx 55.69\\%\\)</strong>. Vary the priors and explaining-away behavior live in the <em>Labs &amp; Calculators</em> tab.',
+      '<strong>Normalize:</strong> \\(Z = 0.0724 + 0.0576 = 0.1300 \\implies\\) <strong>\\(P(D=1 \\mid A=1, N=0) = \\frac{0.0724}{0.1300} \\approx 55.69\\%\\)</strong>. Vary the priors and explaining-away behavior live on the <em>Labs</em> or <em>Playground</em> page.',
     ],
   },
   {
@@ -336,6 +336,7 @@ class CausalSelfAttention(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         B, T, C = x.shape                           # (batch, seq_len, d_model)
+        assert T <= self.mask.size(1), f"Sequence length {T} exceeds max_seq_len {self.mask.size(1)}"
         q, k, v = self.qkv(x).chunk(3, dim=-1)      # each: (B, T, C)
         scores = (q @ k.transpose(-2, -1)) / math.sqrt(C)  # (B, T, T)
         scores = scores.masked_fill(self.mask[:, :T, :T] == 0, float("-inf"))
@@ -391,7 +392,7 @@ export const PSETS: ProblemItem[] = [
     prompt:
       'For a uniform unweighted state graph (tree branching factor \\(b=10\\), shallowest goal depth \\(d=6\\)), compare frontier space requirements of BFS vs. Iterative Deepening Search (IDS), compute \\(N_{\\text{IDS}} / b^d\\), and compute the actual node-generation overhead ratio \\(N_{\\text{IDS}} / N_{\\text{BFS}}\\).',
     solution:
-      'BFS stores \\(O(b^d) = 10^6 = 1{,}000{,}000\\) frontier states, whereas IDS uses only \\(O(bd) = 60\\) stack states. Relative to depth-\\(d\\) leaves alone, \\(N_{\\text{IDS}} / b^d \\approx (b/(b-1))^2 = (10/9)^2 \\approx 1.2346\\). However, BFS itself generates \\(N_{\\text{BFS}} = \\sum_{k=0}^{d} b^k \\approx b^d \\frac{b}{b-1}\\), so the actual overhead ratio is <strong>\\(N_{\\text{IDS}} / N_{\\text{BFS}} \\approx \\frac{b}{b-1} = \\frac{10}{9} \\approx 1.1111\\times\\)</strong> (~11% extra generated nodes; exact at \\(b=10, d=6\\): \\(1{,}234{,}567 / 1{,}111{,}111 = 1.1111\\times\\)) to save ~16,000&times; memory.',
+      'BFS stores \\(O(b^d) = 10^6 = 1{,}000{,}000\\) frontier states, whereas IDS uses only \\(O(bd) = 60\\) stack states. Relative to depth-\\(d\\) leaves alone, \\(N_{\\text{IDS}} / b^d \\approx (b/(b-1))^2 = (10/9)^2 \\approx 1.2346\\). However, BFS itself generates \\(N_{\\text{BFS}} = \\sum_{k=0}^{d} b^k \\approx b^d \\frac{b}{b-1}\\), so the actual overhead ratio is <strong>\\(N_{\\text{IDS}} / N_{\\text{BFS}} \\approx \\frac{b}{b-1} = \\frac{10}{9} \\approx 1.1111\\times\\)</strong> (~11% extra generated nodes; exact at \\(b=10, d=6\\): \\(1{,}234{,}567 / 1{,}111{,}111 = 1.1111\\times\\)) to save ~16,700&times; memory.',
   },
   {
     id: 'p1_6',
@@ -501,7 +502,7 @@ export const PSETS: ProblemItem[] = [
     prompt:
       'Hidden state \\(X_t \\in \\{\\text{OK}, \\text{Fail}\\}\\), prior \\(P(X_1=\\text{OK})=0.9\\). Transitions: \\(P(\\text{OK}\\mid\\text{OK})=0.9, P(\\text{OK}\\mid\\text{Fail})=0.2\\). Emissions: \\(P(\\text{Spike}\\mid\\text{OK})=0.1, P(\\text{Spike}\\mid\\text{Fail})=0.8\\). Observe \\(E_1=\\text{Spike}, E_2=\\text{Spike}\\). Find \\(P(X_2=\\text{Fail} \\mid E_{1:2})\\).',
     solution:
-      '\\(t=1\\) update: \\(\\text{OK}=0.9\\times 0.1=0.09\\), \\(\\text{Fail}=0.1\\times 0.8=0.08 \\implies P(\\text{OK}\\mid E_1)=9/17 \\approx 0.5294,\\; P(\\text{Fail}\\mid E_1)=8/17 \\approx 0.4706\\).<br>\\(t=2\\) predict: \\(P(X_2=\\text{OK}\\mid E_1)=0.9(0.5294)+0.2(0.4706)=0.5706\\); \\(P(X_2=\\text{Fail}\\mid E_1)=0.4294\\).<br>\\(t=2\\) update: \\(\\text{OK}=0.5706\\times 0.1=0.05706\\), \\(\\text{Fail}=0.4294\\times 0.8=0.34352\\). Normalize (\\(Z=0.40058\\)): <strong>\\(P(X_2=\\text{Fail} \\mid E_{1:2}) \\approx 85.76\\%\\)</strong>.',
+      '\\(t=1\\) update: \\(\\text{OK}=0.9\\times 0.1=0.09\\), \\(\\text{Fail}=0.1\\times 0.8=0.08 \\implies P(\\text{OK}\\mid E_1)=\\frac{9}{17} \\approx 0.5294,\\; P(\\text{Fail}\\mid E_1)=\\frac{8}{17} \\approx 0.4706\\).<br>\\(t=2\\) predict: \\(P(X_2=\\text{OK}\\mid E_1)=0.9\\big(\\frac{9}{17}\\big)+0.2\\big(\\frac{8}{17}\\big)=\\frac{97}{170} \\approx 0.5706\\); \\(P(X_2=\\text{Fail}\\mid E_1)=\\frac{73}{170} \\approx 0.4294\\).<br>\\(t=2\\) update: \\(\\tilde{P}(\\text{OK})=\\frac{97}{1700} \\approx 0.05706\\), \\(\\tilde{P}(\\text{Fail})=\\frac{584}{1700} \\approx 0.34353\\). Normalize (\\(Z_2=\\frac{681}{1700} \\approx 0.40059\\)): <strong>\\(P(X_2=\\text{Fail} \\mid E_{1:2}) = \\frac{584}{681} \\approx 0.8576\\; (85.76\\%)\\)</strong>.',
   },
   {
     id: 'p3_3',
@@ -857,7 +858,7 @@ export const AIMA_MAP: AimaMapRow[] = [
   { ch: 'IV. Ch. 13: Probabilistic Reasoning', page: 'p. 412', wk: 'Weeks 8–9', prio: 'Core (Bayes Nets, d-sep, Variable Elimination, MCMC)' },
   { ch: 'IV. Ch. 14: Probabilistic Reasoning over Time', page: 'p. 461', wk: 'Week 10', prio: 'Core (HMMs, Viterbi, Kalman & Particle Filtering)' },
   { ch: 'IV. Ch. 16: Making Simple Decisions', page: 'p. 528', wk: 'Weeks 4 & 10', prio: 'Core (Utility theory, Decision Networks, VPI)' },
-  { ch: 'IV. Ch. 17: Making Complex Decisions', page: 'p. 562', wk: 'Week 5', prio: 'Core (MDPs, Bellman equations, Value/Policy Iteration)' },
+  { ch: 'IV. Ch. 17: Making Complex Decisions', page: 'p. 562', wk: 'Weeks 5–6', prio: 'Core (MDPs, Bellman equations, Value/Policy Iteration & 17.3 Bandits)' },
   { ch: 'IV. Ch. 18: Multiagent Decision Making', page: 'p. 599', wk: 'Week 7', prio: 'Selected (Nash equilibria, mechanism design, congestion)' },
   { ch: 'V. Ch. 19–20: Learning from Examples & Prob. Models', page: 'p. 651, 721', wk: 'Week 11', prio: 'Core (Supervised ML, MLE/MAP, EM, regularization, CV)' },
   { ch: 'V. Ch. 21: Deep Learning', page: 'p. 750', wk: 'Week 12', prio: 'Core (Backprop, MLPs, CNNs/RNNs, regularization)' },

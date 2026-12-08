@@ -24,18 +24,18 @@ const exams = [renderExam(MIDTERM_EXAM), renderExam(FINAL_EXAM)];
           University-rigor Midterm (90m) and Comprehensive Final (120m) with optional practice timer, verified solution keys, and local self-grading rubrics.
         </p>
       </div>
-      <div class="flex flex-wrap gap-2">
-        <button type="button" data-exam-tab="midterm" class="exam-tab-btn px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-900 dark:bg-indigo-600 text-white transition">
+      <div role="tablist" aria-label="Exam Selector" class="flex flex-wrap gap-2">
+        <button type="button" id="tab-midterm" role="tab" aria-selected="true" aria-controls="panel-midterm" data-exam-tab="midterm" class="exam-tab-btn px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-900 dark:bg-indigo-600 text-white transition">
           Midterm (Weeks 0–7)
         </button>
-        <button type="button" data-exam-tab="final" class="exam-tab-btn px-4 py-2 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 transition">
+        <button type="button" id="tab-final" role="tab" aria-selected="false" aria-controls="panel-final" data-exam-tab="final" class="exam-tab-btn px-4 py-2 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 transition">
           Final Exam (Weeks 0–15)
         </button>
       </div>
     </div>
 
     {exams.map((exam, examIdx) => (
-      <section data-exam-panel={exam.id} class={`${examIdx === 0 ? '' : 'hidden'} space-y-5`}>
+      <section id={`panel-${exam.id}`} role="tabpanel" aria-labelledby={`tab-${exam.id}`} data-exam-panel={exam.id} class={`${examIdx === 0 ? '' : 'hidden'} space-y-5`}>
         <!-- Exam Control Bar -->
         <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div class="space-y-1">
@@ -213,6 +213,7 @@ const exams = [renderExam(MIDTERM_EXAM), renderExam(FINAL_EXAM)];
       const target = btn.dataset.examTab!;
       document.querySelectorAll<HTMLButtonElement>('.exam-tab-btn').forEach((b) => {
         const active = b === btn;
+        b.setAttribute('aria-selected', String(active));
         b.className = `exam-tab-btn px-4 py-2 rounded-lg text-xs font-semibold transition ${
           active
             ? 'bg-indigo-900 dark:bg-indigo-600 text-white'

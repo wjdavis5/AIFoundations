@@ -227,6 +227,9 @@ def verify_expanded_psets_and_exams() -> None:
     # P5.7 PagedAttention waste
     blocks = math.ceil(520 / 16)
     assert blocks == 33 and f"{(8 / (blocks * 16)) * 100:.2f}" == "1.52"
+    # P6.2 DPLL unit propagation SAT satisfaction
+    A, B, C, D = True, True, False, True
+    assert A and ((not A) or B) and ((not B) or C or D) and (not C)
     # P6.3 RRF ranking
     rrf_a = 1 / 61 + 1 / 64
     rrf_b = 2 / 62
@@ -234,11 +237,18 @@ def verify_expanded_psets_and_exams() -> None:
     # P6.4 PSI drift
     psi = (0.8 - 0.5) * math.log(0.8 / 0.5) + (0.2 - 0.5) * math.log(0.2 / 0.5)
     assert f"{psi:.4f}" == "0.4159" and psi > 0.25
-    # P6.6 Fairness PPV mismatch
-    assert f"{(80 / 170) * 100:.2f}" == "47.06"
-    assert f"{(320 / 380) * 100:.2f}" == "84.21"
+    # P6.6 Fairness PPV mismatch & Chouldechova identity
+    ppv_a = 80 / 170
+    ppv_b = 320 / 380
+    assert f"{ppv_a * 100:.2f}" == "47.06"
+    assert f"{ppv_b * 100:.2f}" == "84.21"
+    # Verify Chouldechova: FPR = (p/(1-p)) * ((1-PPV)/PPV) * (1 - FNR)
+    fpr_from_id_a = (0.1 / 0.9) * ((1 - ppv_a) / ppv_a) * 0.8
+    fpr_from_id_b = (0.4 / 0.6) * ((1 - ppv_b) / ppv_b) * 0.8
+    assert math.isclose(fpr_from_id_a, 0.1, abs_tol=1e-12)
+    assert math.isclose(fpr_from_id_b, 0.1, abs_tol=1e-12)
     # Midterm M3, M4, M5, M7
-    assert 9 ** 6 == 531441 and 9 ** 3 == 729
+    assert 9 ** 6 == 531441 and 9 ** 3 == 729 and (2 * (9 ** 3) - 1) == 1457
     assert math.isclose(6.0 / (1.0 - 0.5), 12.0)
     assert math.isclose(2.0 + 0.5 * ((0.0 + 0.9 * 10.0) - 2.0), 5.5)
     assert math.isclose(2.0 + 0.5 * ((0.0 + 0.9 * 4.0) - 2.0), 2.8)
@@ -251,7 +261,9 @@ def verify_expanded_psets_and_exams() -> None:
     assert u ** 2 == 9.0 and 2 * u * (w2 + 1) == 18.0 and 2 * u * w1 == 6.0
     assert (2 * 40 * 4 * 128 * 1) // 1024 == 40
     assert math.isclose((40 * 1024 * 16384) / (1024 ** 3), 0.625)
-    assert (1 / 61 + 1 / 65) > (2 / 63)
+    rrf_x = 1 / 61 + 1 / 65
+    rrf_y = 2 / 63
+    assert rrf_x > rrf_y and f"{rrf_x:.6f}" == "0.031778" and f"{rrf_y:.6f}" == "0.031746"
 
 
 if __name__ == "__main__":

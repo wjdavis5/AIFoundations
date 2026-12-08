@@ -135,8 +135,10 @@ const formulaHtml = renderMathHtml(
     const obsNetEl = document.getElementById('in-obs-net') as HTMLSelectElement | null;
     if (!dbEl || !netEl || !alertEl || !obsNetEl) return;
 
-    const pD = clamp(Number.parseFloat(dbEl.value) || 0.10, 0.01, 0.99);
-    const pN = clamp(Number.parseFloat(netEl.value) || 0.05, 0.01, 0.99);
+    const rawD = Number.parseFloat(dbEl.value);
+    const rawN = Number.parseFloat(netEl.value);
+    const pD = clamp(Number.isFinite(rawD) ? rawD : 0.10, 0.01, 0.99);
+    const pN = clamp(Number.isFinite(rawN) ? rawN : 0.05, 0.01, 0.99);
     const alertObs = alertEl.value;
     const netObs = obsNetEl.value;
 

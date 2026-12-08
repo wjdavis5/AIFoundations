@@ -38,6 +38,11 @@ const mdpHighGamma = runMdpAutoscaler(0.98, -5, -2, 25);
 assert.ok(Math.abs(mdpHighGamma.exactFixedPoint.vH - 382.4) < 1e-9);
 assert.ok(Math.abs(mdpHighGamma.exactFixedPoint.vD - 370.4) < 1e-9);
 
+const mdpMyopic = runMdpAutoscaler(0, -5, -2, 5);
+assert.equal(mdpMyopic.gamma, 0);
+assert.equal(mdpMyopic.exactFixedPoint.vH, 10);
+assert.equal(mdpMyopic.exactFixedPoint.vD, -2);
+
 // 4. HMM & Particle Filter (exact P3.2 rational 584/681 at t=2 + MAE < 0.05)
 const tf = runHmmAndParticleFilter([1, 1, 0, 1, 1, 1, 0, 0, 0, 1], 2000, 201);
 assert.ok(Math.abs(tf.exact[1] - 584 / 681) < 1e-9);
@@ -91,7 +96,7 @@ assert.equal(kvFp16.gibPerRequest, 1);
 assert.equal(kvFp16.maxBatch, 16);
 assert.equal(kvFp16.pagedBlocksPerReq, 512);
 assert.equal(kvFp16.decodeAiFlopsPerByte, 4);
-assert.ok(kvFp16.prefillAiFlopsPerByte < 4096 / 0.5);
+assert.equal(kvFp16.prefillAiFlopsPerByte, 1928);
 
 const kvInt4 = computeKvRoofline({
   vramGib: 24,

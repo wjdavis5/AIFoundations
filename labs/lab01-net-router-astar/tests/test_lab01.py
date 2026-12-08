@@ -42,6 +42,7 @@ def test_p1_1_detects_inconsistency() -> None:
 def test_edge_cases_and_negative_heuristic() -> None:
     g = {"S": [("G", 5.0)], "G": []}
     assert router.is_consistent(g, "G", lambda n: -10.0 if n == "S" else 0.0) is False
+    assert router.is_consistent(g, "G", lambda n: float("nan") if n == "S" else 0.0) is False
 
     c0, p0, _ = router.astar_search(g, "S", "S", lambda _: 0.0)
     assert c0 == 0.0 and p0 == ["S"]

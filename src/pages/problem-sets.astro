@@ -72,7 +72,7 @@ const psFilters = [
               <h2 class="font-bold text-slate-900 dark:text-white text-base">{p.title}</h2>
             </div>
             <label class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-400 cursor-pointer select-none">
-              <input type="checkbox" data-complete={p.id} class="w-4 h-4 rounded accent-teal-600 cursor-pointer" />
+              <input type="checkbox" data-complete={p.id} aria-label={`Mark ${p.label} solved`} class="w-4 h-4 rounded accent-teal-600 cursor-pointer" />
               <span>Mark Solved</span>
             </label>
           </div>

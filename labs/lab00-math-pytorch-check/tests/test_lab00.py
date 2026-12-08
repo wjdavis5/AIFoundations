@@ -32,6 +32,9 @@ def test_stable_softmax_batch_rows() -> None:
     masked = m.stable_softmax(np.array([-np.inf, -np.inf]))
     assert np.allclose(masked, [0.0, 0.0])
 
+    nan_out = m.stable_softmax(np.array([np.nan, 1.0]))
+    assert np.all(np.isnan(nan_out))
+
 
 def test_kl_divergence_gibbs_inequality() -> None:
     p = np.array([0.2, 0.5, 0.3])
@@ -44,6 +47,13 @@ def test_kl_divergence_gibbs_inequality() -> None:
     # Zero-mass entry in p contributes 0, and clipping q cannot break Gibbs' D_KL >= 0
     assert m.kl_divergence(np.array([1e-14, 1.0 - 1e-14]), np.array([0.0, 1.0])) >= 0.0
     assert m.kl_divergence(np.array([0.5, 0.5]), np.array([0.0, 1.0]), eps=0.0) == float("inf")
+    assert m.kl_divergence(np.array([0.5, 0.5]), np.array([10.0, 0.0]), eps=0.1) > 0.0
+    assert np.isnan(m.kl_divergence(np.array([np.nan, 0.5]), np.array([0.5, 0.5])))
+    assert np.isnan(m.kl_divergence(np.array([0.5, 0.5]), np.array([np.nan, 0.5])))
+    with pytest.raises(ValueError):
+        m.kl_divergence(np.array([0.5, 0.5]), np.array([1.0]))
+    with pytest.raises(ValueError):
+        m.kl_divergence(np.array([0.0, 0.0]), np.array([0.5, 0.5]))
 
 
 def test_ridge_handles_collinear_features() -> None:
@@ -56,6 +66,10 @@ def test_ridge_handles_collinear_features() -> None:
     assert np.allclose((X.T @ X + lam * np.eye(2)) @ w, X.T @ y, atol=1e-10)
     with pytest.raises(ValueError):
         m.ridge_closed_form(X, y, lam=0.0)
+    with pytest.raises(ValueError):
+        m.ridge_closed_form(X, y, lam=float("nan"))
+    with pytest.raises(ValueError):
+        m.ridge_closed_form(np.array([1.0, 2.0]), y[:2], lam=0.1)
 
 
 def test_finite_diff_jacobian_matches_analytic() -> None:
@@ -68,3 +82,5 @@ def test_finite_diff_jacobian_matches_analytic() -> None:
     analytic[0, 0] += x[0]
     analytic[1, 1] += x[1]
     assert np.allclose(num_j, analytic, atol=1e-6)
+    with pytest.raises(ValueError):
+        m.finite_diff_jacobian(f, x, eps=0.0)

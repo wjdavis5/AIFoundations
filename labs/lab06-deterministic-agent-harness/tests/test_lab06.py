@@ -57,12 +57,22 @@ def test_indirect_prompt_injection_and_circuit_breaker() -> None:
 
 def test_bool_replicas_and_cross_deployment_confused_deputy_blocked() -> None:
     guard = harness.PolicyGuard(max_scale_factor=2, max_mutations=3)
-    # bool is a subclass of int in Python — must be rejected
+    # bool is a subclass of int in Python — must be rejected for replicas and current_replicas
     ok_bool, _ = guard.check_and_record(
         {"tool": "scale_deployment", "args": {"namespace": "prod-api", "deployment": "ingest-worker", "replicas": True}},
         current_replicas=2,
     )
     assert ok_bool is False
+    ok_cur_bool, _ = guard.check_and_record(
+        {"tool": "scale_deployment", "args": {"namespace": "prod-api", "deployment": "ingest-worker", "replicas": 2}},
+        current_replicas=True,
+    )
+    assert ok_cur_bool is False
+    ok_sys_read, _ = guard.check_and_record(
+        {"tool": "get_pod_logs", "args": {"namespace": "kube-system", "pod": "coredns"}},
+        current_replicas=2,
+    )
+    assert ok_sys_read is False
 
     # Confused-deputy targeting unrelated prod-payments/billing-db during ingest-worker incident
     from sandbox import IncidentFixture

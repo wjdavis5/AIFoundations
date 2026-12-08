@@ -9,6 +9,8 @@ def ac3(
     neighbors: Dict[str, List[str]],
     consistent: Callable[[str, str, str, str], bool],
 ) -> bool:
+    if any(not d for d in domains.values()):
+        return False
     queue = deque((xi, xj) for xi in domains for xj in neighbors.get(xi, []))
     while queue:
         xi, xj = queue.popleft()
@@ -69,7 +71,8 @@ def schedule_pods(
         domains[p.name] = [
             n_name
             for n_name in cand
-            if (
+            if n_name in node_map
+            and (
                 p.cpu <= node_map[n_name].cpu
                 and p.ram_gib <= node_map[n_name].ram_gib
                 and p.gpus <= node_map[n_name].gpus
@@ -80,16 +83,16 @@ def schedule_pods(
             return None
 
     neighbors: Dict[str, List[str]] = {
-        p.name: sorted(p.anti_affinity) for p in pods
+        p.name: sorted(other for other in p.anti_affinity if other in pod_map) for p in pods
     }
     # Ensure symmetry in anti-affinity neighbor map
     for p in pods:
         for other in p.anti_affinity:
-            if p.name not in neighbors[other]:
+            if other in pod_map and p.name not in neighbors[other]:
                 neighbors[other].append(p.name)
 
     def consistent(xi: str, ni: str, xj: str, nj: str) -> bool:
-        if xj in pod_map[xi].anti_affinity or xi in pod_map[xj].anti_affinity:
+        if xj in pod_map[xi].anti_affinity or (xj in pod_map and xi in pod_map[xj].anti_affinity):
             return ni != nj
         return True
 

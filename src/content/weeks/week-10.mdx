@@ -18,7 +18,7 @@ import Callout from '../../components/Callout.astro';
 import QuickCheck from '../../components/QuickCheck.astro';
 
 <Callout type="aima">
-  **Master:** AIMA 4th US Ed. **Ch. 14.1–14.5** (Temporal models, HMM Filtering/Smoothing/Viterbi, Kalman &amp; Particle Filtering, DBNs, pp. 461–496) and **Ch. 16.5–16.6** (Decision Networks &amp; VPI, pp. 544–556).
+  **Master:** AIMA 4th US Ed. **Ch. 14.1–14.5** (Temporal models, HMM Filtering/Smoothing/Viterbi, Kalman &amp; Particle Filtering, DBNs, pp. 461–496) and **Ch. 16.5–16.6** (Decision Networks &amp; VPI, pp. 544–552).
 </Callout>
 
 ## 1. Hidden Markov Models (HMMs): Predict + Observe
@@ -143,6 +143,8 @@ def hmm_forward_filter(
         # Observation update + normalize
         unnorm = {s: belief[s] * emit[s][obs] for s in states}
         z = sum(unnorm.values())
+        if z <= 0.0:
+            raise ValueError(f"Observation '{obs}' has zero probability under current belief.")
         belief = {s: val / z for s, val in unnorm.items()}
         history.append(belief)
     return history

@@ -38,7 +38,7 @@ Finally, **normalize** the remaining factor over $Q$: $P(Q \mid e) = f(Q) / \sum
 
 ### Complexity &amp; Induced Treewidth
 Eliminating variable $H_j$ creates a new factor spanning all neighbors of $H_j$ in the moralized interaction graph. The maximum number of variables in any intermediate factor minus 1 for elimination order $\pi$ is its **induced width $w_\pi$**, and the graph's **treewidth $w = \min_\pi w_\pi$** bounds optimal VE complexity at **$O(n \cdot d^{w+1})$**:
-- On **directed trees/chains** ($\le 1$ parent per node, $w = 1$): exact inference is **$O(n d^2)$**. On general **polytrees** with max in-degree $k$, moralization marries parents into cliques of size $k+1$ ($w = k$, giving $O(n \cdot d^{k+1})$, linear in input CPT size).
+- On **directed trees/chains** ($\le 1$ parent per node, $w = 1$): exact inference is **$O(n d^2)$**. On general **polytrees** with max in-degree $k$, moralization marries each node's $k$ parents together, forming family cliques of size $k+1$ ($w = k$, giving $O(n \cdot d^{k+1})$, linear in input CPT size).
 - Eliminating a high-fan-in hub first yields an induced width $w_\pi \gg w$ (Problem P3.5: $w_\pi = 4$ even when $w = 1$); greedy **min-fill** / **min-degree** heuristics keep intermediate tables tiny.
 
 <div class="not-prose my-5">
@@ -86,7 +86,7 @@ When dense service meshes yield large treewidth ($w \ge 25$), exact VE blows out
 | :--- | :--- | :--- |
 | **Prior Sampling** | Sample topologically from $P(X_i \mid \text{pa}(X_i))$ | Unbiased for $P(X)$, cannot condition on evidence alone |
 | **Rejection Sampling** | Sample from prior, discard samples mismatching $E=e$ | **Collapses on rare incidents** ($P(e)=10^{-5} \implies 99.999\%$ wasted!) |
-| **Likelihood Weighting** | Clamp $E=e$, sample $H$, weight $w = \prod_j P(e_j \mid \text{pa}(e_j))$ | Unbiased because $Q_{\text{LW}}(h)w(h) = P(h, e)$; suffers **weight collapse** on downstream evidence |
+| **Likelihood Weighting** | Clamp $E=e$, sample $H$, weight $w = \prod_j P(e_j \mid \text{pa}(e_j))$ | Consistent (asymptotically unbiased; $Q_{\text{LW}}(h)w(h) = P(h, e)$ is unbiased for the joint); suffers **weight collapse** on downstream evidence |
 | **Gibbs Sampling (MCMC)** | Start with state matching $E=e$; iteratively resample hidden $X_i \sim P(X_i \mid \text{MB}(X_i))$ | Handles downstream evidence cleanly; requires **burn-in** &amp; mixing checks |
 
 ### Exact Gibbs Step &amp; MCMC Ergonomics
@@ -157,6 +157,9 @@ def multiply_factors(f1: Factor, f2: Factor) -> Factor:
 def variable_elimination(
     factors: List[Factor], query_var: str, evidence: Dict[str, int], elim_order: List[str]
 ) -> Dict[int, float]:
+    if query_var in evidence and len(evidence) == 1:
+        v = evidence[query_var]
+        return {0: 1.0 if v == 0 else 0.0, 1: 1.0 if v == 1 else 0.0}
     active = [f for f in factors]
     for ev, val in evidence.items():
         active = [f.restrict(ev, val) for f in active]
@@ -173,7 +176,17 @@ def variable_elimination(
     res = active[0]
     for other in active[1:]:
         res = multiply_factors(res, other)
+    for v in list(res.vars):
+        if v != query_var:
+            res = res.sum_out(v)
+    if query_var in evidence:
+        if res.table.get((), 0.0) <= 0.0:
+            raise ValueError("Evidence has zero joint probability.")
+        v = evidence[query_var]
+        return {0: 1.0 if v == 0 else 0.0, 1: 1.0 if v == 1 else 0.0}
     z = res.table[(0,)] + res.table[(1,)]
+    if z <= 0.0:
+        raise ValueError("Evidence has zero joint probability.")
     return {0: res.table[(0,)] / z, 1: res.table[(1,)] / z}
 ```
 

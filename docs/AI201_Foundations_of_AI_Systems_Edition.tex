@@ -77,7 +77,7 @@
   {\small\color{gray} Benchmarked to CMU BSAI, MIT 6-4, UPenn BSE in AI, UC Berkeley CS 188, and Stanford CS221}
 \end{center}
 
-\takeaway{Audience \& Design Philosophy}{Designed for an experienced practitioner with 20 years in software development and systems administration. Introductory Python, Git, Linux tooling, and basic data structures are omitted. Every mathematical and algorithmic concept is anchored directly to production systems intuition---network routing, cluster scheduling, autoscaling under stochastic load, microservice root-cause analysis, GPU memory math, and deterministic agent harnesses.}
+\takeaway{Audience \& Design Philosophy}{Designed for experienced practitioners in Software Development, DevOps, Platform Engineering, SRE, and Systems Administration. Introductory Python, Git, Linux tooling, and basic data structures are omitted. Every mathematical and algorithmic concept is anchored directly to production systems intuition---network routing, cluster scheduling, autoscaling under stochastic load, microservice root-cause analysis, GPU memory math, and deterministic agent harnesses.}
 
 \tableofcontents
 \newpage
@@ -139,12 +139,12 @@ Systems AI Capstone & 15\% & End-to-end open-source system --- Track A: Autonomo
 \textbf{7} & \textbf{Approximate RL, Games \& Midterm:} Function approx., DQN, REINFORCE; Multi-Agent Nash equilibrium \& VCG auctions. & AIMA 18, 22.4--22.5; S\&B 9--11, 13 & \textbf{PS 2}; \textbf{Midterm} \\
 \textbf{8} & \textbf{Bayesian Networks I:} Joint distributions, conditional independence, d-separation, Markov blanket. \emph{Analogy: Microservice failure propagation DAGs.} & AIMA 12, 13.1--13.2 & Lab 3 Due \\
 \textbf{9} & \textbf{Bayesian Networks II:} Exact inference (Variable Elimination, treewidth); Likelihood Weighting, Gibbs Sampling. & AIMA 13.3--13.4 & \textbf{Lab 4 Out:} RCA Engine \\
-\textbf{10} & \textbf{Temporal Models \& Decision Theory:} HMMs, Forward-Backward, Viterbi, Particle Filtering; VPI. \emph{Analogy: Filtering noisy metrics.} & AIMA 14, 16.5--16.6 & \textbf{PS 3}; Capstone Prop. \\
+\textbf{10} & \textbf{Temporal Models \& Decision Theory:} HMMs, Forward-Backward, Viterbi, Kalman \& Particle Filtering; VPI. \emph{Analogy: Filtering noisy metrics.} & AIMA 14, 16.5--16.6 & \textbf{PS 3}; Capstone Prop. \\
 \textbf{11} & \textbf{Statistical ML Foundations:} ERM, Bias-Variance, MLE/MAP, Linear/Logistic Regression, Ridge, Trees/EM/PCA, ROC/PR. & AIMA 19--20 (sel.); ESL 2 & Lab 4 Due \\
 \textbf{12} & \textbf{Neural Networks \& Autograd:} MLPs, DAG backpropagation, AdamW, BatchNorm/LayerNorm, Kaiming init. \emph{Analogy: Differentiable compute graphs.} & AIMA 21 & \textbf{Lab 5 Out:} Autograd \& Transformer \\
 \textbf{13} & \textbf{Attention, Transformers \& Inference:} BPE, scaled dot-product attention, GQA, RoPE, KV-cache \& roofline math, INT8/INT4, LoRA/DPO. & AIMA 24; Vaswani & \textbf{PS 4 \& 5}; Capstone Check \\
-\textbf{14} & \textbf{Logic, SAT/SMT, RAG \& Agents:} Propositional resolution, DPLL/CDCL, Z3 policy verification; BM25+RRF RAG, sandboxing, deterministic evals. & AIMA 7--9 (sel.) & Lab 5 Due; \textbf{Lab 6 Out} \\
-\textbf{15} & \textbf{AI Safety, Governance \& Capstone:} Prompt injection, drift monitoring (PSI), fairness, feedback loops, NIST AI RMF; final demos. & AIMA 27--28; SRE briefs & Lab 6 Due; \textbf{PS 6}; \textbf{Final} \\
+\textbf{14} & \textbf{Logic, SAT/SMT, RAG \& Agents:} Propositional \& FOL resolution, DPLL/CDCL, Z3 policy verification; BM25+RRF RAG, sandboxing, deterministic evals. & AIMA 7--9 (sel.) & Lab 5 Due; \textbf{Lab 6 Out} \\
+\textbf{15} & \textbf{AI Safety, Governance \& Capstone:} Prompt injection, drift monitoring (PSI), fairness, feedback loops, NIST AI RMF; final demos. & AIMA 27--28; SRE briefs & Lab 6 Due; \textbf{PS 6}; \textbf{Final}; \textbf{Capstone} \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -275,7 +275,7 @@ V = \begin{bmatrix} 2 & 0 \\ 0 & 4 \end{bmatrix}.
 \end{enumerate}
 
 % =====================================================================
-\section{Complete Problem Sets with Step-by-Step Solutions}\label{sec:psets}
+\section{Representative Problem Sets with Step-by-Step Solutions}\label{sec:psets}
 % =====================================================================
 
 \subsection{Problem Set 1: Search, CSPs \& Adversarial Games}
@@ -359,14 +359,14 @@ Normalizing ($Z_1=0.17$): $P(X_1=\text{OK}\mid E_1) = 9/17 \approx 0.5294$, $P(X
 
 \textbf{Step 2 ($t=2$ prediction):}
 \begin{align*}
-P(X_2=\text{OK}\mid E_1) &= 0.9(0.5294) + 0.2(0.4706) = 0.4765 + 0.0941 = 0.5706, \\
-P(X_2=\text{Fail}\mid E_1) &= 1 - 0.5706 = 0.4294.
+P(X_2=\text{OK}\mid E_1) &= 0.9\left(\frac{9}{17}\right) + 0.2\left(\frac{8}{17}\right) = \frac{97}{170} \approx 0.5706, \\
+P(X_2=\text{Fail}\mid E_1) &= 1 - \frac{97}{170} = \frac{73}{170} \approx 0.4294.
 \end{align*}
 \textbf{Step 3 ($t=2$ update with $E_2=\text{Spike}$):}
 \[
-\tilde{P}(\text{OK}) = 0.5706 \times 0.1 = 0.05706, \quad \tilde{P}(\text{Fail}) = 0.4294 \times 0.8 = 0.34352.
+\tilde{P}(\text{OK}) = \frac{97}{170} \times 0.1 = \frac{97}{1700} \approx 0.05706, \quad \tilde{P}(\text{Fail}) = \frac{73}{170} \times 0.8 = \frac{584}{1700} \approx 0.34353.
 \]
-Normalizing ($Z_2 = 0.40058$): $P(X_2=\text{Fail}\mid E_{1:2}) = \frac{0.34352}{0.40058} \approx \mathbf{0.8576}\; (85.8\%)$.}
+Normalizing ($Z_2 = \frac{681}{1700} \approx 0.40059$): $P(X_2=\text{Fail}\mid E_{1:2}) = \frac{584}{681} \approx \mathbf{0.8576}\; (85.76\%)$.}
 
 \textbf{P3.3 (Value of Perfect Information):} Your prior that a worker is stuck is $P(\text{Stuck})=0.3$. Action \texttt{DoNothing} costs \$100 if stuck (\$0 if healthy); action \texttt{Restart} costs \$20 if healthy (\$0 if stuck). What is the maximum you should pay for a $100\%$ accurate diagnostic trace (its VPI)?
 
@@ -396,7 +396,7 @@ In vector form, $\nabla_z \mathcal{L} = \hat{y} - y$. This clean cancellation av
 
 \solbox{Since $f'(w_t) = a w_t$, we have $w_{t+1} = w_t - \eta a w_t = (1 - \eta a) w_t = (1 - \eta a)^{t+1} w_0$. Convergence for any $w_0 \ne 0$ requires $|1 - \eta a| < 1 \iff -1 < 1 - \eta a < 1 \iff \mathbf{0 < \eta < \frac{2}{a}}$. In higher dimensions, the sharpest curvature $\lambda_{\max}(H)$ dictates the maximum stable learning rate $\eta < 2/\lambda_{\max}$, explaining why feature normalization and adaptive optimizers (Adam) dramatically speed up training.}
 
-\subsection{Problem Set 5: Transformers, Inference Systems \& AI Safety}
+\subsection{Problem Set 5: Transformers \& Inference Systems}
 
 \textbf{P5.1 (KV-Cache VRAM Capacity Planning):} You are deploying an 8B-parameter LLaMA-style model on a single 24\,GiB GPU. Model weights in INT4 occupy $\approx 5.0\text{ GiB}$ (including overhead). The architecture uses Grouped-Query Attention with $L=32$ layers, $n_{\text{kv}}=8$ KV heads, and head dimension $d_h=128$, with KV cache stored in FP16 ($2$ bytes/value). Compute the exact KV-cache memory per concurrent request at sequence length $S=8{,}192$ tokens, and determine the maximum safe batch size $B$ leaving $3.0\text{ GiB}$ for CUDA activations and runtime overhead.
 
@@ -428,6 +428,7 @@ class CausalSelfAttention(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         B, T, C = x.shape                           # (batch, seq_len, d_model)
+        assert T <= self.mask.size(1), f"Sequence length {T} exceeds max_seq_len {self.mask.size(1)}"
         q, k, v = self.qkv(x).chunk(3, dim=-1)      # each: (B, T, C)
         scores = (q @ k.transpose(-2, -1)) / math.sqrt(C)  # (B, T, T)
         scores = scores.masked_fill(self.mask[:, :T, :T] == 0, float("-inf"))
@@ -469,6 +470,19 @@ Unique assignment: $A=\text{True},\; B=\text{True},\; C=\text{False},\; D=\text{
 \text{RRF}(B) = \frac{1}{60+2} + \frac{1}{60+2} = \frac{2}{62} \approx \mathbf{0.032258}.
 \]
 \textbf{Document B wins} ($0.032258 > 0.032018$) due to strong consensus across both retrievers.}
+
+\textbf{P6.4 (Population Stability Index Covariate Drift):} A traffic feature bucket distribution shifts from Expected $[0.5, 0.5]$ to Actual $[0.8, 0.2]$. Compute $\text{PSI} = \sum_i (A_i - E_i)\ln(A_i / E_i)$ and check against the $0.25$ major-drift alert threshold.
+
+\solbox{\[
+\text{PSI} = (0.8 - 0.5)\ln\frac{0.8}{0.5} + (0.2 - 0.5)\ln\frac{0.2}{0.5} = 0.3(\ln 1.6 - \ln 0.4) = 0.3\ln(4) \approx \mathbf{0.4159} > 0.25.
+\]
+Because $\text{PSI} \approx 0.4159$ exceeds $0.25$, automated drift monitoring triggers a major covariate-shift alert.}
+
+\textbf{P6.6 (Algorithmic Fairness Impossibility Under Unequal Base Rates):} A classifier achieves identical Recall $= 80\%$ and $\text{FPR} = 10\%$ across Group A (base rate $10\%$: 100 positives, 900 negatives) and Group B (base rate $40\%$: 400 positives, 600 negatives). Compute Positive Predictive Value (PPV) for both groups.
+
+\solbox{Group A: $\text{TP}=80,\; \text{FP}=90 \implies \text{PPV}_A = \frac{80}{170} \approx \mathbf{47.06\%}$.\\
+Group B: $\text{TP}=320,\; \text{FP}=60 \implies \text{PPV}_B = \frac{320}{380} \approx \mathbf{84.21\%}$.\\
+Equalized error rates mathematically force miscalibrated PPV across unequal base rates (Chouldechova's impossibility identity).}
 
 \takeaway{Full Interactive Course Portal}{The online companion at \url{https://wjdavis5.github.io/AIFoundations/} provides full Week 0--15 lecture chapters, all 42 verified problems (P1.1--P6.7 across Problem Sets 1--6), 6 interactive in-browser algorithm visualizers, timed Midterm and Final Exams with 100-point rubrics, and the Systems AI Capstone architecture specification.}
 

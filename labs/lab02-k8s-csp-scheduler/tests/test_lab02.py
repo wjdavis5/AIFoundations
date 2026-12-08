@@ -51,9 +51,16 @@ def test_mrv_unassigned_degree_and_lcv() -> None:
     }
     # A and B both have domain size 2 and 2 unassigned neighbors (A<B alphabetically)
     assert sched.select_mrv_var(["A", "B", "C"], domains, neighbors) == "A"
-    # If A has an extra unassigned neighbor or B has assigned D only, check strict tie-break:
-    neighbors2 = {"A": ["C", "X"], "B": ["D"], "C": ["A"], "D": ["B"], "X": ["A"]}
-    assert sched.select_mrv_var(["A", "B"], {"A": ["N1", "N2"], "B": ["N1", "N2"]}, neighbors2) == "A"
+    # B appears first and has higher total degree (2, all assigned D/E), while A has 1 unassigned neighbor C:
+    neighbors2 = {"A": ["C"], "B": ["D", "E"], "C": ["A"], "D": ["B"], "E": ["B"]}
+    assert (
+        sched.select_mrv_var(
+            ["B", "A", "C"],
+            {"A": ["N1", "N2"], "B": ["N1", "N2"], "C": ["N1", "N2", "N3"]},
+            neighbors2,
+        )
+        == "A"
+    )
 
     lcv = sched.order_lcv_values(
         "A",
@@ -67,3 +74,4 @@ def test_mrv_unassigned_degree_and_lcv() -> None:
 def test_infeasible_cluster_returns_none() -> None:
     pods, nodes = infeasible_cluster()
     assert sched.schedule_pods(pods, nodes) is None
+    assert sched.ac3({"A": [], "B": ["N1"]}, {"A": ["B"], "B": ["A"]}, lambda xi, x, xj, y: x != y) is False

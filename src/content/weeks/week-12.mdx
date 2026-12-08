@@ -19,7 +19,7 @@ import Callout from '../../components/Callout.astro';
 import QuickCheck from '../../components/QuickCheck.astro';
 
 <Callout type="aima">
-  **Master:** AIMA 4th US Ed. **Ch. 21.1–21.6** (Feedforward networks, Computation Graphs, Backpropagation, Regularization, pp. 750–774; full Ch. 21 including **21.7–21.8** CNNs/RNNs spans pp. 750–788).
+  **Master:** AIMA 4th US Ed. **Ch. 21.1–21.6** (Feedforward networks, Computation Graphs, CNNs [21.3], Learning/Regularization [21.4–21.5], and RNNs [21.6], pp. 750–775; full Ch. 21 including **21.7–21.8** Unsupervised/Transfer Learning &amp; Applications spans pp. 750–788).
 </Callout>
 
 ## 1. Computation Graphs &amp; Reverse-Mode Autograd
@@ -87,7 +87,7 @@ Multiplying $D$ layer Jacobians across depth causes variance to explode or vanis
    - **Kaiming / He** ($\text{Var}(W) = \frac{2}{n_{\text{in}}}$) compensates for ReLU killing half the pre-activation distribution ($\mathbb{E}[\text{ReLU}(z_{\text{prev}})^2] = \frac{1}{2}\text{Var}(z_{\text{prev}})$).
 2. **Residual Connections ($y = x + F(x)$):** Differentiating yields $\frac{\partial y}{\partial x} = I + \frac{\partial F}{\partial x}$, giving gradients a direct identity highway back to early layers!
 3. **BatchNorm vs. LayerNorm / RMSNorm:** **BatchNorm** normalizes each channel across the mini-batch ($\mu_B, \sigma_B^2$, using EMA running stats during `model.eval()`, failing silently on small micro-batches or train/eval drift). **LayerNorm** ($\frac{x - \mu}{\sqrt{\sigma^2 + \varepsilon}}\gamma + \beta$ across hidden dimension $d$) and **RMSNorm** ($\frac{x}{\text{RMS}(x)}\gamma$, dropping mean-centering) are strictly per-token and deterministic at any batch size.
-4. **CNNs &amp; RNNs (Ch. 21.7–21.8):** **1D/2D Convolutions** enforce local receptive fields and weight sharing (translation equivariance for grid/telemetry streams), while **Recurrent Neural Networks** ($h_t = \tanh(W_{hh} h_{t-1} + W_{xh} x_t)$) backpropagate through time (**BPTT**) multiplying $\prod_{k} \frac{\partial h_k}{\partial h_{k-1}}$—causing vanishing/exploding gradients across long contexts even with **LSTM/GRU** gated highways, motivating parallelizable self-attention in Week 13.
+4. **CNNs &amp; RNNs (Ch. 21.3 &amp; 21.6):** **1D/2D Convolutions** enforce local receptive fields and weight sharing (translation equivariance for grid/telemetry streams), while **Recurrent Neural Networks** ($h_t = \tanh(W_{hh} h_{t-1} + W_{xh} x_t)$) backpropagate through time (**BPTT**) multiplying $\prod_{k} \frac{\partial h_k}{\partial h_{k-1}}$—causing vanishing/exploding gradients across long contexts even with **LSTM/GRU** gated highways, motivating parallelizable self-attention in Week 13.
 
 ---
 

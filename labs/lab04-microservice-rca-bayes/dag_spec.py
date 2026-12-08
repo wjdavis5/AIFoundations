@@ -84,6 +84,8 @@ def exact_hmm_filter_degraded(
         e_deg = emit_deg_spike if obs == 1 else (1.0 - emit_deg_spike)
         u_ok, u_deg = b_ok * e_ok, b_deg * e_deg
         z = u_ok + u_deg
+        if z <= 0.0:
+            raise ValueError("Observation has zero probability under current belief.")
         b_ok, b_deg = u_ok / z, u_deg / z
         out.append(b_deg)
     return out

@@ -272,7 +272,7 @@ export function runMdpAutoscaler(
   scaleReward: number,
   iterationsCount = 25
 ): MdpAutoscalerResult {
-  const g = Math.min(0.98, Math.max(0.05, gamma));
+  const g = Math.min(0.98, Math.max(0, gamma));
   const iterations: MdpIteration[] = [
     { k: 0, vH: 0, vD: 0, qWaitD: waitDegradedReward, qScaleD: scaleReward, bestActionD: scaleReward >= waitDegradedReward ? 'ScaleUp' : 'Wait' },
   ];
@@ -335,7 +335,7 @@ export function runHmmAndParticleFilter(
   nParticles = 1000,
   seed = 201
 ): TemporalFilterResult {
-  const n = Math.min(5000, Math.max(50, Math.round(nParticles)));
+  const n = Math.min(5000, Math.max(50, Math.round(Number.isFinite(nParticles) ? nParticles : 1000)));
   const pInitDeg = 0.1;
   const transOkOk = 0.9;
   const transDegDeg = 0.8;
@@ -378,14 +378,19 @@ export function runHmmAndParticleFilter(
     const obs = obsSeq[t] === 1 ? 1 : 0;
     const eOk = obs === 1 ? emitOkSpike : 1 - emitOkSpike;
     const eDeg = obs === 1 ? emitDegSpike : 1 - emitDegSpike;
-    const weights = particles.map((s) => (s === 1 ? eDeg : eOk));
+    let weights = particles.map((s) => (s === 1 ? eDeg : eOk));
     let totalW = 0;
     let degW = 0;
     for (let i = 0; i < n; i++) {
       totalW += weights[i];
       if (particles[i] === 1) degW += weights[i];
     }
-    particleFilter.push(totalW > 0 ? degW / totalW : 0);
+    if (totalW <= 0) {
+      weights = Array.from({ length: n }, () => 1);
+      totalW = n;
+      degW = particles.reduce((acc, s) => acc + (s === 1 ? 1 : 0), 0);
+    }
+    particleFilter.push(degW / totalW);
 
     const stepSize = totalW / n;
     const u0 = rng() * stepSize;
@@ -550,6 +555,7 @@ export interface KvRooflineParams {
   seqLen: number;
   bytesPerVal: number;
   weightBytesPerParam?: number;
+  activationBytesPerVal?: number;
   hiddenDim?: number;
 }
 
@@ -574,11 +580,14 @@ export function computeKvRoofline(p: KvRooflineParams): KvRooflineResult {
 
   // Linear projection W (d_model x d_model) roofline:
   // Decode (B=1) loads each weight once for 2 FLOPs -> AI = 2 / b_w FLOP/B (1 FP16, 2 FP8, 4 INT4)
-  // Prefill (S tokens) loads weights (b_w * d^2) + reads/writes activations (2 * b_w * S * d)
+  // Prefill (S tokens) loads weights (b_w * d^2) + reads/writes activations (2 * b_a * S * d)
   const wBytes = Math.max(0.5, p.weightBytesPerParam ?? 0.5);
+  const aBytes = Math.max(0.5, p.activationBytesPerVal ?? 2);
   const dModel = Math.max(256, p.hiddenDim ?? 4096);
   const decodeAiFlopsPerByte = Number((2.0 / wBytes).toFixed(2));
-  const prefillAiFlopsPerByte = Math.round((2 * p.seqLen * dModel) / (wBytes * (2 * p.seqLen + dModel)));
+  const prefillAiFlopsPerByte = Math.round(
+    (2 * p.seqLen * dModel) / (wBytes * dModel + 2 * aBytes * p.seqLen)
+  );
 
   return {
     bytesPerToken,

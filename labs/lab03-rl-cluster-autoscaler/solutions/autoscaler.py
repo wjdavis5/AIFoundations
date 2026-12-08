@@ -43,6 +43,7 @@ def policy_iteration(
 ) -> Tuple[Dict, Dict]:
     policy = {s: actions[s][0] for s in states}
     V = {s: 0.0 for s in states}
+    eval_stop = eval_tol * (1.0 - gamma) / gamma if gamma > 0.0 else eval_tol
 
     while True:
         # Iterative Policy Evaluation
@@ -52,7 +53,7 @@ def policy_iteration(
                 v_new = _q_value(V, transitions, s, policy[s], gamma)
                 delta = max(delta, abs(v_new - V[s]))
                 V[s] = v_new
-            if delta < eval_tol:
+            if delta < eval_stop:
                 break
 
         # Policy Improvement (require strict > 1e-12 gain to prevent tie cycling)
@@ -80,10 +81,10 @@ def q_learning_train(
 ) -> Tuple[Dict, Dict]:
     rng = random.Random(seed)
     Q: Dict[Tuple, float] = defaultdict(float)
+    counts: Dict[Tuple, int] = defaultdict(int)
 
     for ep in range(episodes):
         eps = max(0.02, 0.35 * (1.0 - ep / episodes))
-        cur_alpha = max(0.03, alpha * (1.0 - 0.7 * ep / episodes))
         s = rng.choice(env.states)
         for _ in range(horizon):
             acts = env.actions[s]
@@ -94,6 +95,8 @@ def q_learning_train(
 
             s_next, rew = env.step(s, a, rng)
             best_next = max(Q[(s_next, ap)] for ap in env.actions[s_next])
+            counts[(s, a)] += 1
+            cur_alpha = alpha / (1.0 + 0.02 * counts[(s, a)])
             Q[(s, a)] += cur_alpha * (rew + gamma * best_next - Q[(s, a)])
             s = s_next
 

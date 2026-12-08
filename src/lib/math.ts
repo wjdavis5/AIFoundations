@@ -43,5 +43,21 @@ export function renderMathHtml(input: string): string {
 }
 
 export function renderPlainWithMath(input: string): string {
-  return renderMathHtml(escapeHtml(input));
+  const pattern = /(\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\))/g;
+  let result = '';
+  let lastIndex = 0;
+
+  for (const match of input.matchAll(pattern)) {
+    const idx = match.index ?? 0;
+    if (idx > lastIndex) {
+      result += escapeHtml(input.slice(lastIndex, idx));
+    }
+    result += renderMathHtml(match[0]);
+    lastIndex = idx + match[0].length;
+  }
+
+  if (lastIndex < input.length) {
+    result += escapeHtml(input.slice(lastIndex));
+  }
+  return result;
 }

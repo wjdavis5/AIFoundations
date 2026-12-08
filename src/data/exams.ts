@@ -65,7 +65,7 @@ export const MIDTERM_EXAM: ExamSpec = {
         'Minimax visits \\(b^m = 9^6 = 531{,}441\\) leaves. With optimal move ordering, Alpha-Beta reduces growth to \\(O(b^{m/2})\\) (giving order-of-magnitude \\(9^3 = \\mathbf{729}\\) leaves; exact Knuth–Moore minimum for even depth is \\(2b^{m/2}-1 = 1{,}457\\) leaves, effectively doubling reachable search depth).',
       rubric: [
         '4 pts: Correct Minimax count 9^6 = 531,441',
-        '5 pts: Correct Alpha-Beta optimal count 9^3 = 729',
+        '5 pts: Correct Alpha-Beta optimal-ordering bound O(b^(m/2)) -> 9^3 = 729 (or exact Knuth-Moore 2*9^3 - 1 = 1,457)',
         '3 pts: Explanation of why optimal move ordering doubles effective depth',
       ],
     },

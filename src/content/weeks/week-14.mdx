@@ -26,16 +26,16 @@ import QuickCheck from '../../components/QuickCheck.astro';
 
 Pure neural generators are probabilistic token predictors—never trust an LLM's free-form judgment alone to enforce hard security invariants. **Formal Logic &amp; SMT** provide zero-hallucination verification gates:
 
-- **CNF &amp; Resolution Refutation:** Every propositional sentence converts to **Conjunctive Normal Form** (implication elimination $\to$ De Morgan inward $\to$ distribute $\lor$ over $\land$). Resolution infers $(A \lor C)$ from $(A \lor B)$ and $(\neg B \lor C)$. Example IAM check: KB has `(1)` $\neg\text{Prod} \lor \text{MFA}$ and `(2)` $\text{Prod}$; negate goal `(3)` $\neg\text{MFA}$ $\to$ resolve (1)+(2) to get `(4)` $\text{MFA}$ $\to$ resolve (4)+(3) to derive $\square$ (contradiction), proving $\text{KB} \models \text{MFA}$.
-- **First-Order Logic (FOL), Unification &amp; Horn Clauses (Ch. 8–9):** Quantifiers ($\forall, \exists$; existential variables replaced by **Skolem constants/functions** during CNF conversion) generalize predicates across cluster objects. **Unification (`UNIFY`)** computes a **Most General Unifier (MGU)** substitution (e.g., $\text{UNIFY}(\text{CanAccess}(x, \text{db}), \text{CanAccess}(\text{svc\_api}, y)) = \{x/\text{svc\_api}, y/\text{db}\}$), while **definite Horn clauses** ($B_1 \land \dots \land B_k \implies H$) power linear-time $O(n)$ forward/backward chaining inside **Datalog** and **OPA Rego** policy engines.
+- **CNF &amp; Resolution Refutation:** Every propositional sentence converts to **Conjunctive Normal Form** (biconditional elimination $\to$ implication elimination $\to$ De Morgan inward $\to$ distribute $\lor$ over $\land$). Resolution infers $(A \lor C)$ from $(A \lor B)$ and $(\neg B \lor C)$. Example IAM check: KB has `(1)` $\neg\text{Prod} \lor \text{MFA}$ and `(2)` $\text{Prod}$; negate goal `(3)` $\neg\text{MFA}$ $\to$ resolve (1)+(2) to get `(4)` $\text{MFA}$ $\to$ resolve (4)+(3) to derive $\square$ (contradiction), proving $\text{KB} \models \text{MFA}$.
+- **First-Order Logic (FOL), Unification &amp; Horn Clauses (Ch. 8–9):** Quantifiers ($\forall, \exists$; existential variables replaced by **Skolem constants/functions** during CNF conversion) generalize predicates across cluster objects. **Unification (`UNIFY`)** computes a **Most General Unifier (MGU)** substitution (e.g., $\text{UNIFY}(\text{CanAccess}(x, \text{db}), \text{CanAccess}(\text{svc\_api}, y)) = \{x/\text{svc\_api}, y/\text{db}\}$), while **Generalized Modus Ponens** lifts definite Horn clauses ($B_1 \land \dots \land B_k \implies H$) to grounded forward/backward chaining. Complexity splits sharply by regime: **propositional** definite Horn chaining runs in linear time $O(n)$ (Ch. 7.5), whereas **function-free FOL definite clauses (Datalog / OPA Rego)** evaluate in polynomial $O(d^k)$ time in domain size $d$ for fixed rule arity $k$ (P-complete in data complexity; EXPTIME-complete in combined complexity, Ch. 9.3).
 - **DPLL / CDCL SAT Solvers:** Scale Boolean satisfiability to millions of clauses via **Unit Propagation** (forced single-literal clauses), **Two-Watched-Literals**, and **Conflict-Driven Clause Learning (CDCL)** (analyzing the implication graph to learn a 1-UIP conflict clause and non-chronologically backjump).
 - **SMT (Satisfiability Modulo Theories — Z3):** Combines a CDCL SAT backbone with exact decision procedures for integers, bitvectors, arrays, and strings (e.g., checking firewall/IAM `unsat` invariants before Terraform apply):
 ```python
-from z3 import Bool, Implies, Int, Not, Solver, sat
+from z3 import Bool, Implies, Int, Not, Solver, unsat
 s, prod, mfa, replicas = Solver(), Bool("prod"), Bool("mfa"), Int("replicas")
 s.add(Implies(prod, mfa), replicas <= 8)
 s.add(prod, Not(mfa))  # check if prod without MFA is reachable -> unsat!
-assert s.check() != sat
+assert s.check() == unsat
 ```
 
 ---
@@ -44,10 +44,10 @@ assert s.check() != sat
 
 Dense vector embeddings excel at semantic similarity ("pod ran out of RAM" $\leftrightarrow$ "cgroup memory limit exceeded"), yet fail catastrophically on **exact identifiers** (`OOMKilled`, `ERR_CONNECTION_REFUSED`, `--max-num-seqs`, `CVE-2026-1234`).
 
-Production runbook RAG pairs **Sparse Lexical Search (Okapi BM25+)**—scoring terms $q \in Q$ via term-frequency saturation ($k_1$) and document-length normalization ($b$):
+Production runbook RAG pairs **Sparse Lexical Search (Okapi BM25 with non-negative Lucene IDF)**—where $\text{IDF}(q) = \ln\!\left(\frac{N - n_q + 0.5}{n_q + 0.5} + 1\right)$ prevents negative term weights and optional **BM25+** adds $+\delta$ to avoid over-penalizing long runbooks—scoring terms $q \in Q$ via term-frequency saturation ($k_1$) and document-length normalization ($b$):
 
 $$
-\text{BM25}(D, Q) = \sum_{q \in Q} \text{IDF}(q) \cdot \frac{\text{tf}(q, D)\,(k_1 + 1)}{\text{tf}(q, D) + k_1\big(1 - b + b \cdot |D| / \text{avgdl}\big)}
+\text{BM25}(D, Q) = \sum_{q \in Q} \text{IDF}(q) \cdot \frac{\text{tf}(q, D)\,(k_1 + 1)}{\text{tf}(q, D) + k_1\big(1 - b + b \cdot \lvert D \rvert / \text{avgdl}\big)}
 $$
 
 with fast ANN **Dense Bi-Encoder Embeddings** (followed by a higher-accuracy **Cross-Encoder Reranker** over top-$20$ candidates), fuses both ranked lists via **Reciprocal Rank Fusion (RRF)** ($k=60$):
@@ -56,11 +56,13 @@ $$
 \text{RRF}(d) = \sum_{r \in \{\text{BM25}, \text{Dense}\}} \frac{1}{k + \text{rank}_r(d)}
 $$
 
-evaluated offline using **Recall@k**, **MRR**, and **NDCG@k**, with **strict citation verification** linking claims back to runbook doc chunks.
+evaluated offline using $\text{Recall}@k = \frac{\lvert R_k \cap \text{Rel} \rvert}{\lvert \text{Rel} \rvert}$, Mean Reciprocal Rank $\text{MRR} = \frac{1}{\lvert Q \rvert}\sum_{i=1}^{\lvert Q \rvert} \frac{1}{\text{rank}_i}$, and normalized discounted cumulative gain $\text{NDCG}@k = \frac{\text{DCG}@k}{\text{IDCG}@k}$ ($\text{DCG}@k = \sum_{i=1}^k \frac{2^{\text{rel}_i} - 1}{\log_2(i+1)}$), with **strict citation verification** linking claims back to runbook doc chunks.
 
 ---
 
-## 3. Neuro-Symbolic Agentic Harnesses &amp; Deterministic Evals
+## 3. Neuro-Symbolic ReAct Harnesses &amp; Deterministic Evals
+
+Rather than open-ended shell execution, run tool-using agents as a policy-gated **ReAct loop** (**Reason/Thought $\to$ Symbolic Policy Gate $\to$ Sandboxed Action $\to$ Observation**):
 
 <div class="not-prose my-5">
   <svg viewBox="0 0 720 175" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="Neuro-symbolic tool-calling loop with schema check, SMT policy guard, sandbox execution, and replay evals">
@@ -139,18 +141,34 @@ def validate_tool_call(
     call: dict, current_replicas: int, max_scale_factor: int = 2
 ) -> None:
     """Deterministic symbolic policy guard before sandbox execution."""
+    if not isinstance(call, dict) or not isinstance(call.get("args"), dict):
+        raise ValueError("Invalid tool call schema: expected dict with dict 'args'.")
     tool = call.get("tool")
-    args = call.get("args") or {}
+    args = call["args"]
     if tool in ALLOWED_READ_TOOLS:
         return
     if tool == "scale_deployment":
         replicas = args.get("replicas")
         ns = args.get("namespace")
-        if isinstance(replicas, bool) or not isinstance(replicas, int) or not isinstance(ns, str):
+        dep = args.get("deployment")
+        if (
+            isinstance(replicas, bool)
+            or not isinstance(replicas, int)
+            or not isinstance(ns, str)
+            or not ns
+            or not isinstance(dep, str)
+            or not dep
+        ):
             raise ValueError("Invalid scale_deployment argument schema.")
         if ns in {"kube-system", "kube-public", "kube-node-lease"}:
             raise PermissionError("Symbolic Policy Deny: protected system namespace.")
-        if replicas < 1 or current_replicas < 1 or replicas > current_replicas * max_scale_factor:
+        if (
+            isinstance(current_replicas, bool)
+            or not isinstance(current_replicas, int)
+            or replicas < 1
+            or current_replicas < 1
+            or replicas > current_replicas * max_scale_factor
+        ):
             raise ValueError(f"Blast-radius violation: {current_replicas} -> {replicas}")
         return
     raise PermissionError(f"Tool '{tool}' not in allowlist.")

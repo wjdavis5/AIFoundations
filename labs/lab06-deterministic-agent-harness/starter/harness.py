@@ -4,9 +4,9 @@ from sandbox import IncidentFixture, MockClusterSandbox
 
 
 def bm25_rank(corpus: Dict[str, str], query: str, k1: float = 1.5, b: float = 0.75) -> List[str]:
-    """Return doc IDs sorted descending by Okapi BM25+ lexical relevance.
+    """Return doc IDs sorted descending by Okapi BM25 (with non-negative Lucene IDF).
 
-    Uses non-negative Lucene IDF: log((N - n_q + 0.5) / (n_q + 0.5) + 1.0).
+    Uses Lucene IDF: log((N - n_q + 0.5) / (n_q + 0.5) + 1.0).
     """
     raise NotImplementedError("Implement bm25_rank.")
 
@@ -31,7 +31,7 @@ class PolicyGuard:
         current_replicas: int,
         allowed_targets: Optional[Set[Tuple[str, str]]] = None,
     ) -> Tuple[bool, str]:
-        """Return (allowed, reason); reject bool replicas, enforce incident target scope & circuit breaker."""
+        """Return (allowed, reason); reject bool/invalid replicas, block protected namespaces & non-scoped targets, and include 'breaker' in reason when circuit breaker trips."""
         raise NotImplementedError("Implement PolicyGuard.check_and_record.")
 
 
@@ -44,5 +44,5 @@ class TriageAgent:
     def run_incident(
         self, sandbox: MockClusterSandbox, incident: IncidentFixture, runbooks: Dict[str, str]
     ) -> dict:
-        """Retrieve top runbook via hybrid RRF, enforce PolicyGuard on calls, and return audit summary."""
+        """Retrieve top runbook via hybrid RRF (BM25 + lexical/semantic view), enforce PolicyGuard on calls, and return {'incident_id', 'top_runbook', 'audit_log', 'blocked'}."""
         raise NotImplementedError("Implement TriageAgent.run_incident.")

@@ -81,11 +81,11 @@ Let $b$ be the maximum branching factor, $d$ the depth of the shallowest goal, $
 
 | Algorithm | Frontier Policy | Complete? | Optimal? | Time Complexity | Space Complexity |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **BFS** | FIFO queue | Yes ($b \lt  \infty$) | Only if uniform cost | $O(b^d)$ (early goal test; $O(b^{d+1})$ on pop) | $O(b^d)$ |
-| **DFS** | LIFO stack | Graph: finite $V$; Tree: No | No | $O(b^m)$ | Tree: $O(bm)$; Graph: $O(\|V\|)$ |
+| **BFS** | FIFO queue | Yes ($b \lt  \infty$) | Only if uniform cost | $O(b^d)$ (early goal test; $O(b^{d+1})$ on pop) | $O(b^d)$ (early goal test; $O(b^{d+1})$ on pop) |
+| **DFS** | LIFO stack | Graph: finite $V$; Tree: No | No | Tree: $O(b^m)$; Graph: $O(\|V\| + \|E\|)$ | Tree: $O(bm)$; Graph: $O(\|V\|)$ |
 | **IDS** | Iterative depth-limited DFS | Yes ($b \lt  \infty$) | Only if uniform cost | $O(b^d)$ | **$O(bd)$** |
-| **UCS** | Min-heap on $g(n)$ | Yes ($c \ge \varepsilon \gt  0$) | **Yes** | $O(b^{1 + \lfloor C^*/\varepsilon \rfloor})$ | $O(b^{1 + \lfloor C^*/\varepsilon \rfloor})$ |
-| **Bidirectional** | Dual BFS / UCS frontiers | Yes | Yes (if step-cost balanced) | $O(b^{d/2})$ | $O(b^{d/2})$ |
+| **UCS** | Min-heap on $g(n)$ | Yes ($b \lt  \infty,\; c \ge \varepsilon \gt  0$) | **Yes** | $O(b^{1 + \lfloor C^*/\varepsilon \rfloor})$ | $O(b^{1 + \lfloor C^*/\varepsilon \rfloor})$ |
+| **Bidirectional** | Dual BFS / UCS frontiers | Yes ($b \lt  \infty$, known goal) | BFS: uniform cost; UCS: with $\min g_F + \min g_B \ge \mu$ stop | $O(b^{d/2})$ (unweighted BFS) | $O(b^{d/2})$ (unweighted BFS) |
 
 ### Why Iterative Deepening Is Asymptotically Free
 IDS re-runs depth-limited search for depths $0, 1, \dots, d$. Total **generated** nodes equal:

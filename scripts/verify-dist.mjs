@@ -60,7 +60,15 @@ if (htmlFiles.length < 20) {
   throw new Error(`Expected >= 20 built HTML files, found ${htmlFiles.length}`);
 }
 
-const linkRe = /(?:href|src)="([^"]+)"/g;
+function resolveRelativeDistTarget(fromHtmlFile, target) {
+  const cleanTarget = target.split('#')[0].split('?')[0];
+  if (!cleanTarget) return true;
+  const resolved = resolve(dirname(fromHtmlFile), cleanTarget);
+  if (!resolved.startsWith(distDir)) return false;
+  if (existsSync(resolved) && statSync(resolved).isFile()) return true;
+  if (existsSync(join(resolved, 'index.html'))) return true;
+  return false;
+}
 const forbiddenCdns = [
   'cdn.tailwindcss.com',
   'unpkg.com',
@@ -110,7 +118,25 @@ for (const file of htmlFiles) {
     throw new Error(`KaTeX render error found in ${file}`);
   }
 
-  for (const match of html.matchAll(linkRe)) {
+  // Strip script/style/pre/code/annotation before checking for unrendered LaTeX
+  const visibleHtml = html
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
+    .replace(/<pre\b[^>]*>[\s\S]*?<\/pre>/gi, '')
+    .replace(/<code\b[^>]*>[\s\S]*?<\/code>/gi, '')
+    .replace(/<annotation\b[^>]*>[\s\S]*?<\/annotation>/gi, '');
+  const visibleText = visibleHtml.replace(/<[^>]+>/g, ' ');
+  if (/\\\(|\\\[|\$\$/.test(visibleText)) {
+    throw new Error(`Unrendered LaTeX math delimiter found in ${file}`);
+  }
+
+  const linkHtml = html
+    .replace(/<script\b([^>]*)>[\s\S]*?<\/script>/gi, '<script$1></script>')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
+    .replace(/<pre\b[^>]*>[\s\S]*?<\/pre>/gi, '')
+    .replace(/<code\b[^>]*>[\s\S]*?<\/code>/gi, '');
+
+  for (const match of linkHtml.matchAll(/(?:href|src)="([^"]+)"/g)) {
     const target = match[1];
     if (
       target.startsWith('http://') ||
@@ -129,6 +155,8 @@ for (const file of htmlFiles) {
       if (!resolveDistTarget(target)) {
         throw new Error(`Broken internal link "${target}" in ${file}`);
       }
+    } else if (!resolveRelativeDistTarget(file, target)) {
+      throw new Error(`Broken relative link "${target}" in ${file}`);
     }
   }
 }

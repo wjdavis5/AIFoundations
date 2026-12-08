@@ -1,5 +1,6 @@
 """Lab 1 Solution: Uniform-Cost Search, consistent A*, and consistency verification."""
 import heapq
+import math
 from itertools import count
 from typing import Callable, Dict, Hashable, List, Tuple
 
@@ -9,15 +10,16 @@ Graph = Dict[Hashable, List[Tuple[Hashable, float]]]
 def is_consistent(
     graph: Graph, goal: Hashable, h: Callable[[Hashable], float], tol: float = 1e-9
 ) -> bool:
-    if abs(h(goal)) > tol or h(goal) < -tol:
+    hg = h(goal)
+    if not math.isfinite(hg) or abs(hg) > tol:
         return False
     for u, neighbors in graph.items():
         hu = h(u)
-        if hu < -tol:
+        if not math.isfinite(hu) or hu < -tol:
             return False
         for v, cost in neighbors:
             hv = h(v)
-            if hv < -tol or hu > cost + hv + tol:
+            if not (math.isfinite(hv) and math.isfinite(cost)) or hv < -tol or hu > cost + hv + tol:
                 return False
     return True
 

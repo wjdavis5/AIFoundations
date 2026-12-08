@@ -29,7 +29,7 @@ def variable_elimination(
     evidence: Dict[str, int],
     elim_order: List[str],
 ) -> Dict[int, float]:
-    """Return exact normalized posterior {0: p0, 1: p1} for query_var | evidence."""
+    """Return exact normalized posterior {0: p0, 1: p1} for query_var | evidence (assuming consistent evidence)."""
     raise NotImplementedError("Implement variable_elimination.")
 
 

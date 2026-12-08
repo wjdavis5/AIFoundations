@@ -1,4 +1,4 @@
-<section id="viz-opt" class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
+<section id="viz-opt" class="scroll-mt-20 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
     <div>
       <span class="text-xs font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-400">Module 4 · Visualizer 5</span>
@@ -74,8 +74,14 @@
     const momLast = res.momentum[res.momentum.length - 1];
     const adamLast = res.adamw[res.adamw.length - 1];
 
+    const momLimit = 3.7 / kappa;
     document.getElementById('opt-loss-sgd')!.textContent = res.sgdDiverged ? 'DIVERGED' : sgdLast.loss.toFixed(3);
-    document.getElementById('opt-loss-mom')!.textContent = momLast.loss > 999 ? 'DIVERGED' : momLast.loss.toFixed(3);
+    document.getElementById('opt-loss-mom')!.textContent =
+      lr > momLimit + 1e-6
+        ? 'DIVERGED'
+        : Math.abs(lr - momLimit) < 1e-6
+          ? 'OSCILLATING'
+          : momLast.loss.toFixed(3);
     document.getElementById('opt-loss-adam')!.textContent = adamLast.loss.toFixed(3);
 
     const atLimit = Math.abs(lr - res.stabilityLimit) < 1e-6;

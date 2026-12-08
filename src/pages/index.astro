@@ -28,7 +28,7 @@ import { withBase } from '../lib/urls';
             Skips introductory syntax and anchors every mathematical derivation directly to network routing, Kubernetes scheduling, stochastic autoscaling, microservice root-cause analysis, and GPU inference systems.
           </p>
           <div class="flex flex-wrap gap-2 pt-1 text-xs font-semibold">
-            <a href={withBase('weeks/week-00/')} class="px-3.5 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 text-white transition">
+            <a href={withBase('weeks/week-00/')} class="px-3.5 py-2 rounded-lg bg-teal-700 hover:bg-teal-600 text-white transition">
               Start Week 0: Math Bridge &rarr;
             </a>
             <a href={withBase('docs/AI201_Foundations_of_AI_Systems_Edition.pdf')} target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-white border border-white/15 transition">
@@ -131,7 +131,7 @@ import { withBase } from '../lib/urls';
                 Week {w.num} &middot; Mod {w.mod}
               </span>
               <label class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-400 cursor-pointer select-none">
-                <input type="checkbox" data-complete={w.id} class="w-4 h-4 rounded accent-teal-600 cursor-pointer" />
+                <input type="checkbox" data-complete={w.id} aria-label={`Mark Week ${w.num} complete`} class="w-4 h-4 rounded accent-teal-600 cursor-pointer" />
                 <span>Done</span>
               </label>
             </div>

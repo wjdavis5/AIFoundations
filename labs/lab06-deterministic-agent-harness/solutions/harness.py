@@ -108,6 +108,9 @@ class PolicyGuard:
             return False, "Missing args object"
 
         if tool in self.READ_TOOLS:
+            ns = args.get("namespace")
+            if isinstance(ns, str) and ns in self.PROTECTED_NAMESPACES:
+                return False, f"Protected namespace '{ns}' denied for read tool"
             return True, "read-only allowlist"
 
         if tool == "scale_deployment":
@@ -115,8 +118,13 @@ class PolicyGuard:
             dep = args.get("deployment")
             replicas = args.get("replicas")
             if (
-                not isinstance(ns, str)
+                isinstance(current_replicas, bool)
+                or not isinstance(current_replicas, int)
+                or current_replicas < 1
+                or not isinstance(ns, str)
+                or not ns
                 or not isinstance(dep, str)
+                or not dep
                 or isinstance(replicas, bool)
                 or not isinstance(replicas, int)
             ):

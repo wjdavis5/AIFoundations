@@ -24,5 +24,5 @@ def astar_search(
     goal: Hashable,
     h: Callable[[Hashable], float],
 ) -> Tuple[float, List[Hashable], int]:
-    """Return (optimal_cost, path, nodes_expanded) using A* Graph Search."""
+    """Return (optimal_cost, path, nodes_expanded) using A* Graph Search (optimal for consistent h)."""
     raise NotImplementedError("Implement astar_search.")

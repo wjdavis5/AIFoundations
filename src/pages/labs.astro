@@ -56,7 +56,7 @@ import { LABS } from '../data/course';
                   </span>
                 </div>
                 <label class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-400 cursor-pointer select-none">
-                  <input type="checkbox" data-complete={l.id} class="w-4 h-4 rounded accent-teal-600 cursor-pointer" />
+                  <input type="checkbox" data-complete={l.id} aria-label={`Mark Lab ${l.num} complete`} class="w-4 h-4 rounded accent-teal-600 cursor-pointer" />
                   <span>Completed</span>
                 </label>
               </div>

@@ -51,7 +51,35 @@ def variable_elimination(
     elim_order: List[str],
 ) -> Dict[int, float]:
     if query_var in evidence:
+        # Check whether the remaining non-query evidence is possible when other evidence is provided
         v = evidence[query_var]
+        if len(evidence) == 1:
+            return {0: 1.0 if v == 0 else 0.0, 1: 1.0 if v == 1 else 0.0}
+        factors_ev: List[Factor] = []
+        for vars_, table in cpts:
+            f = Factor(vars_, dict(table))
+            for ev_var, ev_val in evidence.items():
+                if ev_var in f.vars:
+                    f = f.restrict(ev_var, ev_val)
+            factors_ev.append(f)
+        for h in elim_order:
+            if h in evidence:
+                continue
+            rel = [f for f in factors_ev if h in f.vars]
+            if not rel:
+                continue
+            factors_ev = [f for f in factors_ev if h not in f.vars]
+            joined = rel[0]
+            for other in rel[1:]:
+                joined = multiply_factors(joined, other)
+            factors_ev.append(joined.sum_out(h))
+        res_ev = factors_ev[0]
+        for other in factors_ev[1:]:
+            res_ev = multiply_factors(res_ev, other)
+        for rem in list(res_ev.vars):
+            res_ev = res_ev.sum_out(rem)
+        if res_ev.table.get((), 0.0) <= 0.0:
+            raise ValueError("Evidence has zero joint probability.")
         return {0: 1.0 if v == 0 else 0.0, 1: 1.0 if v == 1 else 0.0}
 
     factors: List[Factor] = []

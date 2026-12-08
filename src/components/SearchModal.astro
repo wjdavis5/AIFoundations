@@ -90,20 +90,42 @@ import { BASE, withBase } from '../lib/urls';
     }
   }
 
+  let lastSearchFocus: HTMLElement | null = null;
+
   function openSearch(): void {
+    lastSearchFocus = document.activeElement as HTMLElement | null;
     modal?.classList.remove('hidden');
     setTimeout(() => input?.focus(), 20);
     void ensurePagefind();
   }
 
   function closeSearch(): void {
-    modal?.classList.add('hidden');
+    if (!modal || modal.classList.contains('hidden')) return;
+    modal.classList.add('hidden');
+    lastSearchFocus?.focus();
+    lastSearchFocus = null;
   }
 
   openBtns.forEach((btn) => btn.addEventListener('click', openSearch));
   closeBtn?.addEventListener('click', closeSearch);
   modal?.addEventListener('click', (e) => {
     if (e.target === modal) closeSearch();
+  });
+  modal?.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab') return;
+    const focusables = Array.from(
+      modal.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled])')
+    ).filter((el) => el.offsetParent !== null);
+    if (focusables.length === 0) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
   });
 
   document.addEventListener('keydown', (e) => {

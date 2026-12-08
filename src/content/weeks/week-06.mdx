@@ -62,15 +62,15 @@ For example, $\alpha_t(s, a) = 1 / N(s, a)$ satisfies both; a fixed constant $\a
     <rect x="140" y="128" width="440" height="32" rx="4" class="fill-red-100 dark:fill-red-950/60 stroke-red-400 dark:stroke-red-700" stroke-width="1.2" />
     <text x="360" y="148" text-anchor="middle" class="fill-red-800 dark:fill-red-300 text-[11px] font-bold">OUTAGE CLIFF (SLA Violation Penalty = -100)</text>
 
-    <circle cx="90" cy="144" r="12" class="fill-indigo-600" />
+    <circle cx="90" cy="144" r="16" class="fill-indigo-600" />
     <text x="90" y="148" text-anchor="middle" class="fill-white text-[10px] font-bold">Start</text>
-    <circle cx="630" cy="144" r="12" class="fill-teal-600" />
+    <circle cx="630" cy="144" r="16" class="fill-teal-600" />
     <text x="630" y="148" text-anchor="middle" class="fill-white text-[10px] font-bold">Goal</text>
 
-    <path d="M 90 132 L 90 114 L 630 114 L 630 132" fill="none" class="stroke-indigo-600 dark:stroke-indigo-400" stroke-width="2.5" stroke-dasharray="5 3" />
+    <path d="M 90 128 L 90 114 L 630 114 L 630 128" fill="none" class="stroke-indigo-600 dark:stroke-indigo-400" stroke-width="2.5" stroke-dasharray="5 3" />
     <text x="360" y="108" text-anchor="middle" class="fill-indigo-700 dark:fill-indigo-300 text-[11px] font-semibold">Q-Learning (Optimal path: hugs edge — assumes epsilon -&gt; 0 later)</text>
 
-    <path d="M 90 132 L 90 78 L 630 78 L 630 132" fill="none" class="stroke-teal-600 dark:stroke-teal-400" stroke-width="2.5" />
+    <path d="M 90 128 L 90 78 L 630 78 L 630 128" fill="none" class="stroke-teal-600 dark:stroke-teal-400" stroke-width="2.5" />
     <text x="360" y="72" text-anchor="middle" class="fill-teal-700 dark:fill-teal-300 text-[11px] font-semibold">SARSA (Safe online buffer: avoids cliff while exploring live)</text>
   </svg>
 </div>

@@ -1,10 +1,35 @@
 import { LABS, PSETS, WEEKS } from '../data/course';
 
 export const STORAGE_KEY = 'ai201s_progress_v1';
+const QUIZZES_KEY = 'ai201s_quizzes_v1';
+const EXAMS_KEY = 'ai201s_exams_v1';
+const CAPSTONE_KEY = 'ai201s_capstone_v1';
 
 interface SavedState {
   completed: Record<string, boolean>;
   dark?: boolean;
+  quizzes?: Record<string, unknown>;
+  exams?: Record<string, unknown>;
+  capstone?: Record<string, unknown>;
+}
+
+function readJsonStore(key: string): Record<string, unknown> | undefined {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeJsonStore(key: string, value: Record<string, unknown> | undefined): void {
+  try {
+    if (value && typeof value === 'object') {
+      localStorage.setItem(key, JSON.stringify(value));
+    }
+  } catch {}
 }
 
 const VALID_IDS = new Set([
@@ -107,10 +132,13 @@ export function syncProgressUI(): void {
 function exportProgressJson(): void {
   const payload = {
     course: 'AI 201-S: Foundations of Artificial Intelligence',
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     completed: state.completed,
     dark: document.documentElement.classList.contains('dark'),
+    quizzes: readJsonStore(QUIZZES_KEY) || {},
+    exams: readJsonStore(EXAMS_KEY) || {},
+    capstone: readJsonStore(CAPSTONE_KEY) || {},
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
@@ -141,8 +169,15 @@ async function importProgressJson(file: File): Promise<void> {
     if (typeof parsed.dark === 'boolean') {
       document.documentElement.classList.toggle('dark', parsed.dark);
     }
+    if (parsed.quizzes && typeof parsed.quizzes === 'object') writeJsonStore(QUIZZES_KEY, parsed.quizzes);
+    if (parsed.exams && typeof parsed.exams === 'object') writeJsonStore(EXAMS_KEY, parsed.exams);
+    if (parsed.capstone && typeof parsed.capstone === 'object') writeJsonStore(CAPSTONE_KEY, parsed.capstone);
     saveState();
     syncProgressUI();
+    if (document.querySelector('[data-quick-check], [data-exam-input], [data-cap-check]')) {
+      window.location.reload();
+      return;
+    }
     showToast(`Imported ${Object.keys(restored).length} completed items.`);
   } catch {
     showToast('Invalid JSON backup file.');
@@ -224,6 +259,24 @@ export function initSiteChrome(): void {
     }
   });
 
+  // Enhance Shiki code blocks inside prose lectures with language header + Copy button
+  document.querySelectorAll<HTMLPreElement>('article pre.astro-code').forEach((pre) => {
+    if (pre.closest('[data-code-block]') || !pre.parentNode) return;
+    const lang = (pre.dataset.language || 'code').toUpperCase();
+    const wrapper = document.createElement('div');
+    wrapper.setAttribute('data-code-block', '');
+    wrapper.className = 'not-prose my-4 rounded-xl overflow-hidden border border-slate-700 bg-slate-950 shadow-sm';
+    const bar = document.createElement('div');
+    bar.className = 'flex items-center justify-between px-3.5 py-1.5 bg-slate-900 border-b border-slate-800 text-[11px] font-mono text-slate-300';
+    bar.innerHTML = `<span>${lang}</span><button type="button" data-copy-code class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 transition">Copy</button>`;
+    pre.classList.remove('my-5', 'my-6');
+    pre.style.margin = '0';
+    pre.style.borderRadius = '0';
+    pre.parentNode.insertBefore(wrapper, pre);
+    wrapper.appendChild(bar);
+    wrapper.appendChild(pre);
+  });
+
   // Delegated copy buttons
   document.addEventListener('click', (e) => {
     const target = e.target as HTMLElement | null;
@@ -236,33 +289,78 @@ export function initSiteChrome(): void {
     }
   });
 
-  // Progress modal controls
+  // Progress modal controls with focus management & backdrop dismiss
   const progressModal = document.getElementById('progress-modal');
-  const openTriggers = document.querySelectorAll('[data-open-progress-modal]');
-  openTriggers.forEach((btn) =>
-    btn.addEventListener('click', () => progressModal?.classList.remove('hidden'))
-  );
+  let lastProgressFocus: HTMLElement | null = null;
+  function trapFocus(e: KeyboardEvent, container: HTMLElement): void {
+    if (e.key !== 'Tab') return;
+    const focusables = Array.from(
+      container.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]):not(.sr-only), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      )
+    ).filter((el) => el.offsetParent !== null);
+    if (focusables.length === 0) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+  function openProgressModal(): void {
+    if (!progressModal) return;
+    lastProgressFocus = document.activeElement as HTMLElement | null;
+    progressModal.classList.remove('hidden');
+    document.getElementById('close-progress-modal')?.focus();
+  }
+  function closeProgressModal(): void {
+    if (!progressModal || progressModal.classList.contains('hidden')) return;
+    progressModal.classList.add('hidden');
+    lastProgressFocus?.focus();
+    lastProgressFocus = null;
+  }
 
-  document.getElementById('close-progress-modal')?.addEventListener('click', () => {
-    progressModal?.classList.add('hidden');
-  });
-  document.getElementById('cancel-reset')?.addEventListener('click', () => {
-    progressModal?.classList.add('hidden');
+  const openTriggers = document.querySelectorAll('[data-open-progress-modal]');
+  openTriggers.forEach((btn) => btn.addEventListener('click', openProgressModal));
+  document.getElementById('close-progress-modal')?.addEventListener('click', closeProgressModal);
+  document.getElementById('cancel-reset')?.addEventListener('click', closeProgressModal);
+  progressModal?.addEventListener('click', (e) => {
+    if (e.target === progressModal) closeProgressModal();
   });
   document.getElementById('export-progress-btn')?.addEventListener('click', exportProgressJson);
   document.getElementById('confirm-reset')?.addEventListener('click', () => {
     state.completed = {};
+    try {
+      localStorage.removeItem(QUIZZES_KEY);
+      localStorage.removeItem(EXAMS_KEY);
+      localStorage.removeItem(CAPSTONE_KEY);
+    } catch {}
     saveState();
     syncProgressUI();
-    progressModal?.classList.add('hidden');
+    closeProgressModal();
+    if (document.querySelector('[data-quick-check], [data-exam-input], [data-cap-check]')) {
+      window.location.reload();
+      return;
+    }
     showToast('Course progress cleared.');
   });
 
-  // Global keyboard shortcuts (Escape closes modals)
+  // Global keyboard shortcuts (Escape & Tab trap)
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      progressModal?.classList.add('hidden');
-      document.getElementById('search-modal')?.classList.add('hidden');
+    if (progressModal && !progressModal.classList.contains('hidden')) {
+      if (e.key === 'Escape') {
+        closeProgressModal();
+        return;
+      }
+      trapFocus(e, progressModal);
+    } else if (e.key === 'Escape') {
+      const searchModal = document.getElementById('search-modal');
+      if (searchModal && !searchModal.classList.contains('hidden')) {
+        document.getElementById('close-search-modal')?.click();
+      }
     }
   });
 }

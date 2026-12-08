@@ -1,5 +1,5 @@
 """Lab 5 Starter: NumPy Tensor Reverse-Mode Autograd Engine."""
-from typing import Callable, Optional, Set, Tuple
+from typing import Callable, Set, Tuple
 import numpy as np
 
 
@@ -18,11 +18,20 @@ class Tensor:
         self._backward: Callable[[], None] = lambda: None
         self._prev: Set["Tensor"] = set(_children)
 
+    def zero_grad(self) -> None:
+        raise NotImplementedError("Implement Tensor.zero_grad.")
+
     def __add__(self, other) -> "Tensor":
         raise NotImplementedError("Implement Tensor.__add__ with broadcast reduction.")
 
+    def __radd__(self, other) -> "Tensor":
+        raise NotImplementedError("Implement Tensor.__radd__.")
+
     def __mul__(self, other) -> "Tensor":
         raise NotImplementedError("Implement Tensor.__mul__ with broadcast reduction.")
+
+    def __rmul__(self, other) -> "Tensor":
+        raise NotImplementedError("Implement Tensor.__rmul__.")
 
     def __matmul__(self, other: "Tensor") -> "Tensor":
         raise NotImplementedError("Implement 2D Tensor.__matmul__.")
