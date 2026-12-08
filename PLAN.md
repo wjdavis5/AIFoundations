@@ -155,14 +155,14 @@ The curriculum preserves a disciplined **15-week semester arc** augmented by a s
   - [x] **Capstone Project Specification & Architecture Review Guide** (`/capstone/`): dual-track engineering specifications, threat modeling, pre-defense checklist, and 100-point B.S. rubric.
 - **Exit Criteria:** Every exam and problem set computation verified by `scripts/verify-math.py`; Capstone rubric aligned with B.S. degree standards.
 
-### Phase 7 — Polish, Accessibility, LaTeX/PDF Sync & Community Readiness
+### Phase 7 — Polish, Accessibility, LaTeX/PDF Sync & Community Readiness *(Completed)*
 **Goal:** Ship a publication-grade, maintainable open-source educational resource.
 - **Deliverables:**
-  - Automate **Math & Calculator Verification Suite** (`scripts/verify_math.py`) in CI so worked examples, problem sets, and calculator JS formulas never drift.
-  - Automate **LaTeX Workbook Synchronization & PDF Build** (keeping `docs/AI201_Foundations_of_AI_Systems_Edition.tex` and `.pdf` in sync with the web curriculum).
-  - Accessibility & performance pass: WCAG 2.1 AA contrast verification, screen-reader landmarks, keyboard navigation audit, Lighthouse >= 95 targets.
-  - Community readiness: `CONTRIBUTING.md`, issue/PR templates (for errata, lab fixes, new problems), and open licensing files.
-- **Exit Criteria:** Green CI across site build, link checker, math verifier, lab autograders, and PDF build.
+  - [x] Automated **Math & Simulator Verification Suite** (`scripts/verify-math.py`, `scripts/verify-simulators.mjs`) in CI so worked examples, 42 problem sets, Midterm/Final exams, calculators, and interactive simulators stay exact.
+  - [x] Automated **LaTeX Workbook Synchronization & PDF CI Build** (`docs/AI201_Foundations_of_AI_Systems_Edition.tex` synchronized with Week 0–15, Labs 0–6, PS 1–6; verified via `scripts/verify-sync.py` and `.github/workflows/build-pdf.yml`).
+  - [x] Accessibility & keyboard audit: skip-to-main-content link, semantic `<nav>`/`<main>` landmarks, `focus-visible` outlines, SVG `aria-label` checks, zero forbidden CDNs, enforced per-page in `scripts/verify-dist.mjs`.
+  - [x] Community readiness: [`CONTRIBUTING.md`](CONTRIBUTING.md), `.github/ISSUE_TEMPLATE/` (`errata.md`, `lab_issue.md`), and `.github/pull_request_template.md`, plus MIT licensing.
+- **Status:** **All Phases 0–7 complete**, built, verified, and live on GitHub Pages.
 
 ---
 

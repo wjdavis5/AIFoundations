@@ -61,10 +61,44 @@ if (htmlFiles.length < 20) {
 }
 
 const linkRe = /(?:href|src)="([^"]+)"/g;
-const forbiddenCdns = ['cdn.tailwindcss.com', 'unpkg.com'];
+const forbiddenCdns = [
+  'cdn.tailwindcss.com',
+  'unpkg.com',
+  'cdnjs.cloudflare.com',
+  'fonts.googleapis.com',
+];
 
 for (const file of htmlFiles) {
   const html = readFileSync(file, 'utf8');
+
+  if (!/<html[^>]*\blang="en"/i.test(html)) {
+    throw new Error(`Missing lang="en" on <html> in ${file}`);
+  }
+
+  const titleMatch = html.match(/<title>([\s\S]*?)<\/title>/i);
+  if (!titleMatch || !titleMatch[1].trim()) {
+    throw new Error(`Missing or empty <title> in ${file}`);
+  }
+
+  const mainMatches = html.match(/<main\b/gi) || [];
+  if (mainMatches.length !== 1) {
+    throw new Error(`Expected exactly 1 <main> landmark, found ${mainMatches.length} in ${file}`);
+  }
+
+  if (!html.includes('id="main-content"') || !html.includes('href="#main-content"')) {
+    throw new Error(`Missing skip link or #main-content target in ${file}`);
+  }
+
+  if (!/<h1\b/i.test(html)) {
+    throw new Error(`Missing <h1> heading in ${file}`);
+  }
+
+  const svgMatches = html.match(/<svg\b[^>]*>/gi) || [];
+  for (const svgTag of svgMatches) {
+    if (/\brole="img"/i.test(svgTag) && !/\baria-label="/i.test(svgTag)) {
+      throw new Error(`<svg role="img"> without aria-label in ${file}: ${svgTag}`);
+    }
+  }
 
   for (const cdn of forbiddenCdns) {
     if (html.includes(cdn)) {

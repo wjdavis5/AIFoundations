@@ -48,24 +48,22 @@ Read this document alongside [`PLAN.md`](PLAN.md) before making substantial chan
 
 ## 3. Repository Structure & Source of Truth
 
-### Current Layout (Phases 1–4)
+### Complete Repository Layout (Phases 0–7)
 - `astro.config.mjs`, `package.json`, `tsconfig.json` — Astro 7 + Tailwind CSS v4 + MDX + KaTeX + Shiki + Pagefind build configuration (`base: '/AIFoundations'`).
-- `src/pages/` — Multi-page routes (`index.astro`, `weeks/[slug].astro`, `examples.astro`, `problem-sets.astro`, `labs.astro`, `aima-map.astro`, `404.astro`).
-- `src/content/weeks/` — Complete B.S.-level MDX lecture chapters `week-00.mdx` through `week-15.mdx` (validated by `src/content.config.ts`).
-- `src/data/course.ts` — Structured syllabus summaries, worked examples, problem sets, labs (`Lab 0`–`Lab 6`), AIMA 4th ed. mapping, and university benchmarks.
-- `src/components/` & `src/layouts/` — `BaseLayout.astro`, `Callout.astro`, `QuickCheck.astro`, `SearchModal.astro`, `BayesCalculator.astro`, and `KvCacheCalculator.astro`.
+- `src/pages/` — Full multi-page course routes (`index.astro`, `weeks/[slug].astro`, `examples.astro`, `problem-sets.astro`, `labs.astro`, `playground.astro`, `exams.astro`, `capstone.astro`, `aima-map.astro`, `404.astro`).
+- `src/content/weeks/` — Complete B.S.-level MDX lecture chapters `week-00.mdx` through `week-15.mdx` (validated by `src/content.config.ts`), each with KaTeX derivations, inline SVGs, failure modes, and interactive `QuickCheck` quizzes.
+- `src/data/course.ts` & `src/data/exams.ts` — Structured syllabus summaries (Weeks 0–15), 5 worked examples, 42 verified problem sets (`P1.1`–`P6.7`), 7 labs (`Lab 0`–`Lab 6`), AIMA 4th ed. mapping, university benchmarks, and 100-point Midterm & Final exam specifications.
+- `src/lib/` — Pure TypeScript helpers and verified simulator engines (`math.ts`, `urls.ts`, `simulators.ts`).
+- `src/components/` & `src/layouts/` — `BaseLayout.astro`, `Callout.astro`, `QuickCheck.astro`, `SearchModal.astro`, `BayesCalculator.astro`, `KvCacheCalculator.astro`, and `visualizers/` (`AStarVisualizer.astro`, `CspVisualizer.astro`, `MdpVisualizer.astro`, `ParticleFilterVisualizer.astro`, `OptimizerVisualizer.astro`, `AttentionVisualizer.astro`).
 - `src/scripts/progress.ts` — Client-side `localStorage` progress engine (`ai201s_progress_v1`) with JSON export/import, dark/light toggle, and clipboard helpers.
-- `labs/` — Seven self-contained Python engineering labs (`lab00`–`lab06`) with `pyproject.toml`, `starter/`, `solutions/`, `tests/` (`pytest` autograders), and `_loader.py`.
-- `scripts/` — `sync-docs.mjs`, `verify-dist.mjs`, and `verify-math.py`.
-- `docs/AI201_Foundations_of_AI_Systems_Edition.tex` & `.pdf` — Printable LaTeX source and compiled PDF workbook.
-- `README.md`, `PLAN.md`, `AGENTS.md`, `LICENSE` (MIT), `.github/workflows/deploy-pages.yml`, `.github/workflows/test-labs.yml`.
-
-### Planned Expansion (Phases 5–7)
-- Interactive algorithm visualizers, expanded problem sets, Midterm/Final exams, Capstone specification, and automated LaTeX/PDF sync.
+- `labs/` — Seven self-contained Python engineering labs (`lab00`–`lab06`) with `pyproject.toml`, `conftest.py`, `_loader.py`, `starter/`, `solutions/`, realistic synthetic datasets, and `tests/` (`pytest` autograders).
+- `scripts/` — `sync-docs.mjs`, `verify-dist.mjs`, `verify-simulators.mjs`, `verify-math.py`, and `verify-sync.py`.
+- `docs/AI201_Foundations_of_AI_Systems_Edition.tex` & `.pdf` — Synchronized LaTeX source and compiled PDF workbook.
+- `README.md`, `CONTRIBUTING.md`, `PLAN.md`, `AGENTS.md`, `LICENSE` (MIT), `.github/ISSUE_TEMPLATE/`, `.github/pull_request_template.md`, `.github/workflows/` (`deploy-pages.yml`, `test-labs.yml`, `build-pdf.yml`).
 
 ### Single Source of Truth & Synchronization Rule
-- Syllabus week numbers, module names, AIMA 4th ed. chapter/page mappings, worked example IDs, problem set IDs (`P1.1`, `P2.1`, etc.), and mathematical notation must remain synchronized across the web course, `labs/`, and `docs/AI201_Foundations_of_AI_Systems_Edition.tex`.
-- Whenever syllabus structure, worked examples, or problem sets change on the website, update `docs/` (or note the sync task explicitly in `PLAN.md` until automated sync is in place).
+- Syllabus week numbers, module names, AIMA 4th ed. chapter/page mappings, worked example IDs, problem set IDs (`P1.1`–`P6.7`), exam point totals, and mathematical notation must remain synchronized across the web course, `labs/`, and `docs/AI201_Foundations_of_AI_Systems_Edition.tex` (enforced by `scripts/verify-sync.py`).
+- Whenever `docs/AI201_Foundations_of_AI_Systems_Edition.tex` changes, validate compilation via `.github/workflows/build-pdf.yml` and update the checked-in PDF.
 
 ---
 

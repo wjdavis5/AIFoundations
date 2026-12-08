@@ -1,0 +1,56 @@
+name: Build LaTeX PDF Workbook
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'docs/**'
+      - '.github/workflows/build-pdf.yml'
+  pull_request:
+    paths:
+      - 'docs/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pdf:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install TeX Live toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            texlive-latex-base \
+            texlive-latex-recommended \
+            texlive-fonts-recommended \
+            texlive-latex-extra
+
+      - name: Compile PDF workbook twice for TOC and cross-references
+        working-directory: docs
+        run: |
+          pdflatex -interaction=nonstopmode -halt-on-error AI201_Foundations_of_AI_Systems_Edition.tex
+          pdflatex -interaction=nonstopmode -halt-on-error AI201_Foundations_of_AI_Systems_Edition.tex
+
+      - name: Verify PDF output integrity
+        run: |
+          python3 -c "
+          from pathlib import Path
+          pdf = Path('docs/AI201_Foundations_of_AI_Systems_Edition.pdf')
+          data = pdf.read_bytes()
+          assert data.startswith(b'%PDF-'), 'Output does not start with %PDF-'
+          assert len(data) >= 50_000, f'PDF unexpectedly small: {len(data)} bytes'
+          print(f'Verified compiled PDF: {len(data)} bytes')
+          "
+
+      - name: Upload compiled PDF artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ai201-workbook-pdf
+          path: docs/AI201_Foundations_of_AI_Systems_Edition.pdf
+          if-no-files-found: error

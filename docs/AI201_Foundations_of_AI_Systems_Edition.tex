@@ -30,7 +30,7 @@
 \pagestyle{fancy}
 \fancyhf{}
 \lhead{\small\color{gray}AI 201-S: Foundations of Artificial Intelligence (Systems Edition)}
-\rhead{\small\color{gray}15-Week Syllabus, Worked Examples \& Problem Sets}
+\rhead{\small\color{gray}Week 0 Bridge + 15-Week Syllabus, Examples \& Problem Sets}
 \cfoot{\small\thepage}
 \renewcommand{\headrulewidth}{0.4pt}
 
@@ -73,7 +73,7 @@
 
 \begin{center}
   {\LARGE\bfseries\color{primary} AI 201-S: Foundations of Artificial Intelligence}\\[4pt]
-  {\large\color{accent} Systems \& Software Engineering Edition (15-Week Undergraduate Course)}\\[6pt]
+  {\large\color{accent} Systems \& Software Engineering Edition (Week 0 Math Bridge + 15-Week Core)}\\[6pt]
   {\small\color{gray} Benchmarked to CMU BSAI, MIT 6-4, UPenn BSE in AI, UC Berkeley CS 188, and Stanford CS221}
 \end{center}
 
@@ -106,19 +106,19 @@
 \toprule
 \textbf{Component} & \textbf{Weight} & \textbf{Deliverable \& Rigor Standard} \\
 \midrule
-Engineering Labs (Labs 1--5) & 35\% & 7\% each; production-grade Python/PyTorch implementations verified by automated unit/benchmark suites + 1-page empirical telemetry write-up. \\
-Written Problem Sets (PS 1--5) & 15\% & 3\% each; hand derivations, complexity proofs, and numerical verification (all 5 sets and complete solutions are included in Section~\ref{sec:psets}). \\
-Midterm Assessment & 15\% & Covers Modules 1--2 (Search, CSPs, Games, MDPs, RL); closed-book with one formula sheet. \\
-Final Assessment & 20\% & Cumulative with emphasis on Modules 3--5 (Graphical Models, Statistical ML, Deep Learning, Transformers, Production Systems). \\
-Systems AI Capstone & 15\% & End-to-end deployed AI system (e.g., SRE RCA engine, local quantized LLM agent harness, or RL autoscaler) with latency/accuracy benchmarks. \\
+Engineering Labs (Labs 0--6) & 35\% & Production-grade Python/NumPy/PyTorch implementations verified by automated pytest suites + telemetry benchmarks. \\
+Written Problem Sets (PS 1--6) & 15\% & 6 complete sets (42 verified problems online; representative derivations and solutions in Section~\ref{sec:psets}). \\
+Midterm Assessment & 15\% & Covers Modules 0--2 (Weeks 0--7: Math Bridge, Search, CSPs, Games, MDPs, RL); closed-book with one formula sheet. \\
+Final Assessment & 20\% & Cumulative with emphasis on Modules 3--5 (Graphical Models, Statistical ML, Deep Learning, Transformers, Logic, Safety). \\
+Systems AI Capstone & 15\% & Dual-track deployed AI system (Track A: Deterministic SRE Agentic Harness; Track B: RL Autoscaler + RCA Engine) with SLA benchmarks. \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-\textbf{AI Coding Assistant Policy:} For Labs 1--5, disable inline AI autocomplete when writing core algorithms (A*, AC-3, Value Iteration, Variable Elimination, autograd, and self-attention) so mathematical mechanics become muscle memory. For the Systems AI Capstone, AI coding tools are unrestricted provided you document your evaluation harness and verify all metrics independently.
+\textbf{AI Coding Assistant Policy:} For Labs 0--6, disable inline AI autocomplete when writing core algorithms (numerical stability, A*, AC-3, Value Iteration, Variable Elimination, autograd, self-attention, and PolicyGuard) so mathematical mechanics become muscle memory. For the Systems AI Capstone, AI coding tools are unrestricted provided you document your evaluation harness and verify all metrics independently.
 
 % =====================================================================
-\section{15-Week Accelerated Syllabus (Systems-Anchored)}
+\section{Week 0 + 15-Week Accelerated Syllabus (Systems-Anchored)}
 % =====================================================================
 
 \begin{table}[!htbp]
@@ -129,33 +129,36 @@ Systems AI Capstone & 15\% & End-to-end deployed AI system (e.g., SRE RCA engine
 \toprule
 \textbf{Wk} & \textbf{Module, Lecture Topics \& Systems Analogy} & \textbf{Readings} & \textbf{Deliverables} \\
 \midrule
-\textbf{1} & \textbf{Agents \& Uninformed Search:} State-space modeling; BFS, DFS, UCS (Dijkstra), Iterative Deepening. \emph{Analogy: OSPF/BGP routing \& dependency resolution.} & AIMA 1--2, 3.1--3.4 & Lab 0: PyTorch/Env Setup \\
+\textbf{0} & \textbf{Mathematical Foundations Bridge:} Norms, SVD/eigenvalues, Jacobians, chain rule, probability/KL divergence, log-sum-exp stability. \emph{Analogy: BLAS/SIMD layouts \& FP stability.} & AIMA App. A & \textbf{Lab 0 Out:} Math Check \\
+\textbf{1} & \textbf{Agents \& Uninformed Search:} State-space modeling (PEAS); BFS, DFS, UCS (Dijkstra), Iterative Deepening. \emph{Analogy: OSPF/BGP routing \& dependency resolution.} & AIMA 1--2, 3.1--3.4 & Lab 0 Complete \\
 \textbf{2} & \textbf{Informed \& Local Search:} A* optimality, admissible vs. consistent heuristics; Hill Climbing, Simulated Annealing. \emph{Analogy: Latency-aware anycast routing.} & AIMA 3.5--3.6, 4.1 & \textbf{Lab 1 Out:} Net Router A* \\
-\textbf{3} & \textbf{Constraint Satisfaction (CSPs):} Backtracking, forward checking, AC-3 arc consistency, MRV/LCV. \emph{Analogy: Kubernetes pod scheduling \& affinity rules.} & AIMA 6.1--6.5 & Lab 1 Due; \textbf{PS 1} \\
-\textbf{4} & \textbf{Adversarial Search \& MCTS:} Minimax, Alpha-Beta pruning, Expectimax, Monte Carlo Tree Search. \emph{Analogy: Red-team/blue-team security \& worst-case SLAs.} & AIMA 5.1--5.5, 16.1--16.3 & \textbf{Lab 2 Out:} CSP Scheduler \\
+\textbf{3} & \textbf{CSPs \& Classical Planning:} Backtracking, forward checking, AC-3 arc consistency, MRV/LCV, PDDL schemas. \emph{Analogy: Kubernetes scheduling \& Terraform reconciliation.} & AIMA 6, 11 (sel.) & Lab 1 Due; \textbf{PS 1} \\
+\textbf{4} & \textbf{Adversarial Search \& Decision Theory:} Minimax, Alpha-Beta pruning, Expectimax, MCTS; Expected Utility. \emph{Analogy: Red-team/blue-team SLA bounds.} & AIMA 5, 16.1--16.3 & \textbf{Lab 2 Out:} CSP Scheduler \\
 \textbf{5} & \textbf{Markov Decision Processes (MDPs):} Bellman optimality, Value Iteration, Policy Iteration, discounting. \emph{Analogy: Stochastic autoscaling \& capacity planning.} & AIMA 17.1--17.2; S\&B 3--4 & Lab 2 Due \\
 \textbf{6} & \textbf{Model-Free RL:} TD learning, Q-Learning, SARSA, $\epsilon$-greedy \& UCB1 exploration. \emph{Analogy: Adaptive load-balancing without a traffic model.} & AIMA 22.1--22.4; S\&B 6 & \textbf{Lab 3 Out:} RL Autoscaler \\
-\textbf{7} & \textbf{Approximate RL \& Midterm:} Linear function approximation, DQN stability tricks (replay buffers, target nets), policy gradients. & AIMA 22.5; S\&B 9, 13 & \textbf{PS 2}; \textbf{Midterm} \\
+\textbf{7} & \textbf{Approximate RL, Games \& Midterm:} Function approx., DQN, REINFORCE; Multi-Agent Nash equilibrium \& congestion games. & AIMA 18 (sel.), 22.5; S\&B 9, 13 & \textbf{PS 2}; \textbf{Midterm} \\
 \textbf{8} & \textbf{Bayesian Networks I:} Joint distributions, conditional independence, d-separation, Markov blanket. \emph{Analogy: Microservice failure propagation DAGs.} & AIMA 12, 13.1--13.2 & Lab 3 Due \\
-\textbf{9} & \textbf{Bayesian Networks II:} Exact inference (Variable Elimination); approximate inference (Likelihood Weighting, Gibbs Sampling). & AIMA 13.3--13.4 & \textbf{Lab 4 Out:} RCA Engine \\
-\textbf{10} & \textbf{Temporal Models \& Decision Theory:} HMMs, Forward-Backward, Viterbi, Particle Filtering; Value of Perfect Info (VPI). \emph{Analogy: Filtering noisy metrics.} & AIMA 14.1--14.5, 16.5--16.6 & \textbf{PS 3}; Capstone Prop. \\
-\textbf{11} & \textbf{Statistical ML Foundations:} ERM, SGD, Linear/Logistic Regression, L2/Ridge regularization, bias-variance, ROC/PR curves. & AIMA 19.1--19.6; ESL 2 & Lab 4 Due \\
-\textbf{12} & \textbf{Neural Networks \& Autograd:} MLPs, DAG backpropagation, AdamW, BatchNorm/LayerNorm, vanishing gradients. \emph{Analogy: Differentiable compute graphs.} & AIMA 21.1--21.4 & \textbf{Lab 5 Out:} Mini-GPT \\
-\textbf{13} & \textbf{Attention \& Foundation Models:} Tokenization, scaled dot-product attention, RoPE, KV-cache VRAM math, quantization (INT8/INT4), LoRA/DPO. & AIMA 24.4--24.5; Vaswani & \textbf{PS 4}; Capstone Check \\
-\textbf{14} & \textbf{Logic, RAG \& Agentic Harnesses:} Propositional/FOL resolution; tool-calling loops, sandboxing, hybrid retrieval, deterministic eval suites. & AIMA 7--8 (sel.) & Lab 5 Due \\
-\textbf{15} & \textbf{AI Safety, Governance \& Capstone:} Prompt injection, drift monitoring, fairness, feedback loops, cost/latency SLAs; final demos. & Curated SRE/Safety briefs & \textbf{PS 5}; Capstone \& Final \\
+\textbf{9} & \textbf{Bayesian Networks II:} Exact inference (Variable Elimination, treewidth); Likelihood Weighting, Gibbs Sampling. & AIMA 13.3--13.4 & \textbf{Lab 4 Out:} RCA Engine \\
+\textbf{10} & \textbf{Temporal Models \& Decision Theory:} HMMs, Forward-Backward, Viterbi, Particle Filtering; VPI. \emph{Analogy: Filtering noisy metrics.} & AIMA 14, 16.5--16.6 & \textbf{PS 3}; Capstone Prop. \\
+\textbf{11} & \textbf{Statistical ML Foundations:} ERM, Bias-Variance, MLE/MAP, Linear/Logistic Regression, Ridge, Trees/EM/PCA, ROC/PR. & AIMA 19--20 (sel.); ESL 2 & Lab 4 Due \\
+\textbf{12} & \textbf{Neural Networks \& Autograd:} MLPs, DAG backpropagation, AdamW, BatchNorm/LayerNorm, Kaiming init. \emph{Analogy: Differentiable compute graphs.} & AIMA 21 & \textbf{Lab 5 Out:} Mini-GPT \\
+\textbf{13} & \textbf{Attention, Transformers \& Inference:} BPE, scaled dot-product attention, GQA, RoPE, KV-cache \& roofline math, INT8/INT4, LoRA/DPO. & AIMA 24; Vaswani & \textbf{PS 4}; \textbf{PS 5} \\
+\textbf{14} & \textbf{Logic, SAT/SMT, RAG \& Agents:} Propositional resolution, DPLL/CDCL, Z3 policy verification; BM25+RRF RAG, sandboxing, deterministic evals. & AIMA 7--9 (sel.) & Lab 5 Due; \textbf{Lab 6 Out} \\
+\textbf{15} & \textbf{AI Safety, Governance \& Capstone:} Prompt injection, drift monitoring (PSI), fairness, feedback loops, NIST AI RMF; final demos. & AIMA 27--28; SRE briefs & Lab 6 Due; \textbf{PS 6}; \textbf{Final} \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 \subsection{Hands-On Engineering Labs (Systems Edition)}
-\begin{enumerate}
-  \item \textbf{Lab 1 --- Latency-Aware Network Router (A*):} Implement UCS and A* over a 500-node weighted datacenter topology with geographic speed-of-light heuristics; benchmark node expansions and wall-clock latency.
-  \item \textbf{Lab 2 --- Kubernetes-Style Cluster Scheduler (CSP):} Build a backtracking + AC-3 solver that places pods across nodes subject to CPU/RAM capacity, anti-affinity, and taint/toleration constraints.
-  \item \textbf{Lab 3 --- Stochastic Cluster Autoscaler (MDP/RL):} Solve a discrete-state traffic simulator exactly via Value Iteration, then train a model-free Q-Learning agent when arrival rates are unknown.
+\begin{itemize}
+  \item \textbf{Lab 0 --- Math, Stability \& Jacobian Check:} Implement vectorized NumPy \texttt{logsumexp}, stable softmax, KL divergence, collinear Ridge invertibility, and central finite-difference Jacobian verification.
+  \item \textbf{Lab 1 --- Latency-Aware Network Router (A*):} Implement UCS and A* over a 500-node weighted datacenter WAN topology with geographic fiber speed-of-light heuristics; benchmark node expansions and wall-clock latency.
+  \item \textbf{Lab 2 --- Kubernetes-Style Cluster Scheduler (CSP):} Build an AC-3 + MRV/LCV backtracking solver that places 18 pods across 12 heterogeneous nodes subject to CPU/RAM/GPU capacity, anti-affinity, and taint/toleration rules.
+  \item \textbf{Lab 3 --- Stochastic Cluster Autoscaler (MDP/RL):} Solve a 12-state stochastic traffic simulator exactly via Value/Policy Iteration, then train a model-free Q-Learning controller when arrival rates are unknown.
   \item \textbf{Lab 4 --- Microservice Root-Cause Analysis (Bayes Net + HMM):} Implement Variable Elimination for alert triage across a 12-service dependency DAG, plus a Particle Filter to track hidden node degradation.
-  \item \textbf{Lab 5 --- Scratch Autograd \& Causal Mini-Transformer (PyTorch):} Build a scalar/tensor reverse-mode autograd engine in NumPy, then implement a causal multi-head self-attention block with KV-caching in PyTorch.
-\end{enumerate}
+  \item \textbf{Lab 5 --- Scratch Autograd \& Causal Mini-Transformer:} Build a tensor reverse-mode autograd engine in NumPy, then implement Causal Multi-Head Attention with incremental KV-caching (plus PyTorch parity reference).
+  \item \textbf{Lab 6 --- Deterministic Agentic SRE \& RAG Harness:} Implement BM25 + Reciprocal Rank Fusion (RRF) runbook retrieval, a symbolic blast-radius/namespace \texttt{PolicyGuard} with circuit breaker, and deterministic prompt-injection CI evals.
+\end{itemize}
 
 % =====================================================================
 \section{Complete Worked Examples (Modules 1--5)}
@@ -433,5 +436,33 @@ class CausalSelfAttention(nn.Module):
   \item \textbf{Deterministic Offline Eval Harness:} Replay historical incident transcripts against mocked cluster state, scoring tool-call precision, false-positive remediation rate, and latency before promoting any prompt or model update.
   \item \textbf{Circuit Breakers \& Audit Logging:} Enforce per-incident action budgets (e.g., max 1 restart per 15 minutes), log every prompt, tool call, and exit code immutably, and require automatic fallback to human paging on repeated tool failures.
 \end{enumerate}}
+
+\subsection{Problem Set 6: Logic, SAT/SMT, Hybrid RAG \& AI Safety}
+
+\textbf{P6.1 (CNF Resolution Refutation on IAM Policy):} Given KB clauses (1) $\neg\text{Prod} \lor \text{MFA}$ and (2) $\text{Prod}$, prove $\text{KB} \models \text{MFA}$ via Resolution Refutation.
+
+\solbox{Negate the goal: add (3) $\neg\text{MFA}$. Resolve (1) and (2) on $\text{Prod}$ to infer (4) $\text{MFA}$. Resolve (4) and (3) to derive the empty clause $\square$ (contradiction), proving $\text{KB} \models \text{MFA}$.}
+
+\textbf{P6.2 (DPLL Unit Propagation Trace):} Run DPLL unit propagation on CNF formula $(A) \land (\neg A \lor B) \land (\neg B \lor C \lor D) \land (\neg C)$. Find the satisfying assignment without branching.
+
+\solbox{\begin{enumerate}
+  \item Unit $(A) \implies A = \text{True}$.
+  \item $(\neg A \lor B)$ simplifies to unit $(B) \implies B = \text{True}$.
+  \item Unit $(\neg C) \implies C = \text{False}$.
+  \item $(\neg B \lor C \lor D)$ simplifies to unit $(D) \implies D = \text{True}$.
+\end{enumerate}
+Unique assignment: $A=\text{True},\; B=\text{True},\; C=\text{False},\; D=\text{True}$.}
+
+\textbf{P6.3 (Hybrid RAG Reciprocal Rank Fusion):} With smoothing constant $k = 60$, Document A ranks \#1 in BM25 and \#4 in Dense retrieval, while Document B ranks \#2 in both. Compute exact RRF scores and state which wins.
+
+\solbox{\[
+\text{RRF}(A) = \frac{1}{60+1} + \frac{1}{60+4} = \frac{1}{61} + \frac{1}{64} \approx 0.016393 + 0.015625 = \mathbf{0.032018},
+\]
+\[
+\text{RRF}(B) = \frac{1}{60+2} + \frac{1}{60+2} = \frac{2}{62} \approx \mathbf{0.032258}.
+\]
+\textbf{Document B wins} ($0.032258 > 0.032018$) due to strong consensus across both retrievers.}
+
+\takeaway{Full Interactive Course Portal}{The online companion at \url{https://wjdavis5.github.io/AIFoundations/} provides full Week 0--15 lecture chapters, all 42 verified problems (P1.1--P6.7 across Problem Sets 1--6), 6 interactive in-browser algorithm visualizers, timed Midterm and Final Exams with 100-point rubrics, and the Systems AI Capstone architecture specification.}
 
 \end{document}
