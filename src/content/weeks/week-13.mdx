@@ -1,0 +1,32 @@
+---
+id: "w13"
+week: 13
+module: 5
+moduleLabel: "Module 5 · Transformers & Agents"
+title: "Attention, Transformers & Inference"
+aima: "Ch. 24 (p. 856) + Vaswani et al."
+analogy: "GPU VRAM capacity planning, PagedAttention, and prefill vs. decode latency SLAs."
+deliverable: "Problem Set 4 · Capstone Check-In"
+objectives:
+  - "Derive Causal Scaled Dot-Product Attention and explain why dividing by $\\sqrt{d_k}$ preserves softmax gradient variance."
+  - "Compute exact KV-cache memory budgets under Multi-Head Attention (MHA) and Grouped-Query Attention (GQA)."
+  - "Contrast compute-bound prefill vs. memory-bandwidth-bound autoregressive decode using roofline analysis."
+---
+
+## Causal Scaled Dot-Product Attention
+
+$$
+\text{Attention}(Q, K, V) = \text{softmax}\!\left(\frac{QK^\top}{\sqrt{d_k}} + M_{\text{causal}}\right) V
+$$
+
+If $q, k \sim \mathcal{N}(0, I)$, then $\text{Var}(q^\top k) = d_k$. Scaling by $1/\sqrt{d_k}$ keeps unit variance so softmax does not saturate into near-zero gradients.
+
+## Exact KV-Cache Sizing Formula
+
+For $L$ layers, $n_{\text{kv}}$ KV heads, head dimension $d_h$, precision $b_{\text{kv}}$ bytes/element, sequence length $S$, and batch size $B$:
+
+$$
+\text{KV Bytes} = 2 \cdot L \cdot n_{\text{kv}} \cdot d_h \cdot b_{\text{kv}} \cdot S \cdot B
+$$
+
+- Verify every matrix entry by hand in **Worked Example 5**, inspect the PyTorch implementation in **Problem P5.2**, and size real GPU batches in the **LLM KV-Cache VRAM Planner** (`P5.1`).

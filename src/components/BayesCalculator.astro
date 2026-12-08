@@ -1,0 +1,145 @@
+---
+import { renderMathHtml } from '../lib/math';
+
+const formulaHtml = renderMathHtml(
+  '\\[P(D \\mid A, N) \\propto P(D) \\sum_{t \\in \\{0,1\\}} P(T=t \\mid D, N)\\,P(A \\mid T=t)\\]'
+);
+---
+
+<div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
+  <div class="flex items-start justify-between gap-2">
+    <div>
+      <span class="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">Module 3 Sandbox</span>
+      <h3 class="text-lg font-bold text-slate-900 dark:text-white">Microservice RCA Bayes Net</h3>
+      <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">DAG: DB_Slow &rarr; API_Timeout &larr; Net_Loss; API_Timeout &rarr; PagerAlert</p>
+    </div>
+    <button id="reset-bayes" type="button" class="text-xs text-indigo-700 dark:text-indigo-400 hover:underline font-medium">Reset</button>
+  </div>
+
+  <div class="rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 px-3 py-2 text-xs text-slate-700 dark:text-slate-300 overflow-x-auto" set:html={formulaHtml} />
+
+  <div class="space-y-3">
+    <div>
+      <div class="flex justify-between text-xs font-medium mb-1">
+        <label for="in-p-db">Prior P(DB_Slow = True)</label>
+        <span id="val-p-db" class="font-mono text-indigo-700 dark:text-indigo-300">0.10</span>
+      </div>
+      <input id="in-p-db" type="range" min="0.01" max="0.50" step="0.01" value="0.10" class="w-full" />
+    </div>
+    <div>
+      <div class="flex justify-between text-xs font-medium mb-1">
+        <label for="in-p-net">Prior P(Net_Loss = True)</label>
+        <span id="val-p-net" class="font-mono text-indigo-700 dark:text-indigo-300">0.05</span>
+      </div>
+      <input id="in-p-net" type="range" min="0.01" max="0.50" step="0.01" value="0.05" class="w-full" />
+    </div>
+    <div class="grid grid-cols-2 gap-3 pt-1">
+      <div>
+        <label for="in-obs-alert" class="block text-xs font-medium mb-1">PagerAlert Evidence</label>
+        <select id="in-obs-alert" class="w-full text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5">
+          <option value="1" selected>Alert Fired (True)</option>
+          <option value="0">No Alert (False)</option>
+        </select>
+      </div>
+      <div>
+        <label for="in-obs-net" class="block text-xs font-medium mb-1">Net_Loss Telemetry</label>
+        <select id="in-obs-net" class="w-full text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5">
+          <option value="0" selected>Confirmed False</option>
+          <option value="1">Confirmed True</option>
+          <option value="unknown">Unobserved</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <div class="rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-4 space-y-2">
+    <div class="flex items-baseline justify-between">
+      <span class="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">Posterior P(DB_Slow | Evidence)</span>
+      <span id="out-bayes-post" class="text-2xl font-bold font-mono text-teal-700 dark:text-teal-400">55.69%</span>
+    </div>
+    <div class="w-full h-2.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+      <div id="out-bayes-bar" class="h-full bg-teal-600 transition-all duration-200" style="width: 55.69%"></div>
+    </div>
+    <p id="out-bayes-note" class="text-xs text-slate-600 dark:text-slate-400"></p>
+  </div>
+</div>
+
+<script>
+  function clamp(val: number, min: number, max: number): number {
+    return Math.min(max, Math.max(min, val));
+  }
+
+  function computeBayesRCA(): void {
+    const dbEl = document.getElementById('in-p-db') as HTMLInputElement | null;
+    const netEl = document.getElementById('in-p-net') as HTMLInputElement | null;
+    const alertEl = document.getElementById('in-obs-alert') as HTMLSelectElement | null;
+    const obsNetEl = document.getElementById('in-obs-net') as HTMLSelectElement | null;
+    if (!dbEl || !netEl || !alertEl || !obsNetEl) return;
+
+    const pD = clamp(Number.parseFloat(dbEl.value) || 0.10, 0.01, 0.99);
+    const pN = clamp(Number.parseFloat(netEl.value) || 0.05, 0.01, 0.99);
+    const alertVal = Number.parseInt(alertEl.value, 10) === 0 ? 0 : 1;
+    const netObs = obsNetEl.value;
+
+    const valDb = document.getElementById('val-p-db');
+    const valNet = document.getElementById('val-p-net');
+    if (valDb) valDb.textContent = pD.toFixed(2);
+    if (valNet) valNet.textContent = pN.toFixed(2);
+
+    const pT1: Record<string, number> = { '1,1': 0.95, '1,0': 0.80, '0,1': 0.70, '0,0': 0.05 };
+    const pA1: Record<number, number> = { 1: 0.90, 0: 0.02 };
+
+    const netStates = netObs === 'unknown' ? [0, 1] : [Number.parseInt(netObs, 10) === 1 ? 1 : 0];
+    let jointD1 = 0;
+    let jointD0 = 0;
+
+    for (const d of [0, 1]) {
+      const pd = d === 1 ? pD : 1 - pD;
+      let sum = 0;
+      for (const n of netStates) {
+        const pn = n === 1 ? pN : 1 - pN;
+        for (const t of [0, 1]) {
+          const pt = t === 1 ? pT1[`${d},${n}`] : 1 - pT1[`${d},${n}`];
+          const pa = alertVal === 1 ? pA1[t] : 1 - pA1[t];
+          sum += pd * pn * pt * pa;
+        }
+      }
+      if (d === 1) jointD1 = sum;
+      else jointD0 = sum;
+    }
+
+    const Z = jointD1 + jointD0;
+    const post = Z > 0 ? (jointD1 / Z) * 100 : 0;
+    const outPost = document.getElementById('out-bayes-post');
+    const outBar = document.getElementById('out-bayes-bar');
+    const outNote = document.getElementById('out-bayes-note');
+    if (outPost) outPost.textContent = `${post.toFixed(2)}%`;
+    if (outBar) outBar.style.width = `${clamp(post, 0, 100).toFixed(1)}%`;
+
+    let note = '';
+    if (netObs === '1' && alertVal === 1) {
+      note = 'Explaining away in action: confirmed Net_Loss explains the alert, lowering posterior P(DB_Slow).';
+    } else if (alertVal === 0) {
+      note = 'No alert fired: absence of evidence strongly drops DB_Slow probability below the prior.';
+    } else {
+      note = `Prior ${(pD * 100).toFixed(0)}% updated to ${post.toFixed(2)}% via exact Variable Elimination over API_Timeout.`;
+    }
+    if (outNote) outNote.textContent = note;
+  }
+
+  ['in-p-db', 'in-p-net', 'in-obs-alert', 'in-obs-net'].forEach((id) => {
+    const el = document.getElementById(id);
+    el?.addEventListener('input', computeBayesRCA);
+    el?.addEventListener('change', computeBayesRCA);
+  });
+
+  document.getElementById('reset-bayes')?.addEventListener('click', () => {
+    (document.getElementById('in-p-db') as HTMLInputElement).value = '0.10';
+    (document.getElementById('in-p-net') as HTMLInputElement).value = '0.05';
+    (document.getElementById('in-obs-alert') as HTMLSelectElement).value = '1';
+    (document.getElementById('in-obs-net') as HTMLSelectElement).value = '0';
+    computeBayesRCA();
+  });
+
+  computeBayesRCA();
+</script>

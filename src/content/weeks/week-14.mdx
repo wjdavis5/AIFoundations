@@ -1,0 +1,28 @@
+---
+id: "w14"
+week: 14
+module: 5
+moduleLabel: "Module 5 · Transformers & Agents"
+title: "Logic, SAT/SMT, RAG & Agents"
+aima: "Ch. 7–9 (p. 208, 251) selected"
+analogy: "OPA/IAM verification, runbook RAG, least-privilege RBAC, and CI/CD eval harnesses."
+deliverable: "Lab 5 Due"
+objectives:
+  - "Formulate policy and invariant checks using Propositional SAT (DPLL/CDCL), First-Order Logic resolution, and SMT constraints."
+  - "Architect hybrid RAG pipelines (sparse BM25 + dense embeddings + Reciprocal Rank Fusion) with citation grounding."
+  - "Design deterministic offline CI eval harnesses for tool-calling agents in least-privilege sandboxes."
+---
+
+## Neuro-Symbolic Reliability: Logic Meets LLMs
+
+Pure probabilistic generation should never be the sole authority on destructive mutations (`kubectl delete`, IAM policy changes, firewall rules). Combine LLM synthesis with formal symbolic verification:
+- **SAT / SMT Guards:** Encode invariant rules (e.g., *"no production ingress may become `0.0.0.0/0` without explicit change ticket"*) as decidable constraints checked *before* execution.
+- **Tool-Calling Loop:** `Observe -> Reason -> Schema-Validate -> Policy-Check -> Execute in Sandbox -> Verify State`.
+
+## Hybrid Retrieval (RRF)
+
+Combining sparse lexical matching (BM25 for exact error codes/flags like `OOMKilled` or `--max-batch`) with dense semantic embeddings via **Reciprocal Rank Fusion**:
+
+$$
+\text{RRF}(d) = \sum_{r \in \{\text{BM25}, \text{Dense}\}} \frac{1}{k + \text{rank}_r(d)} \qquad (k = 60)
+$$

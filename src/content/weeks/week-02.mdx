@@ -1,0 +1,33 @@
+---
+id: "w2"
+week: 2
+module: 1
+moduleLabel: "Module 1 · Search & CSPs"
+title: "Informed & Local Search"
+aima: "Ch. 3.5–3.6 (p. 85), Ch. 4.1 (p. 110)"
+analogy: "Latency-aware multi-region anycast routing, bin-packing heuristics, and load shedding."
+deliverable: "Lab 1 Released: Latency-Aware Net Router (A*)"
+objectives:
+  - "Prove A* optimality under admissibility (Tree Search) and consistency (Graph Search)."
+  - "Design domain-specific heuristics (e.g., great-circle speed-of-light latency lower bounds) and analyze heuristic dominance."
+  - "Apply Hill Climbing, Simulated Annealing, and Local Beam Search when path history is irrelevant and state spaces are huge."
+---
+
+## A* Priority Function & Guarantees
+
+A* orders its priority queue by $f(n) = g(n) + h(n)$, combining exact path cost so far $g(n)$ with estimated remaining cost $h(n)$.
+
+- **Admissibility:** $0 \le h(n) \le h^*(n)$ for every node $n$. Guarantees optimality for A* **Tree Search**.
+- **Consistency (Monotonicity):** $h(u) \le c(u,v) + h(v)$ for every edge $(u,v)$ and $h(G)=0$. Guarantees $f(n)$ is non-decreasing along any path, so A* **Graph Search** expands each state at most once with optimal $g(n)$.
+
+## Simulated Annealing Acceptance Probability
+
+When escaping local optima in placement/routing configuration spaces with temperature schedule $T(t) \to 0$:
+
+$$
+P(\text{accept worse move } \Delta E < 0) = \exp\!\left(\frac{\Delta E}{T}\right)
+$$
+
+## Production Connection & Worked Trace
+
+- Walk through **Worked Example 1** for a complete 6-node latency graph trace and **Problem P1.1** for a counterexample where an admissible *but inconsistent* heuristic tricks naive A* Graph Search into returning a suboptimal path.

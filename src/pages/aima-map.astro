@@ -1,0 +1,118 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { AIMA_MAP, UNIVERSITY_BENCHMARKS } from '../data/course';
+import { withBase } from '../lib/urls';
+---
+
+<BaseLayout title="AIMA 4th Ed. Map & Workbook — AI 201-S">
+  <div class="space-y-8">
+    <div class="border-b border-slate-200 dark:border-slate-800 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div>
+        <h1 class="text-2xl font-bold text-slate-900 dark:text-white">AIMA 4th US Edition Reading Map</h1>
+        <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">
+          Exact chapter &amp; page mapping for Stuart Russell &amp; Peter Norvig's 4th US edition.
+        </p>
+      </div>
+      <a
+        href="https://aima.cs.berkeley.edu"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-900 hover:bg-indigo-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-sm font-medium transition self-start sm:self-auto"
+      >
+        <span>Open aima.cs.berkeley.edu</span>
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M15 3h6v6"></path>
+          <path d="M10 14 21 3"></path>
+          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+        </svg>
+      </a>
+    </div>
+
+    <!-- Printable Workbook Cards -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <a
+        href={withBase('docs/AI201_Foundations_of_AI_Systems_Edition.pdf')}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 hover:border-indigo-400 dark:hover:border-indigo-500 transition flex items-center justify-between gap-3 shadow-sm"
+      >
+        <div>
+          <div class="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">Printable Workbook</div>
+          <div class="font-bold text-slate-900 dark:text-white mt-0.5">AI 201-S Systems Edition PDF (12 pages)</div>
+          <div class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">Syllabus, worked traces, and problem set reference</div>
+        </div>
+        <span class="px-3 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-300 text-xs font-semibold shrink-0">PDF &rarr;</span>
+      </a>
+      <a
+        href={withBase('docs/AI201_Foundations_of_AI_Systems_Edition.tex')}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 hover:border-indigo-400 dark:hover:border-indigo-500 transition flex items-center justify-between gap-3 shadow-sm"
+      >
+        <div>
+          <div class="text-xs font-semibold uppercase tracking-wider text-indigo-700 dark:text-indigo-400">LaTeX Source</div>
+          <div class="font-bold text-slate-900 dark:text-white mt-0.5">AI201_Foundations_of_AI_Systems_Edition.tex</div>
+          <div class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">Compile locally or fork under MIT License</div>
+        </div>
+        <span class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold shrink-0">TeX &rarr;</span>
+      </a>
+    </div>
+
+    <!-- AIMA Table -->
+    <div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead class="bg-slate-100 dark:bg-slate-800/80 text-xs uppercase tracking-wider text-slate-600 dark:text-slate-300">
+            <tr>
+              <th class="px-4 py-3">AIMA Part &amp; Chapter</th>
+              <th class="px-4 py-3">Page</th>
+              <th class="px-4 py-3">Course Week</th>
+              <th class="px-4 py-3">Systems Priority</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
+            {AIMA_MAP.map((row) => (
+              <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                <td class="px-4 py-3 font-medium text-slate-900 dark:text-white">{row.ch}</td>
+                <td class="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400">{row.page}</td>
+                <td class="px-4 py-3 text-indigo-700 dark:text-indigo-400 font-medium">{row.wk}</td>
+                <td class="px-4 py-3 text-slate-600 dark:text-slate-300">{row.prio}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Premier School Benchmarks -->
+    <div class="space-y-3">
+      <h2 class="text-lg font-bold text-slate-900 dark:text-white">Premier University Reference Syllabi</h2>
+      <div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-100 dark:bg-slate-800/80 text-xs uppercase tracking-wider text-slate-600 dark:text-slate-300">
+              <tr>
+                <th class="px-4 py-3">Institution &amp; Program</th>
+                <th class="px-4 py-3">Scope</th>
+                <th class="px-4 py-3">Key Influence on AI 201-S</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
+              {UNIVERSITY_BENCHMARKS.map((b) => (
+                <tr>
+                  <td class="px-4 py-3 font-medium">
+                    <a href={b.url} target="_blank" rel="noopener noreferrer" class="text-indigo-700 dark:text-indigo-400 hover:underline">
+                      {b.institution}
+                    </a>
+                  </td>
+                  <td class="px-4 py-3 text-slate-600 dark:text-slate-300">{b.scope}</td>
+                  <td class="px-4 py-3 text-slate-600 dark:text-slate-300">{b.influence}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</BaseLayout>

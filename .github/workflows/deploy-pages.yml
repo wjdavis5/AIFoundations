@@ -22,19 +22,23 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Stage publishable site assets
-        run: |
-          mkdir -p _site
-          cp index.html _site/
-          cp .nojekyll _site/
-          cp -r docs _site/docs
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'npm'
 
-      - name: Verify staged site bundle
-        run: |
-          test -f _site/index.html
-          test -f _site/.nojekyll
-          test -f _site/docs/AI201_Foundations_of_AI_Systems_Edition.pdf
-          test -f _site/docs/AI201_Foundations_of_AI_Systems_Edition.tex
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build static site and Pagefind index
+        run: npm run build
+
+      - name: Verify built HTML, subpath links, and KaTeX output
+        run: node scripts/verify-dist.mjs
+
+      - name: Verify numerical worked examples and calculator math
+        run: python3 scripts/verify-math.py
 
       - name: Setup Pages
         uses: actions/configure-pages@v6
@@ -42,7 +46,7 @@ jobs:
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
         with:
-          path: _site
+          path: dist
 
   deploy:
     needs: build

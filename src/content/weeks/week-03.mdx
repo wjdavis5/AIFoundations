@@ -1,0 +1,27 @@
+---
+id: "w3"
+week: 3
+module: 1
+moduleLabel: "Module 1 · Search & CSPs"
+title: "Constraint Satisfaction & Planning"
+aima: "Ch. 6 (p. 180), Ch. 11 (sel.)"
+analogy: "Kubernetes pod scheduling (affinity, taints, capacity) & Terraform/K8s declarative reconciliation."
+deliverable: "Lab 1 Due · Problem Set 1"
+objectives:
+  - "Model scheduling, placement, and configuration problems as CSPs (X, D, C)."
+  - "Trace AC-3 arc consistency ($O(cd^3)$ worst-case complexity) and combine it with Backtracking, Forward Checking, MRV, and LCV."
+  - "Connect Classical Planning (PDDL states, preconditions, add/delete effects) to declarative infrastructure reconciliation."
+---
+
+## Arc Consistency (AC-3) & Variable Ordering
+
+Given variables $X$, domains $D$ of max size $d$, and $c$ binary constraints:
+- **Arc consistency:** An arc $(X_i, X_j)$ is consistent iff for every value $x \in D_i$, there exists some $y \in D_j$ satisfying the constraint between $X_i$ and $X_j$.
+- **Complexity:** Each deleted domain value can re-enqueue at most $O(d)$ arcs, giving worst-case $O(cd^3)$ time—often pruning entire subtrees before search even branches.
+- **Heuristics:** Pick the next variable with **Minimum Remaining Values (MRV)** (fail-first) and order its values by **Least Constraining Value (LCV)** (fail-last).
+
+## Classical Planning ↔ Declarative Reconciliation
+
+A PDDL action schema specifies `Preconditions`, `AddEffects`, and `DeleteEffects` over grounded state predicates. Kubernetes controllers and Terraform plans solve an analogous state-transition problem: computing a safe dependency-ordered sequence of mutations from observed cluster state to declared desired state.
+
+- Practice AC-3 domain pruning step by step in **Problem P1.2** (Kubernetes pod anti-affinity).

@@ -1,0 +1,30 @@
+---
+id: "w8"
+week: 8
+module: 3
+moduleLabel: "Module 3 · Bayes & HMMs"
+title: "Bayesian Networks I: Structure"
+aima: "Ch. 12 (p. 385), Ch. 13.1–13.2 (p. 412)"
+analogy: "Microservice failure-propagation DAGs & cascading outage modeling."
+deliverable: "Lab 3 Due"
+objectives:
+  - "Factorize full joint distributions compactly using Bayesian Network DAG semantics."
+  - "Evaluate conditional independence via d-separation across chains, forks, and colliders (explaining away)."
+  - "Identify a node's Markov Blanket (parents, children, and children's other parents)."
+---
+
+## Compact Joint Factorization
+
+A joint table over $N$ binary failure alerts requires $2^N - 1$ parameters. A Bayesian Network DAG factorizes the joint distribution via local conditional probability tables (CPTs):
+
+$$
+P(X_1, \dots, X_N) = \prod_{i=1}^{N} P(X_i \mid \text{Parents}(X_i))
+$$
+
+## D-Separation Triples (Causal vs. Explaining Away)
+
+For any undirected path between $A$ and $B$:
+- **Chain ($A \to C \to B$) & Fork ($A \leftarrow C \to B$):** Unblocked by default; **blocked** when $C$ is observed.
+- **Collider ($A \to C \leftarrow B$):** **Blocked** when neither $C$ nor any descendant of $C$ is observed; **unblocked** ("explaining away") as soon as $C$ (or a descendant) is observed.
+
+Test your intuition on **Problem P3.1** and see explaining away live in the **Microservice RCA Bayes Net** sandbox!

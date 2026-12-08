@@ -1,0 +1,25 @@
+---
+id: "w15"
+week: 15
+module: 5
+moduleLabel: "Module 5 · Transformers & Agents"
+title: "AI Safety, Governance & Capstone"
+aima: "Ch. 27–28 (p. 981, 1012)"
+analogy: "Production LLM guardrails, blast-radius circuit breakers, and immutable audit trails."
+deliverable: "Problem Set 5 · Capstone & Final Exam"
+objectives:
+  - "Threat-model direct and indirect prompt injection across untrusted logs, tickets, and retrieved documents."
+  - "Detect covariate shift, concept drift, and feedback-loop degradation in deployed models."
+  - "Enforce blast-radius circuit breakers, cost/latency SLAs, and immutable audit logging for autonomous agents."
+---
+
+## Production SRE Guardrails for AI Systems
+
+Deploying an AI controller or incident-triage agent into production requires the same discipline as any critical distributed control plane:
+
+1. **Data vs. Instruction Isolation:** Treat logs, alerts, GitHub issues, and retrieved docs strictly as untrusted data—never concatenate raw payloads into privileged system prompts or shell commands.
+2. **Least-Privilege & Blast-Radius Limits:** Separate read-only diagnostic service accounts from mutation roles; enforce bounded rate limits (e.g., max 1 pod eviction per 15 min) and human sign-off above risk thresholds.
+3. **Distribution Shift & Calibration Alarms:** Monitor input KL/PSI drift and empirical outcome calibration continuously rather than trusting training-set F1 scores.
+4. **Deterministic Replay Evals:** Every prompt, model weights swap, or tool schema change must pass golden incident regression suites before rollout.
+
+- Review the four core systems guardrails in **Problem P5.3**.

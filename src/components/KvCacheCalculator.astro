@@ -1,0 +1,134 @@
+---
+import { renderMathHtml } from '../lib/math';
+
+const kvFormulaHtml = renderMathHtml(
+  '\\[\\text{KV}_{\\text{tok}} = 2 \\cdot L \\cdot n_{\\text{kv}} \\cdot d_h \\cdot b_{\\text{kv}} \\text{ bytes}\\]'
+);
+---
+
+<div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
+  <div class="flex items-start justify-between gap-2">
+    <div>
+      <span class="text-xs font-semibold uppercase tracking-wider text-indigo-700 dark:text-indigo-400">Module 5 Sandbox</span>
+      <h3 class="text-lg font-bold text-slate-900 dark:text-white">LLM KV-Cache VRAM Planner</h3>
+      <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Exact GQA KV-cache memory &amp; concurrency budget (Problem P5.1)</p>
+    </div>
+    <button id="reset-kv" type="button" class="text-xs text-indigo-700 dark:text-indigo-400 hover:underline font-medium">Reset</button>
+  </div>
+
+  <div class="rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 px-3 py-2 text-xs text-slate-700 dark:text-slate-300 overflow-x-auto" set:html={kvFormulaHtml} />
+
+  <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+    <div>
+      <label for="kv-vram" class="block font-medium mb-1">GPU VRAM (GiB)</label>
+      <input id="kv-vram" type="number" min="4" max="640" step="1" value="24" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 font-mono" />
+    </div>
+    <div>
+      <label for="kv-weights" class="block font-medium mb-1">Weights (GiB)</label>
+      <input id="kv-weights" type="number" min="0.5" max="500" step="0.5" value="5.0" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 font-mono" />
+    </div>
+    <div>
+      <label for="kv-overhead" class="block font-medium mb-1">Overhead (GiB)</label>
+      <input id="kv-overhead" type="number" min="0.5" max="64" step="0.5" value="3.0" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 font-mono" />
+    </div>
+    <div>
+      <label for="kv-layers" class="block font-medium mb-1">Layers (L)</label>
+      <input id="kv-layers" type="number" min="1" max="128" step="1" value="32" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 font-mono" />
+    </div>
+    <div>
+      <label for="kv-heads" class="block font-medium mb-1">KV Heads (n_kv)</label>
+      <input id="kv-heads" type="number" min="1" max="128" step="1" value="8" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 font-mono" />
+    </div>
+    <div>
+      <label for="kv-dim" class="block font-medium mb-1">Head Dim (d_h)</label>
+      <input id="kv-dim" type="number" min="32" max="512" step="16" value="128" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 font-mono" />
+    </div>
+    <div class="col-span-2">
+      <label for="kv-ctx" class="block font-medium mb-1">Context Length (tokens)</label>
+      <select id="kv-ctx" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 font-mono">
+        <option value="2048">2,048</option>
+        <option value="4096">4,096</option>
+        <option value="8192" selected>8,192</option>
+        <option value="16384">16,384</option>
+        <option value="32768">32,768</option>
+        <option value="65536">65,536</option>
+      </select>
+    </div>
+    <div>
+      <label for="kv-prec" class="block font-medium mb-1">KV Precision</label>
+      <select id="kv-prec" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 font-mono">
+        <option value="2" selected>FP16 (2 B)</option>
+        <option value="1">FP8 (1 B)</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-4 grid grid-cols-3 gap-3 text-center">
+    <div>
+      <div class="text-[11px] uppercase text-slate-600 dark:text-slate-400 font-semibold">Per Token</div>
+      <div id="out-kv-tok" class="text-base sm:text-lg font-bold font-mono text-slate-900 dark:text-white">128 KiB</div>
+    </div>
+    <div>
+      <div class="text-[11px] uppercase text-slate-600 dark:text-slate-400 font-semibold">Per Request</div>
+      <div id="out-kv-req" class="text-base sm:text-lg font-bold font-mono text-indigo-700 dark:text-indigo-400">1.00 GiB</div>
+    </div>
+    <div>
+      <div class="text-[11px] uppercase text-slate-600 dark:text-slate-400 font-semibold">Max Batch (B)</div>
+      <div id="out-kv-batch" class="text-base sm:text-lg font-bold font-mono text-teal-700 dark:text-teal-400">16</div>
+    </div>
+  </div>
+</div>
+
+<script>
+  function numVal(id: string, fallback: number, min: number): number {
+    const el = document.getElementById(id) as HTMLInputElement | HTMLSelectElement | null;
+    if (!el) return fallback;
+    const parsed = Number.parseFloat(el.value);
+    if (!Number.isFinite(parsed)) return fallback;
+    return Math.max(min, parsed);
+  }
+
+  function computeKVCache(): void {
+    const vram = numVal('kv-vram', 24, 0);
+    const weights = numVal('kv-weights', 5.0, 0);
+    const overhead = numVal('kv-overhead', 3.0, 0);
+    const L = Math.max(1, Math.round(numVal('kv-layers', 32, 1)));
+    const nkv = Math.max(1, Math.round(numVal('kv-heads', 8, 1)));
+    const dh = Math.max(1, Math.round(numVal('kv-dim', 128, 1)));
+    const ctx = Math.max(1, Math.round(numVal('kv-ctx', 8192, 1)));
+    const bytesPerVal = Math.max(1, Math.round(numVal('kv-prec', 2, 1)));
+
+    const bytesPerTok = 2 * L * nkv * dh * bytesPerVal;
+    const kibPerTok = bytesPerTok / 1024;
+    const gibPerReq = (bytesPerTok * ctx) / (1024 ** 3);
+    const availGib = Math.max(0, vram - weights - overhead);
+    const maxBatch = gibPerReq > 0 ? Math.floor(availGib / gibPerReq) : 0;
+
+    const tokEl = document.getElementById('out-kv-tok');
+    const reqEl = document.getElementById('out-kv-req');
+    const batchEl = document.getElementById('out-kv-batch');
+    if (tokEl) tokEl.textContent = `${kibPerTok.toFixed(0)} KiB`;
+    if (reqEl) reqEl.textContent = `${gibPerReq.toFixed(2)} GiB`;
+    if (batchEl) batchEl.textContent = availGib <= 0 ? 'OOM (0)' : String(maxBatch);
+  }
+
+  ['kv-vram', 'kv-weights', 'kv-overhead', 'kv-layers', 'kv-heads', 'kv-dim', 'kv-ctx', 'kv-prec'].forEach((id) => {
+    const el = document.getElementById(id);
+    el?.addEventListener('input', computeKVCache);
+    el?.addEventListener('change', computeKVCache);
+  });
+
+  document.getElementById('reset-kv')?.addEventListener('click', () => {
+    (document.getElementById('kv-vram') as HTMLInputElement).value = '24';
+    (document.getElementById('kv-weights') as HTMLInputElement).value = '5.0';
+    (document.getElementById('kv-overhead') as HTMLInputElement).value = '3.0';
+    (document.getElementById('kv-layers') as HTMLInputElement).value = '32';
+    (document.getElementById('kv-heads') as HTMLInputElement).value = '8';
+    (document.getElementById('kv-dim') as HTMLInputElement).value = '128';
+    (document.getElementById('kv-ctx') as HTMLSelectElement).value = '8192';
+    (document.getElementById('kv-prec') as HTMLSelectElement).value = '2';
+    computeKVCache();
+  });
+
+  computeKVCache();
+</script>

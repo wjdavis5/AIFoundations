@@ -1,0 +1,30 @@
+---
+id: "w4"
+week: 4
+module: 1
+moduleLabel: "Module 1 · Search & CSPs"
+title: "Adversarial Search & Decision Theory"
+aima: "Ch. 5 (p. 146), Ch. 16.1–16.3 (p. 528)"
+analogy: "Red-team/blue-team attack graphs, worst-case SLA bounds, and diagnostic probe budgeting."
+deliverable: "Lab 2 Released: K8s CSP Scheduler"
+objectives:
+  - "Implement Minimax and Alpha-Beta pruning; explain why move ordering achieves $O(b^{m/2})$ effective branching."
+  - "Distinguish worst-case Minimax from stochastic Expectimax and anytime Monte Carlo Tree Search (UCT)."
+  - "Apply Maximum Expected Utility (MEU) to engineering tradeoffs under tail-risk."
+---
+
+## Adversarial Search & Pruning Bounds
+
+For zero-sum deterministic interaction:
+- **Minimax** searches worst-case outcomes in $O(b^m)$ time.
+- **Alpha-Beta Pruning** tracks $\alpha$ (best value guaranteed for `MAX`) and $\beta$ (best value guaranteed for `MIN`), pruning any subtree as soon as $\alpha \ge \beta$. With optimal move ordering, effective search depth **doubles** for the same compute budget: $O(b^{m/2})$.
+
+## Monte Carlo Tree Search (UCB1 / UCT)
+
+When branching factors defeat full-width lookahead, UCT balances exploitation and exploration in the search tree:
+
+$$
+\text{UCT}(s, a) = \frac{W(s,a)}{N(s,a)} + c\sqrt{\frac{\ln N(s)}{N(s,a)}}
+$$
+
+- Verify pruning mechanics directly in **Problem P1.3** and explore expected utility in **Problem P3.3**.

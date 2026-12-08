@@ -1,0 +1,34 @@
+---
+id: "w11"
+week: 11
+module: 4
+moduleLabel: "Module 4 · ML & Deep Learning"
+title: "Statistical ML Foundations"
+aima: "Ch. 19 (p. 651), Ch. 20 (sel.)"
+analogy: "Collinear telemetry regression, anomaly thresholding, and alert precision/recall tradeoffs."
+deliverable: "Lab 4 Due"
+objectives:
+  - "Derive Empirical Risk Minimization (ERM), MLE/MAP duality, and the Bias-Variance decomposition."
+  - "Solve Ridge Regression in closed form and explain how $\\lambda I$ cures collinear telemetry."
+  - "Evaluate classifiers using ROC, Precision-Recall (imbalanced incidents), and probability calibration."
+---
+
+## Bias-Variance Decomposition & Ridge Regularization
+
+For squared error under true target $y = f(x) + \varepsilon$ ($\text{Var}(\varepsilon) = \sigma^2$):
+
+$$
+\mathbb{E}\!\left[(y - \hat{f}(x))^2\right] = \text{Bias}\big[\hat{f}(x)\big]^2 + \text{Var}\big[\hat{f}(x)\big] + \sigma^2
+$$
+
+Adding an $L_2$ penalty $\frac{\lambda}{2}\|w\|_2^2$ (equivalent to a zero-mean Gaussian prior in MAP estimation) yields the Ridge closed-form solution:
+
+$$
+\hat{w} = (X^\top X + \lambda I)^{-1} X^\top y
+$$
+
+## Alert Calibration Failure Mode
+
+For 0.1% incident base rates, accuracy is meaningless—a constant `healthy` classifier scores 99.9%. Use **Precision-Recall AUC** and **Expected Calibration Error (ECE)** whenever model scores trigger automated remediation or paging.
+
+- See **Worked Example 4** (Logistic Regression + L2 SGD) and **Problems P4.1–P4.3**.

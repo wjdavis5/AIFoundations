@@ -1,0 +1,52 @@
+---
+id: "w0"
+week: 0
+module: 0
+moduleLabel: "Module 0 · Math Bridge"
+title: "Mathematical Foundations Bridge"
+aima: "Appendix A (p. 1023)"
+analogy: "BLAS/SIMD tensor layouts, floating-point overflow/underflow guards, and telemetry distributions."
+deliverable: "Lab 0: PyTorch & Appendix A Math Self-Check"
+objectives:
+  - "Review vector/matrix calculus, Jacobians, norms, and spectral intuition (eigenvalues & SVD)."
+  - "Apply Bayes' rule, expectations, variance, entropy, and KL divergence to systems telemetry."
+  - "Prevent floating-point underflow/overflow using log-space arithmetic and the log-sum-exp trick."
+---
+
+## Why Week 0 Exists
+
+Experienced engineers rarely struggle with loops or recursion—they hit friction when papers and proofs jump straight into Jacobian chain rules, eigenvalues of $X^\top X$, or log-likelihoods without pausing to calibrate notation. Week 0 removes that friction upfront before Module 1 begins.
+
+## Key Equations & Numerical Stability
+
+### 1. Inner Products, Norms & Conditioning
+For ridge regression and gradient descent stability (Module 4), matrix conditioning matters directly:
+
+$$
+\|x\|_2 = \sqrt{\sum_{i=1}^d x_i^2}, \qquad \kappa(A) = \frac{\sigma_{\max}(A)}{\sigma_{\min}(A)}
+$$
+
+### 2. Probability, Entropy & KL Divergence
+Quantifying uncertainty and model drift across telemetry distributions $P$ and $Q$:
+
+$$
+H(P) = -\sum_x P(x)\log_2 P(x), \qquad D_{\mathrm{KL}}(P \,\|\, Q) = \sum_x P(x)\ln\frac{P(x)}{Q(x)} \ge 0
+$$
+
+### 3. Log-Sum-Exp Stability Trick
+Naive softmax $\frac{e^{z_i}}{\sum_j e^{z_j}}$ overflows `float32` around $z_i \approx 89$. Shift by $m = \max_j z_j$:
+
+$$
+\ln \sum_{j=1}^K e^{z_j} = m + \ln \sum_{j=1}^K e^{z_j - m}
+$$
+
+## Systems Engineering Translation
+
+| Mathematical Concept | Production Systems Anchor |
+| :--- | :--- |
+| Matrix multiplication & stride | BLAS `gemm`, cache locality, GPU tensor core shapes |
+| Condition number $\kappa(X^\top X)$ | Collinear metrics (CPU % vs. load average) causing unstable weights |
+| Log-sum-exp shift | Numerically safe log-probabilities in HMMs and Transformer softmax |
+| KL divergence | Detecting feature/prediction drift in production inference pipelines |
+
+> **Roadmap Note:** Full multi-section derivations, interactive Jacobian checks, and Lab 0 runnable code are scheduled in **Phase 2 & Phase 4** of `PLAN.md`.

@@ -1,0 +1,26 @@
+---
+id: "w12"
+week: 12
+module: 4
+moduleLabel: "Module 4 · ML & Deep Learning"
+title: "Neural Networks & Autograd"
+aima: "Ch. 21 (p. 750)"
+analogy: "Differentiable compute DAGs, vectorized BLAS/GPU kernels, and activation memory budgets."
+deliverable: "Lab 5 Released: Autograd & Mini-Transformer"
+objectives:
+  - "Derive reverse-mode automatic differentiation over a computation DAG (VJP accumulation)."
+  - "Compare SGD, Momentum, and AdamW weight decay updates and explain why fused Softmax + Cross-Entropy stabilizes gradients."
+  - "Diagnose vanishing/exploding gradients using residual connections, LayerNorm, and variance-preserving initialization."
+---
+
+## Reverse-Mode Autograd & AdamW
+
+For scalar loss $L$ and node $u$ feeding children $v \in \text{Children}(u)$, reverse-mode AD accumulates vector-Jacobian products in a single backward pass:
+
+$$
+\frac{\partial L}{\partial u} = \sum_{v \in \text{Children}(u)} \left(\frac{\partial v}{\partial u}\right)^\top \frac{\partial L}{\partial v}
+$$
+
+**Why training consumes far more VRAM than inference:** Reverse-mode AD must cache intermediate forward activations until the backward pass reaches each operator—unless you trade extra FLOPs via **activation checkpointing**.
+
+- Prove the fused Softmax + Cross-Entropy gradient $\hat{y} - y$ in **Problem P4.2** and check gradient descent stability in **Problem P4.3**.

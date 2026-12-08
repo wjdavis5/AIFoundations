@@ -1,0 +1,178 @@
+---
+import { Code } from 'astro:components';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { PSETS } from '../data/course';
+import { renderMathHtml } from '../lib/math';
+
+const renderedPsets = PSETS.map((p) => ({
+  ...p,
+  promptHtml: renderMathHtml(p.prompt),
+  solutionHtml: renderMathHtml(p.solution),
+}));
+
+const psFilters = [
+  { id: 'all', label: `All (${PSETS.length})` },
+  { id: '1', label: 'PS 1' },
+  { id: '2', label: 'PS 2' },
+  { id: '3', label: 'PS 3' },
+  { id: '4', label: 'PS 4' },
+  { id: '5', label: 'PS 5' },
+];
+---
+
+<BaseLayout title="Problem Sets 1–5 — AI 201-S">
+  <div class="space-y-6">
+    <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+      <div>
+        <h1 class="text-2xl font-bold text-slate-900 dark:text-white">Problem Sets 1–5 with Solutions</h1>
+        <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">
+          Work through each problem first, then reveal the step-by-step derivation and mark it solved.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <div id="pset-filters" class="flex flex-wrap gap-1.5">
+          {psFilters.map((f, idx) => (
+            <button
+              type="button"
+              data-ps={f.id}
+              class={`ps-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                idx === 0
+                  ? 'bg-indigo-900 dark:bg-indigo-600 text-white'
+                  : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+        <button
+          id="toggle-all-sols"
+          type="button"
+          class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+        >
+          Reveal All Solutions
+        </button>
+      </div>
+    </div>
+
+    <div class="space-y-4">
+      {renderedPsets.map((p) => (
+        <article
+          data-complete-card
+          data-pset-card
+          data-ps={String(p.ps)}
+          class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-3 transition"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded-md text-xs font-bold bg-indigo-50 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-300">
+                PS {p.ps} &middot; {p.label}
+              </span>
+              <h2 class="font-bold text-slate-900 dark:text-white text-base">{p.title}</h2>
+            </div>
+            <label class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-400 cursor-pointer select-none">
+              <input type="checkbox" data-complete={p.id} class="w-4 h-4 rounded accent-teal-600 cursor-pointer" />
+              <span>Mark Solved</span>
+            </label>
+          </div>
+
+          <p class="text-sm text-slate-700 dark:text-slate-300 leading-relaxed" set:html={p.promptHtml} />
+
+          <div>
+            <button
+              type="button"
+              data-toggle-sol={p.id}
+              aria-expanded="false"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition"
+            >
+              Reveal Step-by-Step Solution
+            </button>
+          </div>
+
+          <div
+            data-sol-panel={p.id}
+            class="hidden math-step rounded-xl bg-teal-50/70 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-800 p-4 text-slate-800 dark:text-slate-200 space-y-3 overflow-x-auto"
+          >
+            <div class="text-xs font-bold uppercase tracking-wider text-teal-800 dark:text-teal-300">Solution</div>
+            <div set:html={p.solutionHtml} />
+            {p.code && (
+              <div data-code-block class="mt-3">
+                <div class="flex items-center justify-between bg-slate-800 text-slate-200 px-3 py-1.5 rounded-t-lg text-xs">
+                  <span class="font-mono">causal_self_attention.py</span>
+                  <button
+                    type="button"
+                    data-copy-code
+                    data-copy-text={p.code}
+                    class="px-2 py-0.5 rounded bg-slate-700 hover:bg-slate-600 text-white text-xs font-medium transition"
+                  >
+                    Copy Code
+                  </button>
+                </div>
+                <div class="[&_.astro-code]:rounded-t-none [&_.astro-code]:border-t-0">
+                  <Code code={p.code} lang="python" themes={{ light: 'github-light', dark: 'github-dark' }} />
+                </div>
+              </div>
+            )}
+          </div>
+        </article>
+      ))}
+    </div>
+  </div>
+</BaseLayout>
+
+<script>
+  const psFilterBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('.ps-filter-btn'));
+  const psCards = Array.from(document.querySelectorAll<HTMLElement>('[data-pset-card]'));
+  const toggleAllBtn = document.getElementById('toggle-all-sols');
+  let allOpen = false;
+
+  function setSolutionOpen(id: string, open: boolean): void {
+    const panel = document.querySelector<HTMLElement>(`[data-sol-panel="${id}"]`);
+    const btn = document.querySelector<HTMLButtonElement>(`[data-toggle-sol="${id}"]`);
+    if (!panel || !btn) return;
+    panel.classList.toggle('hidden', !open);
+    btn.setAttribute('aria-expanded', String(open));
+    btn.textContent = open ? 'Hide Solution' : 'Reveal Step-by-Step Solution';
+    btn.className = `inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+      open
+        ? 'bg-teal-700 text-white'
+        : 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
+    }`;
+  }
+
+  psFilterBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const ps = btn.dataset.ps || 'all';
+      psFilterBtns.forEach((b) => {
+        const active = b === btn;
+        b.className = `ps-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+          active
+            ? 'bg-indigo-900 dark:bg-indigo-600 text-white'
+            : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+        }`;
+      });
+      psCards.forEach((card) => {
+        const show = ps === 'all' || card.dataset.ps === ps;
+        card.classList.toggle('hidden', !show);
+      });
+    });
+  });
+
+  document.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('[data-toggle-sol]');
+    if (!btn) return;
+    const id = btn.dataset.toggleSol;
+    if (!id) return;
+    const isOpen = btn.getAttribute('aria-expanded') === 'true';
+    setSolutionOpen(id, !isOpen);
+  });
+
+  toggleAllBtn?.addEventListener('click', () => {
+    allOpen = !allOpen;
+    document.querySelectorAll<HTMLButtonElement>('[data-toggle-sol]').forEach((btn) => {
+      const id = btn.dataset.toggleSol;
+      if (id) setSolutionOpen(id, allOpen);
+    });
+    toggleAllBtn.textContent = allOpen ? 'Hide All Solutions' : 'Reveal All Solutions';
+  });
+</script>

@@ -94,16 +94,15 @@ The curriculum preserves a disciplined **15-week semester arc** augmented by a s
 - [x] Create `.github/workflows/deploy-pages.yml` and enable workflow-based GitHub Pages deployment.
 - [x] Push to `main` and verify live HTTPS serving at `https://wjdavis5.github.io/AIFoundations/`.
 
-### Phase 1 — Modern Static Site Foundation
+### Phase 1 — Modern Static Site Foundation *(Completed)*
 **Goal:** Replace the monolithic `index.html` and runtime CDNs with a maintainable, blazing-fast, zero-backend static site architecture while preserving 100% feature parity.
-- **Recommended Stack:** **Astro** + **Tailwind CSS** + **MDX** + **KaTeX** (build-time math rendering) + **Shiki** (build-time syntax highlighting) + **Pagefind** (client-side static full-text search).
+- **Stack:** **Astro 7** + **Tailwind CSS v4** + **MDX** + **KaTeX** (build-time math rendering) + **Shiki** (build-time syntax highlighting) + **Pagefind** (client-side static full-text search).
 - **Deliverables:**
-  - Configure `astro.config.mjs` with `site: 'https://wjdavis5.github.io'` and `base: '/AIFoundations'` (zero broken subpath links).
-  - Multi-page navigation & deep-linking: Overview, Syllabus, Individual Week Pages (`/weeks/week-00`..`week-15`), Worked Examples, Problem Sets, Labs, Interactive Playground, AIMA 4th Ed. Map, Exams, and Capstone.
-  - Persistent client-side progress engine (`localStorage`) with **Export / Import JSON** backup so engineers can carry progress across devices.
-  - Full Light/Dark mode parity, keyboard shortcuts (`/` search, `Esc` close modals), print-friendly CSS stylesheets, and mobile-first responsive navigation.
-  - Update `.github/workflows/deploy-pages.yml` to build Astro (`npm ci && npm run build`) and verify zero broken internal links before deploying.
-- **Exit Criteria:** All v0.1 content migrated cleanly; `npm run build` succeeds; zero raw LaTeX/entity glitches; Pages deploy passes with HTTP 200 across all routes.
+  - [x] Configure `astro.config.mjs` with `site: 'https://wjdavis5.github.io'` and `base: '/AIFoundations'` (zero broken subpath links).
+  - [x] Multi-page navigation & deep-linking: Syllabus (`/`), Individual Week Pages (`/weeks/week-00`..`week-15`), Worked Examples (`/examples/`), Problem Sets (`/problem-sets/`), Labs & Calculators (`/labs/`), AIMA 4th Ed. Map (`/aima-map/`), and `404`.
+  - [x] Persistent client-side progress engine (`localStorage`) with **Export / Import JSON** backup so engineers can carry progress across devices.
+  - [x] Full Light/Dark mode parity (`@custom-variant dark`), keyboard shortcuts (`/` search, `Esc` close modals), print-friendly CSS stylesheets, and mobile-first responsive navigation.
+  - [x] Automated `verify-dist.mjs` (HTML/link/KaTeX check) and `verify-math.py` (worked examples/problem sets/calculators check) wired into `.github/workflows/deploy-pages.yml`.
 
 ### Phase 2 — Week 0 Math Bridge & Core Lecture Modules (Weeks 0–10)
 **Goal:** Author full, textbook-grade, systems-anchored lecture pages for Week 0 and Modules 1–3.
@@ -168,15 +167,11 @@ The curriculum preserves a disciplined **15-week semester arc** augmented by a s
 
 ---
 
-## 5. Open Decisions for the Course Owner
+## 5. Resolved Decisions
 
-Before **Phase 1** begins, please confirm preferences on these four design choices (defaults recommended):
+Confirmed by the course owner prior to Phase 1:
 
-1. **Open Licensing:**
-   - *Recommendation:* Dual-license using **MIT License** for all code, labs, and site source (`labs/`, `src/`) + **Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0)** for written course materials, diagrams, and workbooks.
-2. **Static Site Stack (Phase 1):**
-   - *Recommendation:* **Astro + Tailwind CSS + MDX + KaTeX + Shiki + Pagefind**. Produces zero-JS-by-default static HTML pages ideal for GitHub Pages, with interactive Islands (TypeScript/Preact or vanilla TS) only for visualizers and calculators.
-3. **Domain Name:**
-   - *Recommendation:* Launch on `https://wjdavis5.github.io/AIFoundations/` now; optionally attach a custom domain later via `CNAME` without changing site structure.
-4. **Semester Cadence:**
-   - *Recommendation:* Keep the crisp **Week 0 Math Bridge + 15-Week Core** cadence (matching a standard US university semester) while enriching Weeks 3, 7, 11, and 14 with Planning, Game Theory, ML breadth, and SAT/SMT.
+1. **Open Licensing:** **MIT License** across the entire repository (`LICENSE`) — covering all site source, labs, diagrams, and written course materials.
+2. **Static Site Stack:** **Astro + Tailwind CSS v4 + MDX + KaTeX + Shiki + Pagefind** (build-time math and syntax highlighting, zero runtime CDNs, static client-side search, and interactive JS only where needed).
+3. **Domain Name:** Launch on `https://wjdavis5.github.io/AIFoundations/` (with relative/base-prefixed URLs throughout so a custom domain can be added later without friction).
+4. **Semester Cadence:** **Week 0 Math Bridge + 15-Week Core** cadence (standard US semester arc), enriching Weeks 3, 7, 11, and 14 with Classical Planning, Game Theory, Statistical ML breadth, and SAT/SMT.

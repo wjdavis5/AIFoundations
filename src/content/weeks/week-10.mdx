@@ -1,0 +1,32 @@
+---
+id: "w10"
+week: 10
+module: 3
+moduleLabel: "Module 3 · Bayes & HMMs"
+title: "Temporal Models & Decision Theory"
+aima: "Ch. 14 (p. 461), Ch. 16.5–16.6 (p. 545)"
+analogy: "Filtering noisy Prometheus metrics & pricing diagnostic trace probes."
+deliverable: "Problem Set 3 · Capstone Proposal"
+objectives:
+  - "Derive HMM forward filtering ($P(X_t \\mid e_{1:t})$) and Viterbi most-likely state sequence decoding."
+  - "Track continuous or high-dimensional hidden states using Kalman and Particle Filtering."
+  - "Quantify the Value of Perfect Information (VPI) before enabling expensive production tracing."
+---
+
+## HMM Forward Filtering Recursion
+
+Under first-order Markov dynamics $P(X_t \mid X_{t-1})$ and sensor emission $P(e_t \mid X_t)$:
+
+$$
+P(X_t \mid e_{1:t}) = \alpha\, P(e_t \mid X_t) \sum_{x_{t-1}} P(X_t \mid x_{t-1})\,P(x_{t-1} \mid e_{1:t-1})
+$$
+
+Each step alternates **Time Update (Predict)** and **Observation Update (Weight + Normalize)**. **Particle Filtering** approximates this integral with $N$ weighted samples (propagate, reweight by $P(e_t \mid x_t^{(i)})$, resample)—ideal for non-linear latency spikes.
+
+## Value of Perfect Information (VPI)
+
+$$
+\text{VPI}(E_j) = \mathbb{E}_{e_j}\!\left[\max_a \text{EU}(a \mid e_j)\right] - \max_a \text{EU}(a) \ge 0
+$$
+
+- Practice exact two-step HMM filtering in **Problem P3.2** and diagnostic probe pricing in **Problem P3.3**.

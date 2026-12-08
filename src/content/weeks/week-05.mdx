@@ -1,0 +1,40 @@
+---
+id: "w5"
+week: 5
+module: 2
+moduleLabel: "Module 2 · MDPs & RL"
+title: "Markov Decision Processes (MDPs)"
+aima: "Ch. 17.1–17.2 (p. 562)"
+analogy: "Stochastic cluster autoscaling & cloud spot vs. on-demand capacity planning."
+deliverable: "Lab 2 Due"
+objectives:
+  - "Formalize sequential stochastic control as $(S, A, P(s'\\mid s,a), R(s,a,s'), \\gamma)$."
+  - "Derive Bellman expectation and Bellman optimality equations and explain why $\\gamma < 1$ makes the backup operator a contraction."
+  - "Contrast Value Iteration and Policy Iteration in per-iteration cost and convergence behavior."
+---
+
+## Bellman Equations
+
+For any fixed policy $\pi$, the state-value function satisfies a linear system:
+
+$$
+V^\pi(s) = \sum_{a} \pi(a\mid s) \sum_{s'} P(s'\mid s,a)\left[R(s,a,s') + \gamma V^\pi(s')\right]
+$$
+
+The optimal value function satisfies the non-linear **Bellman Optimality Equation**:
+
+$$
+V^*(s) = \max_{a \in A(s)} \sum_{s'} P(s'\mid s,a)\left[R(s,a,s') + \gamma V^*(s')\right]
+$$
+
+## Contraction & Autoscaling Stability
+
+For $0 \le \gamma < 1$, the Bellman optimality backup $T^*$ is a $\gamma$-contraction in $L_\infty$ norm:
+
+$$
+\|T^* U - T^* V\|_\infty \le \gamma \|U - V\|_\infty
+$$
+
+This guarantees a unique fixed point $V^*$ and exponential convergence. In production autoscalers, ignoring transition latency (or setting rewards without hysteresis penalties) causes thrashing between scale-up and scale-down states.
+
+- Trace every step by hand in **Worked Example 2** and analyze $\gamma \to 1^-$ in **Problem P2.1**.

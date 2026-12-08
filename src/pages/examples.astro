@@ -1,0 +1,97 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { EXAMPLES } from '../data/course';
+import { renderMathHtml } from '../lib/math';
+
+const renderedExamples = EXAMPLES.map((ex) => ({
+  ...ex,
+  scenarioHtml: renderMathHtml(ex.scenario),
+  stepsHtml: ex.steps.map((s) => renderMathHtml(s)),
+}));
+
+const filters = [
+  { id: 'all', label: 'All Modules' },
+  { id: '1', label: 'Ex 1: A* Routing' },
+  { id: '2', label: 'Ex 2: MDP Autoscaler' },
+  { id: '3', label: 'Ex 3: Bayes RCA' },
+  { id: '4', label: 'Ex 4: LogReg Grad' },
+  { id: '5', label: 'Ex 5: Attention' },
+];
+---
+
+<BaseLayout title="Worked Examples — AI 201-S">
+  <div class="space-y-6">
+    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+      <div>
+        <h1 class="text-2xl font-bold text-slate-900 dark:text-white">Complete Worked Examples</h1>
+        <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">
+          Five end-to-end mathematical derivations anchored to production systems problems—one for each course module.
+        </p>
+      </div>
+      <div id="example-filters" class="flex flex-wrap gap-1.5">
+        {filters.map((f, idx) => (
+          <button
+            type="button"
+            data-ex={f.id}
+            class={`ex-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+              idx === 0
+                ? 'bg-indigo-900 dark:bg-indigo-600 text-white'
+                : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+    </div>
+
+    <div class="space-y-5">
+      {renderedExamples.map((ex) => (
+        <article
+          data-example-card
+          data-ex-id={String(ex.id)}
+          class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4"
+        >
+          <div>
+            <span class="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">{ex.mod}</span>
+            <h2 class="text-lg font-bold text-slate-900 dark:text-white mt-0.5">{ex.title}</h2>
+          </div>
+          <div class="rounded-xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900 p-3.5 text-sm text-slate-800 dark:text-slate-200">
+            <strong>Scenario:</strong> <span set:html={ex.scenarioHtml} />
+          </div>
+          <div class="space-y-2.5">
+            {ex.stepsHtml.map((stepHtml) => (
+              <div
+                class="math-step rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3.5 text-slate-800 dark:text-slate-200 overflow-x-auto"
+                set:html={stepHtml}
+              />
+            ))}
+          </div>
+        </article>
+      ))}
+    </div>
+  </div>
+</BaseLayout>
+
+<script>
+  const filterBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('.ex-filter-btn'));
+  const cards = Array.from(document.querySelectorAll<HTMLElement>('[data-example-card]'));
+
+  filterBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const selected = btn.dataset.ex || 'all';
+      filterBtns.forEach((b) => {
+        const active = b === btn;
+        b.className = `ex-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+          active
+            ? 'bg-indigo-900 dark:bg-indigo-600 text-white'
+            : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+        }`;
+      });
+      cards.forEach((card) => {
+        const show = selected === 'all' || card.dataset.exId === selected;
+        card.classList.toggle('hidden', !show);
+      });
+    });
+  });
+</script>

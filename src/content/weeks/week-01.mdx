@@ -1,0 +1,32 @@
+---
+id: "w1"
+week: 1
+module: 1
+moduleLabel: "Module 1 · Search & CSPs"
+title: "Agents & Uninformed Search"
+aima: "Ch. 1–2 (p. 1, 36), Ch. 3.1–3.4 (p. 63)"
+analogy: "OSPF/BGP routing tables & microservice dependency graph traversal."
+deliverable: "Lab 0 Complete · Graph Traversal Benchmarks"
+objectives:
+  - "Formulate operational problems as PEAS agent environments and explicit state-space search graphs."
+  - "Contrast BFS, DFS, Iterative Deepening (IDS), and Uniform-Cost Search (Dijkstra) across completeness, optimality, time, and space."
+  - "Distinguish tree search from graph search using explored sets and frontier priority queues."
+---
+
+## State-Space Formulation & Search Complexity
+
+Every deterministic planning or routing task reduces to $(S, A, \text{Result}, \text{GoalTest}, c(s,a,s'))$. For branching factor $b$, solution depth $d$, maximum depth $m$, optimal path cost $C^*$, and minimum step cost $\varepsilon > 0$:
+
+| Algorithm | Complete? | Optimal? | Time | Space |
+| :--- | :--- | :--- | :--- | :--- |
+| BFS | Yes (finite $b$) | Only if step cost $= 1$ | $O(b^d)$ | $O(b^d)$ |
+| DFS | No (cycles / $\infty$) | No | $O(b^m)$ | $O(bm)$ |
+| IDS | Yes | Only if step cost $= 1$ | $O(b^d)$ | $O(bd)$ |
+| Uniform-Cost Search | Yes ($c \ge \varepsilon > 0$) | **Yes** | $O(b^{1 + \lfloor C^*/\varepsilon \rfloor})$ | $O(b^{1 + \lfloor C^*/\varepsilon \rfloor})$ |
+
+## Why Systems Engineers Care
+
+- **OSPF & Weighted Routing:** Uniform-Cost Search is Dijkstra's algorithm driven lazily on a state graph—expanding the minimum cumulative cost $g(n)$ first.
+- **Memory Exhaustion Failure Mode:** BFS stores the entire exponential frontier in RAM ($O(b^d)$); Iterative Deepening gives BFS-level shortest-hop guarantees with DFS-level $O(bd)$ stack memory.
+
+> **Roadmap Note:** Full lecture narrative, SVG search-tree diagrams, and interactive frontier visualizers are scheduled in **Phase 2 & Phase 5** of `PLAN.md`.

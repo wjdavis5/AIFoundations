@@ -1,0 +1,32 @@
+---
+id: "w7"
+week: 7
+module: 2
+moduleLabel: "Module 2 · MDPs & RL"
+title: "Approximate RL, Games & Midterm"
+aima: "Ch. 22.5 (p. 808), Ch. 18 (sel.)"
+analogy: "Continuous telemetry control loops, oscillation stability, and congestion/bidding games."
+deliverable: "Problem Set 2 · Midterm Assessment"
+objectives:
+  - "Scale RL from lookup tables to linear function approximation and Deep Q-Networks (DQN)."
+  - "Explain the deadly triad (function approximation + bootstrapping + off-policy) and how replay buffers and target networks stabilize training."
+  - "Connect Policy Gradients (REINFORCE) and multi-agent Nash equilibria to infrastructure congestion and spot markets."
+---
+
+## Function Approximation & The Deadly Triad
+
+Tabular Q-learning collapses when states contain continuous CPU/RAM/queue-depth vectors. Parameterizing $Q_\theta(s,a) = \theta^\top \phi(s,a)$ (or a neural network) introduces generalization—but combining **function approximation**, **bootstrapping**, and **off-policy updates** can diverge.
+
+Modern stabilization techniques:
+1. **Experience Replay:** Decorrelates sequential telemetry transitions into i.i.d. mini-batches.
+2. **Target Networks ($\theta^-$):** Holds the Bellman target fixed across $C$ gradient steps so you stop chasing a moving target.
+
+## Policy Gradients (REINFORCE)
+
+Instead of deriving policies indirectly from $Q$, optimize policy parameters $\theta$ directly via the log-derivative trick:
+
+$$
+\nabla_\theta J(\theta) = \mathbb{E}_{\tau \sim \pi_\theta}\!\left[\sum_{t=0}^T \nabla_\theta \ln \pi_\theta(a_t \mid s_t)\,\big(G_t - b(s_t)\big)\right]
+$$
+
+Subtracting a state-dependent baseline $b(s_t)$ preserves unbiased gradients while slashing variance.

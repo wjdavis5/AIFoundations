@@ -1,0 +1,34 @@
+---
+id: "w6"
+week: 6
+module: 2
+moduleLabel: "Module 2 · MDPs & RL"
+title: "Model-Free Reinforcement Learning"
+aima: "Ch. 22.1–22.4 (p. 789)"
+analogy: "Adaptive canary traffic routing & load-balancing without an explicit traffic model."
+deliverable: "Lab 3 Released: RL Cluster Autoscaler"
+objectives:
+  - "Derive Temporal-Difference (TD) updates and contrast on-policy SARSA against off-policy Q-Learning."
+  - "Analyze the exploration-exploitation dilemma across $\\varepsilon$-greedy, UCB1, and Thompson Sampling."
+  - "Identify non-stationarity and delayed-feedback pitfalls when running RL against live traffic."
+---
+
+## Off-Policy Q-Learning vs. On-Policy SARSA
+
+When the transition model $P(s'\mid s,a)$ and reward function are unknown, we learn action-values $Q(s,a)$ from sampled transitions $(s, a, r, s')$:
+
+$$
+Q(s,a) \leftarrow Q(s,a) + \alpha \Big[\underbrace{r + \gamma \max_{a'} Q(s',a')}_{\text{TD target (Q-Learning)}} - Q(s,a)\Big]
+$$
+
+**SARSA** replaces $\max_{a'} Q(s',a')$ with $Q(s',a')$ using the actual next exploratory action $a'$, making SARSA safer when exploratory actions carry real outage penalties.
+
+## Bandit Exploration (UCB1)
+
+For adaptive canary routing over $N_i$ samples with empirical success $\hat{\mu}_i$ after $t$ total requests:
+
+$$
+\text{UCB1}_i = \hat{\mu}_i + \sqrt{\frac{2\ln t}{N_i}}
+$$
+
+- Work through exact updates in **Problem P2.2** (Q-Learning) and **Problem P2.3** (UCB1 canary routing).

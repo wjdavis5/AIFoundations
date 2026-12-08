@@ -48,20 +48,20 @@ Read this document alongside [`PLAN.md`](PLAN.md) before making substantial chan
 
 ## 3. Repository Structure & Source of Truth
 
-### Current Layout (Phase 0)
-- `index.html` — Current single-file interactive course website (being evolved per [`PLAN.md`](PLAN.md)).
-- `docs/AI201_Foundations_of_AI_Systems_Edition.tex` — LaTeX source for the printable workbook.
-- `docs/AI201_Foundations_of_AI_Systems_Edition.pdf` — Compiled PDF workbook linked from the site.
-- `README.md` — Repository overview and local preview instructions.
-- `PLAN.md` — Phased roadmap from v0.1 baseline to full B.S.-level open AI curriculum.
-- `AGENTS.md` — This operating manual.
-- `.github/workflows/deploy-pages.yml` — GitHub Actions CI/CD workflow for GitHub Pages.
-- `.nojekyll` — Disables Jekyll processing so static assets deploy verbatim.
+### Current Layout (Phase 1)
+- `astro.config.mjs`, `package.json`, `tsconfig.json` — Astro 7 + Tailwind CSS v4 + MDX + KaTeX + Shiki + Pagefind build configuration (`base: '/AIFoundations'`).
+- `src/pages/` — Multi-page routes (`index.astro`, `weeks/[slug].astro`, `examples.astro`, `problem-sets.astro`, `labs.astro`, `aima-map.astro`, `404.astro`).
+- `src/content/weeks/` — `week-00.mdx` through `week-15.mdx` (validated by `src/content.config.ts`).
+- `src/data/course.ts` — Structured syllabus summaries, worked examples, problem sets, labs, AIMA 4th ed. mapping, and university benchmarks.
+- `src/components/` & `src/layouts/` — Shared layout (`BaseLayout.astro`), `SearchModal.astro`, `BayesCalculator.astro`, and `KvCacheCalculator.astro`.
+- `src/scripts/progress.ts` — Client-side `localStorage` progress engine (`ai201s_progress_v1`) with JSON export/import, dark/light toggle, and clipboard helpers.
+- `scripts/` — `sync-docs.mjs` (syncs `docs/` PDF/TeX into `public/docs/`), `verify-dist.mjs` (validates built HTML, subpath links, assets, and KaTeX output), and `verify-math.py` (verifies worked examples, problem sets, and calculators).
+- `docs/AI201_Foundations_of_AI_Systems_Edition.tex` & `.pdf` — Printable LaTeX source and compiled PDF workbook.
+- `README.md`, `PLAN.md`, `AGENTS.md`, `LICENSE` (MIT), `.github/workflows/deploy-pages.yml`.
 
-### Planned Modular Evolution (Phases 1+)
-- `src/` — Static site source (Astro + Tailwind CSS + KaTeX + Shiki + MDX) replacing monolithic `index.html` while publishing static HTML/JS/CSS to GitHub Pages.
+### Planned Expansion (Phases 2+)
 - `labs/` — Self-contained Python engineering labs (`lab00`–`lab06`) with `pyproject.toml`/`uv`, synthetic realistic datasets, starter templates, `pytest` autograders, benchmarks, and reference solutions.
-- `scripts/` — Verification scripts for math/calculator assertions, link checking, and LaTeX/PDF workbook sync.
+- Additional visualizers and exam/capstone content in `src/pages/` and `src/content/`.
 
 ### Single Source of Truth & Synchronization Rule
 - Syllabus week numbers, module names, AIMA 4th ed. chapter/page mappings, worked example IDs, problem set IDs (`P1.1`, `P2.1`, etc.), and mathematical notation must remain synchronized across the web course, `labs/`, and `docs/AI201_Foundations_of_AI_Systems_Edition.tex`.

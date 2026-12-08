@@ -1,0 +1,228 @@
+---
+import '../styles/global.css';
+import { LABS, PSETS, WEEKS } from '../data/course';
+import { withBase } from '../lib/urls';
+import SearchModal from '../components/SearchModal.astro';
+
+interface Props {
+  title?: string;
+  description?: string;
+}
+
+const {
+  title = 'AI 201-S: Foundations of Artificial Intelligence — Systems Edition',
+  description = 'A 100% free B.S.-level Foundations of AI course anchored to AIMA 4th US Edition, tailored for experienced software, DevOps, platform, and systems engineers.',
+} = Astro.props;
+
+const totalItems = WEEKS.length + LABS.length + PSETS.length;
+const pathname = Astro.url.pathname.replace(/\/+$/, '') || '/';
+
+const navItems = [
+  { label: 'Syllabus', href: withBase('/'), match: (p: string) => p === withBase('/').replace(/\/$/, '') || p.includes('/weeks/') },
+  { label: 'Worked Examples', href: withBase('examples/'), match: (p: string) => p.endsWith('/examples') },
+  { label: 'Problem Sets', href: withBase('problem-sets/'), match: (p: string) => p.endsWith('/problem-sets') },
+  { label: 'Labs & Calculators', href: withBase('labs/'), match: (p: string) => p.endsWith('/labs') },
+  { label: 'AIMA Map', href: withBase('aima-map/'), match: (p: string) => p.endsWith('/aima-map') },
+];
+---
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content={description} />
+    <title>{title}</title>
+    <script is:inline>
+      try {
+        const raw = localStorage.getItem('ai201s_progress_v1');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed.dark === 'boolean') {
+            if (parsed.dark) document.documentElement.classList.add('dark');
+          } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+            document.documentElement.classList.add('dark');
+          }
+        } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+          document.documentElement.classList.add('dark');
+        }
+      } catch {}
+    </script>
+  </head>
+  <body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased min-h-screen flex flex-col">
+    <!-- Top Navigation -->
+    <header class="sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex items-center justify-between h-16 gap-3">
+          <a href={withBase('/')} class="flex items-center gap-3 min-w-0">
+            <div class="w-9 h-9 rounded-lg bg-indigo-900 dark:bg-indigo-600 text-white flex items-center justify-center font-bold text-sm shrink-0 shadow-sm">
+              AI
+            </div>
+            <div class="truncate">
+              <div class="font-bold text-slate-900 dark:text-white leading-tight truncate text-sm sm:text-base">
+                AI 201-S: Foundations of AI
+              </div>
+              <div class="text-xs text-slate-600 dark:text-slate-400 truncate">
+                Systems Edition &middot; AIMA 4th Ed. Companion
+              </div>
+            </div>
+          </a>
+
+          <nav class="hidden md:flex items-center gap-1" aria-label="Primary">
+            {navItems.map((item) => {
+              const active = item.match(pathname);
+              return (
+                <a
+                  href={item.href}
+                  aria-current={active ? 'page' : undefined}
+                  class={`px-3 py-2 rounded-lg text-sm font-medium transition ${
+                    active
+                      ? 'bg-indigo-900 dark:bg-indigo-600 text-white'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {item.label}
+                </a>
+              );
+            })}
+          </nav>
+
+          <div class="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              data-open-search
+              aria-label="Search course"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+            >
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"></circle>
+                <path d="m21 21-4.3-4.3"></path>
+              </svg>
+              <span class="hidden lg:inline">Search</span>
+              <kbd class="hidden lg:inline px-1 py-0.5 text-[10px] rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700">/</kbd>
+            </button>
+
+            <button
+              type="button"
+              data-open-progress-modal
+              title="Backup, restore, or reset course progress"
+              class="hidden sm:inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 text-xs font-medium text-teal-800 dark:text-teal-200 hover:bg-teal-100 dark:hover:bg-teal-900/60 transition"
+            >
+              <span id="header-progress-text">0 / {totalItems} done</span>
+            </button>
+
+            <button
+              id="theme-toggle"
+              type="button"
+              aria-label="Toggle dark mode"
+              class="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+            >
+              <svg class="w-4 h-4 dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+              </svg>
+              <svg class="w-4 h-4 hidden dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="4"></circle>
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+              </svg>
+            </button>
+
+            <button
+              id="mobile-menu-btn"
+              type="button"
+              aria-label="Open menu"
+              aria-expanded="false"
+              class="md:hidden p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="4" x2="20" y1="12" y2="12"></line>
+                <line x1="4" x2="20" y1="6" y2="6"></line>
+                <line x1="4" x2="20" y1="18" y2="18"></line>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div id="mobile-nav" class="hidden md:hidden pb-3 pt-1 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-1.5">
+          {navItems.map((item) => {
+            const active = item.match(pathname);
+            return (
+              <a
+                href={item.href}
+                class={`px-3 py-1.5 rounded-lg text-sm font-medium transition ${
+                  active
+                    ? 'bg-indigo-900 dark:bg-indigo-600 text-white'
+                    : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                {item.label}
+              </a>
+            );
+          })}
+          <button
+            type="button"
+            data-open-progress-modal
+            class="px-3 py-1.5 rounded-lg text-sm font-medium text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60"
+          >
+            Progress Backup
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main data-pagefind-body class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+      <slot />
+    </main>
+
+    <!-- Progress Backup & Reset Modal -->
+    <div id="progress-modal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="progress-modal-title">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+        <div class="flex items-start justify-between gap-2">
+          <h3 id="progress-modal-title" class="text-lg font-bold text-slate-900 dark:text-white">Course Progress &amp; Backup</h3>
+          <button id="close-progress-modal" type="button" class="text-xs text-slate-500 hover:text-slate-800 dark:hover:text-slate-200">Close</button>
+        </div>
+        <p class="text-sm text-slate-600 dark:text-slate-300">
+          Progress stays 100% private in your browser (<code>localStorage</code>). Export a JSON snapshot to back up or transfer between machines.
+        </p>
+        <div class="flex flex-wrap gap-2">
+          <button id="export-progress-btn" type="button" class="px-3.5 py-2 rounded-lg text-xs font-semibold bg-indigo-900 hover:bg-indigo-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white transition">
+            Export JSON Backup
+          </button>
+          <label class="px-3.5 py-2 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition">
+            <span>Import JSON Backup</span>
+            <input id="import-progress-input" type="file" accept="application/json,.json" class="sr-only" />
+          </label>
+        </div>
+        <div class="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+          <span class="text-xs text-slate-500 dark:text-slate-400">Clear all checked items?</span>
+          <div class="flex gap-2">
+            <button id="cancel-reset" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">Cancel</button>
+            <button id="confirm-reset" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-red-600 hover:bg-red-700 text-white">Reset All</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <SearchModal />
+
+    <!-- Toast -->
+    <div id="toast" role="status" aria-live="polite" class="hidden fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-teal-700 text-white text-sm font-medium shadow-lg"></div>
+
+    <footer class="border-t border-slate-200 dark:border-slate-800 py-5 text-center text-xs text-slate-600 dark:text-slate-400">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+        <span>AI 201-S Systems Edition &middot; Companion to <a href="https://aima.cs.berkeley.edu" target="_blank" rel="noopener noreferrer" class="underline hover:text-indigo-700 dark:hover:text-indigo-400">AIMA 4th US Edition</a> (Russell &amp; Norvig)</span>
+        <span aria-hidden="true">&middot;</span>
+        <a href={withBase('docs/AI201_Foundations_of_AI_Systems_Edition.pdf')} target="_blank" rel="noopener noreferrer" class="underline hover:text-indigo-700 dark:hover:text-indigo-400">PDF Workbook</a>
+        <span aria-hidden="true">&middot;</span>
+        <a href={withBase('docs/AI201_Foundations_of_AI_Systems_Edition.tex')} target="_blank" rel="noopener noreferrer" class="underline hover:text-indigo-700 dark:hover:text-indigo-400">LaTeX Source</a>
+        <span aria-hidden="true">&middot;</span>
+        <a href="https://github.com/wjdavis5/AIFoundations/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" class="underline hover:text-indigo-700 dark:hover:text-indigo-400">MIT License</a>
+        <span aria-hidden="true">&middot;</span>
+        <a href="https://github.com/wjdavis5/AIFoundations" target="_blank" rel="noopener noreferrer" class="underline hover:text-indigo-700 dark:hover:text-indigo-400">GitHub Repository</a>
+      </div>
+    </footer>
+
+    <script>
+      import '../scripts/progress';
+    </script>
+  </body>
+</html>

@@ -1,0 +1,26 @@
+---
+id: "w9"
+week: 9
+module: 3
+moduleLabel: "Module 3 · Bayes & HMMs"
+title: "Bayesian Networks II: Inference"
+aima: "Ch. 13.3–13.4 (p. 425)"
+analogy: "Automated root-cause analysis from partial or missing incident telemetry."
+deliverable: "Lab 4 Released: Microservice RCA Engine"
+objectives:
+  - "Execute exact Variable Elimination via pointwise factor products and marginalization."
+  - "Analyze treewidth bottlenecks ($O(d^{w+1})$) that motivate approximate inference on dense graphs."
+  - "Contrast Prior/Rejection Sampling, Likelihood Weighting, and Gibbs Sampling (MCMC)."
+---
+
+## Exact Inference via Variable Elimination
+
+Rather than materializing the full joint table and summing out hidden variables $H$ at the end, **Variable Elimination** pushes sums inside products using dynamic programming over factors:
+
+$$
+P(Q \mid E=e) \propto \sum_{h_1} \cdots \sum_{h_k} \prod_{i} f_i(\text{Scope}_i, e)
+$$
+
+Elimination order determines the largest intermediate factor (induced **treewidth**). When treewidth grows too large in dense service meshes, we turn to **Likelihood Weighting** (fixing evidence nodes and weighting by $\prod P(e_j \mid \text{pa}(e_j))$) or **Gibbs Sampling** (resampling each non-evidence variable conditioned on its Markov Blanket).
+
+- Walk through exact factor elimination in **Worked Example 3**.

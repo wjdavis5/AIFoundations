@@ -13,6 +13,7 @@ dist/
 _site/
 .astro/
 .vite/
+public/docs/
 
 # Python / Lab environments & caches
 __pycache__/
