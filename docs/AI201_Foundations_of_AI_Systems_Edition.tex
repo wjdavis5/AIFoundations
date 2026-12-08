@@ -40,7 +40,7 @@
   backgroundcolor=\color{codebg},
   frame=single,
   rulecolor=\color{codeframe},
-  keywordstyle=\color{primary}\bfseries,
+  keywordstyle=\color{primary},
   commentstyle=\color{accent}\itshape,
   stringstyle=\color{purple!70!black},
   breaklines=true,
@@ -121,11 +121,10 @@ Systems AI Capstone & 15\% & End-to-end open-source system --- Track A: Autonomo
 \section{Week 0 + 15-Week Accelerated Syllabus (Systems-Anchored)}
 % =====================================================================
 
-\begin{table}[!htbp]
-\centering
-\footnotesize
-\renewcommand{\arraystretch}{1.05}
-\begin{tabularx}{\linewidth}{c X l l}
+\subsubsection*{Part I: Modules 0--2 (Weeks 0--7 --- Midterm Scope)}
+{\footnotesize
+\renewcommand{\arraystretch}{1.08}
+\noindent\begin{tabularx}{\linewidth}{c X l l}
 \toprule
 \textbf{Wk} & \textbf{Module, Lecture Topics \& Systems Analogy} & \textbf{Readings} & \textbf{Deliverables} \\
 \midrule
@@ -137,6 +136,17 @@ Systems AI Capstone & 15\% & End-to-end open-source system --- Track A: Autonomo
 \textbf{5} & \textbf{Markov Decision Processes (MDPs):} Bellman optimality, Value Iteration, Policy Iteration, discounting. \emph{Analogy: Stochastic autoscaling \& capacity planning.} & AIMA 17.1--17.2; S\&B 3--4 & Lab 2 Due \\
 \textbf{6} & \textbf{Model-Free RL:} TD learning, Q-Learning, SARSA, $\epsilon$-greedy \& UCB1 exploration. \emph{Analogy: Adaptive load-balancing without a traffic model.} & AIMA 22.1--22.3, 17.3; S\&B 2, 5--6 & \textbf{Lab 3 Out:} RL Autoscaler \\
 \textbf{7} & \textbf{Approximate RL, Games \& Midterm:} Function approx., DQN, REINFORCE; Multi-Agent Nash equilibrium \& VCG auctions. & AIMA 18, 22.4--22.5; S\&B 9--11, 13 & \textbf{PS 2}; \textbf{Midterm} \\
+\bottomrule
+\end{tabularx}
+}
+
+\subsubsection*{Part II: Modules 3--5 (Weeks 8--15 --- Final Scope)}
+{\footnotesize
+\renewcommand{\arraystretch}{1.08}
+\noindent\begin{tabularx}{\linewidth}{c X l l}
+\toprule
+\textbf{Wk} & \textbf{Module, Lecture Topics \& Systems Analogy} & \textbf{Readings} & \textbf{Deliverables} \\
+\midrule
 \textbf{8} & \textbf{Bayesian Networks I:} Joint distributions, conditional independence, d-separation, Markov blanket. \emph{Analogy: Microservice failure propagation DAGs.} & AIMA 12, 13.1--13.2 & Lab 3 Due \\
 \textbf{9} & \textbf{Bayesian Networks II:} Exact inference (Variable Elimination, treewidth); Likelihood Weighting, Gibbs Sampling. & AIMA 13.3--13.4 & \textbf{Lab 4 Out:} RCA Engine \\
 \textbf{10} & \textbf{Temporal Models \& Decision Theory:} HMMs, Forward-Backward, Viterbi, Kalman \& Particle Filtering; VPI. \emph{Analogy: Filtering noisy metrics.} & AIMA 14, 16.5--16.6 & \textbf{PS 3}; Capstone Prop. \\
@@ -147,7 +157,7 @@ Systems AI Capstone & 15\% & End-to-end open-source system --- Track A: Autonomo
 \textbf{15} & \textbf{AI Safety, Governance \& Capstone:} Prompt injection, drift monitoring (PSI), fairness, feedback loops, NIST AI RMF; final demos. & AIMA 27--28; SRE briefs & Lab 6 Due; \textbf{PS 6}; \textbf{Final}; \textbf{Capstone} \\
 \bottomrule
 \end{tabularx}
-\end{table}
+}
 
 \subsection{Hands-On Engineering Labs (Systems Edition)}
 \begin{itemize}

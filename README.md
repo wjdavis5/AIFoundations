@@ -22,7 +22,7 @@ Benchmarked against undergraduate AI curricula at **Carnegie Mellon (B.S. in AI)
 | [`src/`](src/) | Astro 7 + Tailwind CSS v4 + MDX + KaTeX + Shiki course site source (`Week 0`–`Week 15` chapters with `QuickCheck` quizzes, worked examples, 42 verified problem sets, 6 interactive visualizers/Playground, timed Midterm & Final exams, Systems AI Capstone spec, calculators, AIMA map, client-side progress & JSON backup, Pagefind full-text search). |
 | [`docs/AI201_Foundations_of_AI_Systems_Edition.pdf`](docs/AI201_Foundations_of_AI_Systems_Edition.pdf) | Compiled printable PDF workbook synchronized with Week 0–15, Labs 0–6, and Problem Sets 1–6. |
 | [`docs/AI201_Foundations_of_AI_Systems_Edition.tex`](docs/AI201_Foundations_of_AI_Systems_Edition.tex) | Complete LaTeX source for the syllabus, worked examples, and problem sets. |
-| [`labs/`](labs/) | Seven runnable Python engineering labs (`lab00`–`lab06`) with `starter/`, `solutions/`, realistic synthetic datasets, and `pytest` autograders (24 tests). |
+| [`labs/`](labs/) | Seven runnable Python engineering labs (`lab00`–`lab06`) with `starter/`, `solutions/`, realistic synthetic datasets, and `pytest` autograders (28 tests). |
 | [`scripts/`](scripts/) | Automated build, accessibility, math, simulator, and cross-artifact sync scripts (`sync-docs.mjs`, `verify-dist.mjs`, `verify-simulators.mjs`, `verify-math.py`, `verify-sync.py`). |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Engineering contributor guide, verification commands, and AIMA copyright guidelines. |
 | [`PLAN.md`](PLAN.md) | Comprehensive multi-phase curriculum and engineering roadmap (Phases 0–7 completed). |

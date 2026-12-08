@@ -93,15 +93,21 @@ def verify_latex_and_pdf() -> None:
         assert marker in tex, f"LaTeX syllabus missing Week {week} row ({marker})"
 
     syllabus_match = re.search(
-        r"\\section\{Week 0 \+ 15-Week Accelerated Syllabus[\s\S]*?\\bottomrule", tex
+        r"\\section\{Week 0 \+ 15-Week Accelerated Syllabus[\s\S]*?(?=\\subsection\{Hands-On Engineering Labs)",
+        tex,
     )
     assert syllabus_match, "Missing synchronized Week 0 + 15-Week syllabus section in .tex"
+    week_row_count = 0
     for line in syllabus_match.group(0).splitlines():
-        if line.strip().startswith("\\textbf{") and line.strip().endswith("\\\\"):
+        s = line.strip()
+        if s.startswith("\\textbf{") and s.endswith("\\\\"):
             unescaped_amps = len(re.findall(r"(?<!\\)&", line))
             assert unescaped_amps == 3, (
                 f"Expected 3 unescaped '&' column separators in LaTeX table row, found {unescaped_amps}: {line}"
             )
+            if re.match(r"^\\textbf\{\d+\}\s*&", s):
+                week_row_count += 1
+    assert week_row_count == 16, f"Expected 16 numbered syllabus week rows in .tex, found {week_row_count}"
 
     for lab_idx in range(7):
         assert f"Lab {lab_idx}" in tex, f"LaTeX workbook missing Lab {lab_idx}"
