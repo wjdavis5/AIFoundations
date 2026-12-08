@@ -5,11 +5,11 @@ on:
     branches:
       - main
     paths:
-      - 'docs/**'
+      - 'docs/*.tex'
       - '.github/workflows/build-pdf.yml'
   pull_request:
     paths:
-      - 'docs/**'
+      - 'docs/*.tex'
   workflow_dispatch:
 
 permissions:
@@ -18,18 +18,20 @@ permissions:
 jobs:
   pdf:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Install TeX Live toolchain
+      - name: Install minimal TeX Live toolchain
+        env:
+          DEBIAN_FRONTEND: noninteractive
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             texlive-latex-base \
             texlive-latex-recommended \
-            texlive-fonts-recommended \
-            texlive-latex-extra
+            texlive-fonts-recommended
 
       - name: Compile PDF workbook twice for TOC and cross-references
         working-directory: docs
