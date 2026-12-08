@@ -22,10 +22,12 @@ Benchmarked against undergraduate AI curricula at **Carnegie Mellon (B.S. in AI)
 | [`src/`](src/) | Astro + Tailwind CSS v4 + MDX + KaTeX + Shiki course site source (`Week 0`–`Week 15` pages, worked examples, problem sets, interactive calculators, AIMA map, client-side progress & JSON backup, Pagefind full-text search). |
 | [`docs/AI201_Foundations_of_AI_Systems_Edition.pdf`](docs/AI201_Foundations_of_AI_Systems_Edition.pdf) | Compiled 12-page PDF workbook. |
 | [`docs/AI201_Foundations_of_AI_Systems_Edition.tex`](docs/AI201_Foundations_of_AI_Systems_Edition.tex) | Complete LaTeX source for the syllabus, worked examples, and problem sets. |
+| [`labs/`](labs/) | Seven runnable Python engineering labs (`lab00`–`lab06`) with `starter/`, `solutions/`, realistic synthetic datasets, and `pytest` autograders. |
 | [`scripts/`](scripts/) | Automated verification and asset sync scripts (`sync-docs.mjs`, `verify-dist.mjs`, `verify-math.py`). |
 | [`PLAN.md`](PLAN.md) | Comprehensive multi-phase curriculum and engineering roadmap (Phases 0–7). |
 | [`AGENTS.md`](AGENTS.md) | Operating manual, pedagogical standards, verification gates, and architecture rules for AI agents and contributors. |
 | [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) | GitHub Actions workflow that builds, verifies math/links, indexes Pagefind, and deploys to GitHub Pages on every push to `main`. |
+| [`.github/workflows/test-labs.yml`](.github/workflows/test-labs.yml) | GitHub Actions workflow validating all 7 engineering lab autograders and benchmarks on Python 3.12. |
 | [`LICENSE`](LICENSE) | MIT License covering all code, labs, and written course materials. |
 
 ---
@@ -45,6 +47,10 @@ To produce the exact production static bundle (`dist/`), build the Pagefind sear
 npm run build
 npm run verify
 npm run preview   # Preview dist/ locally under /AIFoundations/
+
+# Run Python lab autograders (starter vs. reference solutions)
+uv run --with pytest --with numpy pytest labs/lab01-net-router-astar
+AI201_IMPL=solution uv run --with pytest --with numpy pytest labs/ -v   # bash/zsh
 ```
 
 ---

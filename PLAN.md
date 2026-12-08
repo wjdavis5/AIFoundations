@@ -123,18 +123,17 @@ The curriculum preserves a disciplined **15-week semester arc** augmented by a s
     - Week 15: AI Safety, Reliability & SRE Governance (prompt injection threat models, drift detection, feedback loops, fairness metrics, SLA/cost engineering, NIST AI RMF).
 - **Exit Criteria:** Complete Weeks 0–15 curriculum published with verified derivations and clean KaTeX rendering.
 
-### Phase 4 — Runnable Engineering Labs & Autograders (`labs/`)
+### Phase 4 — Runnable Engineering Labs & Autograders (`labs/`) *(Completed)*
 **Goal:** Build real, local-first coding labs that force mastery through implementation, benchmarking, and automated test verification.
 - **Deliverables (`labs/`):**
-  - `labs/lab00-math-pytorch-check/` — Vectorized NumPy/PyTorch tensor ops, numerical stability (`logsumexp`), Jacobian finite-difference checks.
-  - `labs/lab01-net-router-astar/` — UCS & A* over a synthetic 500-node datacenter WAN topology with geographic speed-of-light heuristics + node expansion & p99 latency benchmarks.
-  - `labs/lab02-k8s-csp-scheduler/` — Backtracking + Forward Checking + AC-3 + MRV/LCV solver placing pods across heterogeneous cluster nodes with CPU/RAM/GPU limits, anti-affinity, and taints/tolerations.
-  - `labs/lab03-rl-cluster-autoscaler/` — Discrete-state stochastic traffic simulator solved via Value Iteration, Policy Iteration, and model-free Q-Learning with SLA vs. compute cost Pareto evaluation.
-  - `labs/lab04-microservice-rca-bayes/` — Exact Variable Elimination over a 12-service microservice dependency DAG + Particle Filter tracking hidden node degradation from noisy latency telemetry.
-  - `labs/lab05-autograd-minitransformer/` — Scalar/tensor reverse-mode autograd engine in NumPy (`Value`/`Tensor`) + PyTorch Causal Multi-Head Self-Attention block with KV-caching & memory benchmark.
-  - `labs/lab06-deterministic-agent-harness/` — Schema-validated tool-calling incident triage agent with mock Kubernetes/observability sandbox, prompt-injection tests, and deterministic offline eval suite (`pytest`).
-- **Engineering Standards per Lab:** `pyproject.toml` (`uv`-compatible, CPU-friendly), clear `README.md`, `starter/`, `tests/` (`pytest` autograder), `solutions/` (hidden/collapsible or separate branch/folder), and CI test workflow validating every reference solution.
-- **Exit Criteria:** All 7 labs run deterministically on CPU in CI with 100% passing `pytest` suites.
+  - [x] `labs/lab00-math-pytorch-check/` — Vectorized NumPy stability (`logsumexp`, `stable_softmax`), KL divergence, collinear Ridge, and central finite-difference Jacobian checks.
+  - [x] `labs/lab01-net-router-astar/` — UCS & A* over a deterministic 500-node datacenter WAN topology with geographic fiber speed-of-light heuristics + node expansion benchmark.
+  - [x] `labs/lab02-k8s-csp-scheduler/` — Backtracking + AC-3 + MRV/LCV solver placing 18 pods across 12 heterogeneous nodes under CPU/RAM/GPU limits, anti-affinity, and taints/tolerations.
+  - [x] `labs/lab03-rl-cluster-autoscaler/` — 12-state stochastic cluster autoscaler solved via Value Iteration, Policy Iteration, and model-free Q-Learning.
+  - [x] `labs/lab04-microservice-rca-bayes/` — Exact Variable Elimination over a 12-service microservice failure DAG + Particle Filter tracking hidden node degradation.
+  - [x] `labs/lab05-autograd-minitransformer/` — NumPy tensor reverse-mode autograd engine (`Tensor`) + Causal Multi-Head Attention with incremental KV-caching + optional PyTorch reference.
+  - [x] `labs/lab06-deterministic-agent-harness/` — BM25 + RRF runbook retrieval, symbolic `PolicyGuard` with circuit breaker, and deterministic prompt-injection CI evals.
+  - [x] `labs/pyproject.toml`, `labs/README.md`, `labs/_loader.py`, and `.github/workflows/test-labs.yml` running all 24 `pytest` autograder assertions across all 7 labs.
 
 ### Phase 5 — Interactive In-Browser Algorithm Visualizers & Calculators
 **Goal:** Turn abstract algorithms into interactive, step-by-step systems sandboxes directly in the browser.

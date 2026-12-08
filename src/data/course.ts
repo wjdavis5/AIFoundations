@@ -32,11 +32,13 @@ export interface ProblemItem {
 export interface LabItem {
   id: string;
   num: number;
+  slug: string;
   mod: string;
   title: string;
   aima: string;
   desc: string;
-  status: 'Planned (Phase 4)' | 'Setup Check';
+  cliCmd: string;
+  status: 'Live (Autograded)';
 }
 
 export interface AimaMapRow {
@@ -497,56 +499,79 @@ export const LABS: LabItem[] = [
   {
     id: 'l0',
     num: 0,
+    slug: 'lab00-math-pytorch-check',
     mod: 'Module 0',
-    title: 'Math & Tensor Sanity Check',
+    title: 'Math, Stability & Jacobian Check',
     aima: 'AIMA Appendix A',
-    desc: 'Vectorized NumPy/PyTorch tensor operations, log-sum-exp numerical stability, and finite-difference Jacobian verification.',
-    status: 'Setup Check',
+    desc: 'Vectorized NumPy log-sum-exp, stable softmax, KL divergence, collinear Ridge invertibility, and central finite-difference Jacobian verification.',
+    cliCmd: 'uv run --with pytest --with numpy pytest labs/lab00-math-pytorch-check',
+    status: 'Live (Autograded)',
   },
   {
     id: 'l1',
     num: 1,
+    slug: 'lab01-net-router-astar',
     mod: 'Module 1',
     title: 'Latency-Aware Network Router (A*)',
     aima: 'AIMA Ch. 3–4',
-    desc: 'Implement UCS and A* over a 500-node weighted datacenter topology with geographic speed-of-light heuristics; benchmark node expansions and p99 wall-clock latency.',
-    status: 'Planned (Phase 4)',
+    desc: 'Implement UCS and A* over a 500-node weighted datacenter WAN topology with geographic fiber speed-of-light heuristics; benchmark node expansions and latency.',
+    cliCmd: 'uv run --with pytest pytest labs/lab01-net-router-astar',
+    status: 'Live (Autograded)',
   },
   {
     id: 'l2',
     num: 2,
+    slug: 'lab02-k8s-csp-scheduler',
     mod: 'Module 1',
     title: 'Kubernetes-Style Cluster Scheduler (CSP)',
     aima: 'AIMA Ch. 6',
-    desc: 'Build a backtracking + AC-3 solver placing pods across nodes under CPU/RAM capacities, anti-affinity, and taint/toleration constraints.',
-    status: 'Planned (Phase 4)',
+    desc: 'Build an AC-3 + MRV/LCV backtracking solver placing pods across 12 cluster nodes under CPU/RAM/GPU limits, anti-affinity, and taint/toleration rules.',
+    cliCmd: 'uv run --with pytest pytest labs/lab02-k8s-csp-scheduler',
+    status: 'Live (Autograded)',
   },
   {
     id: 'l3',
     num: 3,
+    slug: 'lab03-rl-cluster-autoscaler',
     mod: 'Module 2',
     title: 'Stochastic Cluster Autoscaler (MDP/RL)',
     aima: 'AIMA Ch. 17 & 22',
-    desc: 'Solve a discrete traffic simulator exactly via Value Iteration, then train a model-free Q-Learning controller when arrival rates are unknown.',
-    status: 'Planned (Phase 4)',
+    desc: 'Solve a 12-state stochastic traffic simulator exactly via Value/Policy Iteration, then train a model-free Q-Learning controller when dynamics are unknown.',
+    cliCmd: 'uv run --with pytest pytest labs/lab03-rl-cluster-autoscaler',
+    status: 'Live (Autograded)',
   },
   {
     id: 'l4',
     num: 4,
+    slug: 'lab04-microservice-rca-bayes',
     mod: 'Module 3',
     title: 'Microservice RCA Engine (Bayes + HMM)',
     aima: 'AIMA Ch. 13–14',
-    desc: 'Implement Variable Elimination across a 12-service failure DAG and a Particle Filter to track hidden node degradation from noisy latency metrics.',
-    status: 'Planned (Phase 4)',
+    desc: 'Implement Variable Elimination across a 12-service failure DAG and a Particle Filter tracking hidden node degradation from noisy latency metrics.',
+    cliCmd: 'uv run --with pytest pytest labs/lab04-microservice-rca-bayes',
+    status: 'Live (Autograded)',
   },
   {
     id: 'l5',
     num: 5,
+    slug: 'lab05-autograd-minitransformer',
     mod: 'Modules 4–5',
     title: 'Scratch Autograd & Causal Mini-Transformer',
     aima: 'AIMA Ch. 21 & 24',
-    desc: 'Build a NumPy reverse-mode autograd engine, then implement a PyTorch causal multi-head self-attention Transformer block with KV-caching.',
-    status: 'Planned (Phase 4)',
+    desc: 'Build a NumPy reverse-mode tensor autograd engine and Causal Multi-Head Attention with incremental KV-caching (plus optional PyTorch parity reference).',
+    cliCmd: 'uv run --with pytest --with numpy pytest labs/lab05-autograd-minitransformer',
+    status: 'Live (Autograded)',
+  },
+  {
+    id: 'l6',
+    num: 6,
+    slug: 'lab06-deterministic-agent-harness',
+    mod: 'Module 5',
+    title: 'Deterministic Agentic SRE & RAG Harness',
+    aima: 'AIMA Ch. 7–9 & 27',
+    desc: 'Implement BM25 + RRF runbook retrieval, a symbolic blast-radius/namespace PolicyGuard with circuit breaker, and indirect prompt-injection CI evals.',
+    cliCmd: 'uv run --with pytest pytest labs/lab06-deterministic-agent-harness',
+    status: 'Live (Autograded)',
   },
 ];
 

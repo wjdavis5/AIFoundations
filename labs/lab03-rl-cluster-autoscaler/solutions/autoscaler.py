@@ -1,0 +1,100 @@
+"""Lab 3 Solution: Value Iteration, Policy Iteration, and Q-Learning Autoscaler."""
+import random
+from collections import defaultdict
+from typing import Dict, List, Tuple
+
+
+def _q_value(V: Dict, transitions: Dict, s, a, gamma: float) -> float:
+    return sum(prob * (rew + gamma * V[s_next]) for prob, s_next, rew in transitions[(s, a)])
+
+
+def value_iteration(
+    states: List,
+    actions: Dict,
+    transitions: Dict,
+    gamma: float = 0.9,
+    tol: float = 1e-8,
+) -> Tuple[Dict, Dict]:
+    V = {s: 0.0 for s in states}
+    while True:
+        delta = 0.0
+        V_next = {}
+        for s in states:
+            V_next[s] = max(_q_value(V, transitions, s, a, gamma) for a in actions[s])
+            delta = max(delta, abs(V_next[s] - V[s]))
+        V = V_next
+        if delta < tol:
+            break
+
+    policy = {
+        s: max(actions[s], key=lambda a: _q_value(V, transitions, s, a, gamma))
+        for s in states
+    }
+    return V, policy
+
+
+def policy_iteration(
+    states: List,
+    actions: Dict,
+    transitions: Dict,
+    gamma: float = 0.9,
+    eval_tol: float = 1e-9,
+) -> Tuple[Dict, Dict]:
+    policy = {s: actions[s][0] for s in states}
+    V = {s: 0.0 for s in states}
+
+    while True:
+        # Iterative Policy Evaluation
+        while True:
+            delta = 0.0
+            for s in states:
+                v_new = _q_value(V, transitions, s, policy[s], gamma)
+                delta = max(delta, abs(v_new - V[s]))
+                V[s] = v_new
+            if delta < eval_tol:
+                break
+
+        # Policy Improvement
+        stable = True
+        for s in states:
+            best_a = max(actions[s], key=lambda a: _q_value(V, transitions, s, a, gamma))
+            if best_a != policy[s]:
+                policy[s] = best_a
+                stable = False
+        if stable:
+            break
+
+    return V, policy
+
+
+def q_learning_train(
+    env,
+    episodes: int = 4000,
+    horizon: int = 40,
+    alpha: float = 0.15,
+    gamma: float = 0.9,
+    seed: int = 201,
+) -> Tuple[Dict, Dict]:
+    rng = random.Random(seed)
+    Q: Dict[Tuple, float] = defaultdict(float)
+
+    for ep in range(episodes):
+        eps = max(0.02, 0.35 * (1.0 - ep / episodes))
+        cur_alpha = max(0.03, alpha * (1.0 - 0.7 * ep / episodes))
+        s = rng.choice(env.states)
+        for _ in range(horizon):
+            acts = env.actions[s]
+            if rng.random() < eps:
+                a = rng.choice(acts)
+            else:
+                a = max(acts, key=lambda act: Q[(s, act)])
+
+            s_next, rew = env.step(s, a, rng)
+            best_next = max(Q[(s_next, ap)] for ap in env.actions[s_next])
+            Q[(s, a)] += cur_alpha * (rew + gamma * best_next - Q[(s, a)])
+            s = s_next
+
+    greedy_policy = {
+        s: max(env.actions[s], key=lambda act: Q[(s, act)]) for s in env.states
+    }
+    return dict(Q), greedy_policy

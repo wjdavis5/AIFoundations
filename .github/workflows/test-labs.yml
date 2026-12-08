@@ -1,0 +1,36 @@
+name: Test Engineering Labs
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install lab dependencies
+        run: python -m pip install --upgrade pip && pip install numpy pytest
+
+      - name: Verify reference solutions pass all 7 lab suites
+        env:
+          AI201_IMPL: solution
+        run: pytest labs/ -v
+
+      - name: Verify Lab 1 WAN benchmark
+        env:
+          AI201_IMPL: solution
+        run: python labs/lab01-net-router-astar/benchmark.py
