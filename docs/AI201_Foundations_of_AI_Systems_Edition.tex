@@ -110,7 +110,7 @@ Engineering Labs (Labs 0--6) & 35\% & Production-grade Python/NumPy/PyTorch impl
 Written Problem Sets (PS 1--6) & 15\% & 6 complete sets (42 verified problems online; representative derivations and solutions in Section~\ref{sec:psets}). \\
 Midterm Assessment & 15\% & Covers Modules 0--2 (Weeks 0--7: Math Bridge, Search, CSPs, Games, MDPs, RL); closed-book with one formula sheet. \\
 Final Assessment & 20\% & Cumulative with emphasis on Modules 3--5 (Graphical Models, Statistical ML, Deep Learning, Transformers, Logic, Safety). \\
-Systems AI Capstone & 15\% & Dual-track deployed AI system (Track A: Deterministic SRE Agentic Harness; Track B: RL Autoscaler + RCA Engine) with SLA benchmarks. \\
+Systems AI Capstone & 15\% & End-to-end open-source system --- Track A: Autonomous Incident Triage \& Remediation Copilot; Track B: Adaptive LLM Serving \& Routing Control Plane --- with SLA benchmarks. \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -131,18 +131,18 @@ Systems AI Capstone & 15\% & Dual-track deployed AI system (Track A: Determinist
 \midrule
 \textbf{0} & \textbf{Mathematical Foundations Bridge:} Norms, SVD/eigenvalues, Jacobians, chain rule, probability/KL divergence, log-sum-exp stability. \emph{Analogy: BLAS/SIMD layouts \& FP stability.} & AIMA App. A & \textbf{Lab 0 Out:} Math Check \\
 \textbf{1} & \textbf{Agents \& Uninformed Search:} State-space modeling (PEAS); BFS, DFS, UCS (Dijkstra), Iterative Deepening. \emph{Analogy: OSPF/BGP routing \& dependency resolution.} & AIMA 1--2, 3.1--3.4 & Lab 0 Complete \\
-\textbf{2} & \textbf{Informed \& Local Search:} A* optimality, admissible vs. consistent heuristics; Hill Climbing, Simulated Annealing. \emph{Analogy: Latency-aware anycast routing.} & AIMA 3.5--3.6, 4.1 & \textbf{Lab 1 Out:} Net Router A* \\
+\textbf{2} & \textbf{Informed \& Local Search:} A* optimality, admissible vs. consistent heuristics, IDA*, Weighted A*; Simulated Annealing. \emph{Analogy: Latency-aware anycast routing.} & AIMA 3.5--3.6, 4.1 & \textbf{Lab 1 Out:} Net Router A* \\
 \textbf{3} & \textbf{CSPs \& Classical Planning:} Backtracking, forward checking, AC-3 arc consistency, MRV/LCV, PDDL schemas. \emph{Analogy: Kubernetes scheduling \& Terraform reconciliation.} & AIMA 6, 11 (sel.) & Lab 1 Due; \textbf{PS 1} \\
 \textbf{4} & \textbf{Adversarial Search \& Decision Theory:} Minimax, Alpha-Beta pruning, Expectimax, MCTS; Expected Utility. \emph{Analogy: Red-team/blue-team SLA bounds.} & AIMA 5, 16.1--16.3 & \textbf{Lab 2 Out:} CSP Scheduler \\
 \textbf{5} & \textbf{Markov Decision Processes (MDPs):} Bellman optimality, Value Iteration, Policy Iteration, discounting. \emph{Analogy: Stochastic autoscaling \& capacity planning.} & AIMA 17.1--17.2; S\&B 3--4 & Lab 2 Due \\
-\textbf{6} & \textbf{Model-Free RL:} TD learning, Q-Learning, SARSA, $\epsilon$-greedy \& UCB1 exploration. \emph{Analogy: Adaptive load-balancing without a traffic model.} & AIMA 22.1--22.4; S\&B 6 & \textbf{Lab 3 Out:} RL Autoscaler \\
-\textbf{7} & \textbf{Approximate RL, Games \& Midterm:} Function approx., DQN, REINFORCE; Multi-Agent Nash equilibrium \& congestion games. & AIMA 18 (sel.), 22.5; S\&B 9, 13 & \textbf{PS 2}; \textbf{Midterm} \\
+\textbf{6} & \textbf{Model-Free RL:} TD learning, Q-Learning, SARSA, $\epsilon$-greedy \& UCB1 exploration. \emph{Analogy: Adaptive load-balancing without a traffic model.} & AIMA 22.1--22.3, 17.3; S\&B 2, 5--6 & \textbf{Lab 3 Out:} RL Autoscaler \\
+\textbf{7} & \textbf{Approximate RL, Games \& Midterm:} Function approx., DQN, REINFORCE; Multi-Agent Nash equilibrium \& VCG auctions. & AIMA 18, 22.4--22.5; S\&B 9--11, 13 & \textbf{PS 2}; \textbf{Midterm} \\
 \textbf{8} & \textbf{Bayesian Networks I:} Joint distributions, conditional independence, d-separation, Markov blanket. \emph{Analogy: Microservice failure propagation DAGs.} & AIMA 12, 13.1--13.2 & Lab 3 Due \\
 \textbf{9} & \textbf{Bayesian Networks II:} Exact inference (Variable Elimination, treewidth); Likelihood Weighting, Gibbs Sampling. & AIMA 13.3--13.4 & \textbf{Lab 4 Out:} RCA Engine \\
 \textbf{10} & \textbf{Temporal Models \& Decision Theory:} HMMs, Forward-Backward, Viterbi, Particle Filtering; VPI. \emph{Analogy: Filtering noisy metrics.} & AIMA 14, 16.5--16.6 & \textbf{PS 3}; Capstone Prop. \\
 \textbf{11} & \textbf{Statistical ML Foundations:} ERM, Bias-Variance, MLE/MAP, Linear/Logistic Regression, Ridge, Trees/EM/PCA, ROC/PR. & AIMA 19--20 (sel.); ESL 2 & Lab 4 Due \\
-\textbf{12} & \textbf{Neural Networks \& Autograd:} MLPs, DAG backpropagation, AdamW, BatchNorm/LayerNorm, Kaiming init. \emph{Analogy: Differentiable compute graphs.} & AIMA 21 & \textbf{Lab 5 Out:} Mini-GPT \\
-\textbf{13} & \textbf{Attention, Transformers \& Inference:} BPE, scaled dot-product attention, GQA, RoPE, KV-cache \& roofline math, INT8/INT4, LoRA/DPO. & AIMA 24; Vaswani & \textbf{PS 4}; \textbf{PS 5} \\
+\textbf{12} & \textbf{Neural Networks \& Autograd:} MLPs, DAG backpropagation, AdamW, BatchNorm/LayerNorm, Kaiming init. \emph{Analogy: Differentiable compute graphs.} & AIMA 21 & \textbf{Lab 5 Out:} Autograd \& Transformer \\
+\textbf{13} & \textbf{Attention, Transformers \& Inference:} BPE, scaled dot-product attention, GQA, RoPE, KV-cache \& roofline math, INT8/INT4, LoRA/DPO. & AIMA 24; Vaswani & \textbf{PS 4 \& 5}; Capstone Check \\
 \textbf{14} & \textbf{Logic, SAT/SMT, RAG \& Agents:} Propositional resolution, DPLL/CDCL, Z3 policy verification; BM25+RRF RAG, sandboxing, deterministic evals. & AIMA 7--9 (sel.) & Lab 5 Due; \textbf{Lab 6 Out} \\
 \textbf{15} & \textbf{AI Safety, Governance \& Capstone:} Prompt injection, drift monitoring (PSI), fairness, feedback loops, NIST AI RMF; final demos. & AIMA 27--28; SRE briefs & Lab 6 Due; \textbf{PS 6}; \textbf{Final} \\
 \bottomrule
@@ -193,7 +193,7 @@ Because $h$ is consistent, A* Graph Search is guaranteed optimal without re-expa
 \textbf{Scenario:} A web cluster has two states: $H$ (Healthy) and $D$ (Degraded), discount factor $\gamma = 0.9$.
 \begin{itemize}
   \item From $H$: only action \texttt{Wait} yields reward $R=+10$; transitions $P(H\mid H,\text{Wait})=0.8$, $P(D\mid H,\text{Wait})=0.2$.
-  \item From $D$: action \texttt{Wait} yields $R=-5$ (SLA penalty) with $P(D\mid D)=0.9, P(H\mid D)=0.1$. Action \texttt{ScaleUp} yields $R=-2$ (cloud cost) with $P(H\mid D)=0.8, P(D\mid D)=0.2$.
+  \item From $D$: action \texttt{Wait} yields $R=-5$ (SLA penalty) with $P(D\mid D,\text{Wait})=0.9, P(H\mid D,\text{Wait})=0.1$. Action \texttt{ScaleUp} yields $R=-2$ (cloud cost) with $P(H\mid D,\text{ScaleUp})=0.8, P(D\mid D,\text{ScaleUp})=0.2$.
 \end{itemize}
 
 \textbf{Bellman Optimality Backup:} $V_{k+1}(s) = \max_{a} \left[ R(s,a) + \gamma \sum_{s'} P(s'\mid s,a) V_k(s') \right]$. Starting from $V_0(H)=0, V_0(D)=0$:
@@ -219,7 +219,7 @@ Because $h$ is consistent, A* Graph Search is guaranteed optimal without re-expa
 \end{itemize}
 
 \subsection{Example 3 (Module 3): Exact Bayesian Inference for Microservice RCA}
-\textbf{Scenario:} Consider the causal DAG $D \to T \leftarrow N$ and $T \to A$, where $D=\text{DB\_Slow}$, $N=\text{Net\_PacketLoss}$, $T=\text{API\_Timeout}$, and $A=\text{PagerAlert}$. Conditional Probability Tables (CPTs):
+\textbf{Scenario:} Consider the causal DAG $D \to T \leftarrow N$ and $T \to A$, where $D=\text{DB\_Slow}$, $N=\text{Net\_Loss}$, $T=\text{API\_Timeout}$, and $A=\text{PagerAlert}$. Conditional Probability Tables (CPTs):
 \begin{itemize}
   \item Priors: $P(D=1)=0.10$, $P(N=1)=0.05$ ($D \perp N$).
   \item $P(T=1 \mid D,N)$: $(1,1)\to 0.95$, $(1,0)\to 0.80$, $(0,1)\to 0.70$, $(0,0)\to 0.05$.
@@ -303,6 +303,13 @@ V = \begin{bmatrix} 2 & 0 \\ 0 & 4 \end{bmatrix}.
   \item Root returns minimax value $\mathbf{2}$ (choosing $M_1$).
 \end{enumerate}}
 
+\textbf{P1.4 (Log-Sum-Exp Numerical Stability):} Evaluating $\ln(e^{1000} + e^{1001})$ naively in IEEE-754 \texttt{float32} (max $\approx 3.4\times 10^{38}$) overflows to \texttt{inf}. Apply the max-shift log-sum-exp identity to compute the exact value to 4 decimal places.
+
+\solbox{Factor out $m = \max(1000, 1001) = 1001$:
+\[
+\ln(e^{1000} + e^{1001}) = 1001 + \ln(e^{-1} + e^0) = 1001 + \ln(1.367879) \approx \mathbf{1001.3133}.
+\]}
+
 \subsection{Problem Set 2: MDPs \& Reinforcement Learning}
 
 \textbf{P2.1 (Discounted Infinite Horizon):} A background worker earns reward $+5$ every step forever under a fixed policy with discount factor $\gamma = 0.8$. Compute its exact state value $V^\pi(s)$ and explain what happens as $\gamma \to 1^-$.
@@ -361,7 +368,7 @@ P(X_2=\text{Fail}\mid E_1) &= 1 - 0.5706 = 0.4294.
 \]
 Normalizing ($Z_2 = 0.40058$): $P(X_2=\text{Fail}\mid E_{1:2}) = \frac{0.34352}{0.40058} \approx \mathbf{0.8576}\; (85.8\%)$.}
 
-\textbf{P3.3 (Value of Perfect Information):} Before restarting a service (cost \$0 if healthy, saves \$100 if stuck, costs \$20 downtime if restarted unnecessarily), your prior is $P(\text{Stuck})=0.3$. Running a deep diagnostic trace reveals the true state with $100\%$ accuracy. What is the maximum you should pay for the diagnostic (its VPI)?
+\textbf{P3.3 (Value of Perfect Information):} Your prior that a worker is stuck is $P(\text{Stuck})=0.3$. Action \texttt{DoNothing} costs \$100 if stuck (\$0 if healthy); action \texttt{Restart} costs \$20 if healthy (\$0 if stuck). What is the maximum you should pay for a $100\%$ accurate diagnostic trace (its VPI)?
 
 \solbox{\textbf{Expected utility without diagnostic:} $\text{EU}(\text{DoNothing}) = 0.3(-100) + 0.7(0) = -\$30$; $\text{EU}(\text{Restart}) = 0.3(0) + 0.7(-20) = -\$14$. Optimal baseline action is Restart, $\text{MEU}(\emptyset) = -\$14$.\\
 \textbf{Expected utility with perfect diagnostic:} If Stuck ($0.3$), Restart $\to \$0$. If Healthy ($0.7$), DoNothing $\to \$0$. Thus $\text{MEU}(\text{Diag}) = \$0$.\\

@@ -18,7 +18,7 @@ import Callout from '../../components/Callout.astro';
 import QuickCheck from '../../components/QuickCheck.astro';
 
 <Callout type="aima">
-  **Master:** AIMA 4th US Ed. **Ch. 17.1–17.2** (MDPs, Bellman equations, Value Iteration, Policy Iteration, pp. 562–579).
+  **Master:** AIMA 4th US Ed. **Ch. 17.1–17.2** (MDPs, Bellman equations, Value Iteration, Policy Iteration, pp. 562–580).
 </Callout>
 
 ## 1. MDP Formulation &amp; Discounted Infinite Horizon
@@ -61,6 +61,9 @@ $$
       <marker id="arrow-w5" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
         <path d="M 0 1 L 10 5 L 0 9 z" class="fill-indigo-700 dark:fill-indigo-400" />
       </marker>
+      <marker id="arrow-w5-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" class="fill-teal-600 dark:fill-teal-400" />
+      </marker>
     </defs>
     <rect x="40" y="34" width="260" height="106" rx="12" class="fill-indigo-50 dark:fill-indigo-950/40 stroke-indigo-500 dark:stroke-indigo-700" stroke-width="1.5" />
     <text x="170" y="60" text-anchor="middle" class="fill-indigo-900 dark:fill-indigo-200 text-[13px] font-bold">1. Policy Evaluation</text>
@@ -69,7 +72,7 @@ $$
     <text x="170" y="122" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[11px]">iterative sweeps (Modified PI)</text>
 
     <path d="M 308 66 L 412 66" class="stroke-indigo-700 dark:stroke-indigo-400" stroke-width="2" marker-end="url(#arrow-w5)" />
-    <path d="M 412 110 L 308 110" class="stroke-teal-600 dark:stroke-teal-400" stroke-width="2" marker-end="url(#arrow-w5)" />
+    <path d="M 412 110 L 308 110" class="stroke-teal-600 dark:stroke-teal-400" stroke-width="2" marker-end="url(#arrow-w5-teal)" />
 
     <rect x="420" y="34" width="260" height="106" rx="12" class="fill-teal-50 dark:fill-teal-950/40 stroke-teal-500 dark:stroke-teal-700" stroke-width="1.5" />
     <text x="550" y="60" text-anchor="middle" class="fill-teal-900 dark:fill-teal-200 text-[13px] font-bold">2. Policy Improvement</text>
@@ -79,8 +82,8 @@ $$
   </svg>
 </div>
 
-- **Value Iteration:** $O(|S|^2 |A|)$ per sweep; typically takes many sweeps when $\gamma$ is close to $1$, though policy often stabilizes well before values converge.
-- **Policy Iteration:** Converges in astonishingly few outer steps (often $3\text{–}10$), though exact policy evaluation costs $O(|S|^3)$ via linear solve `(I - gamma * P_pi) V = R_pi` unless approximated by $k$ iterative evaluation sweeps (**Modified Policy Iteration**).
+- **Value Iteration &amp; Stopping Bound:** $O(|S|^2 |A|)$ per sweep; stopping when $\|V_{k+1} - V_k\|_\infty \lt  \epsilon(1-\gamma)/\gamma$ guarantees posterior value error $\|V_{k+1} - V^*\|_\infty \le \frac{\gamma}{1-\gamma}\|V_{k+1}-V_k\|_\infty \lt  \epsilon$ (and greedy policy loss $\|V^{\pi_{k+1}} - V^*\|_\infty \le \frac{2\gamma}{1-\gamma}\|V_{k+1}-V_k\|_\infty$).
+- **Policy Iteration:** Converges in astonishingly few outer steps (often $3\text{–}10$), though exact policy evaluation costs $O(|S|^3)$ via linear solve `(I - gamma * P_pi) V = R_pi` unless approximated by $k$ iterative evaluation sweeps (**Modified Policy Iteration**). Monotonic improvement holds by the **Policy Improvement Theorem**: since $V^\pi(s) \le Q^\pi(s, \pi'(s)) = (T^{\pi'} V^\pi)(s)$ and $T^{\pi'}$ is monotone, induction gives $V^\pi \le T^{\pi'} V^\pi \le (T^{\pi'})^2 V^\pi \le \dots \le V^{\pi'}$.
 
 ---
 
@@ -110,6 +113,7 @@ def value_iteration(
     tol: float = 1e-8,
 ) -> Tuple[Dict[str, float], Dict[str, str]]:
     V = {s: 0.0 for s in states}
+    stop_thresh = tol * (1.0 - gamma) / gamma if gamma > 0.0 else tol
     while True:
         delta = 0.0
         V_next = {}
@@ -121,7 +125,7 @@ def value_iteration(
             V_next[s] = max(q_vals)
             delta = max(delta, abs(V_next[s] - V[s]))
         V = V_next
-        if delta < tol:
+        if delta < stop_thresh:
             break
 
     policy = {}

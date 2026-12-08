@@ -4,7 +4,7 @@ week: 7
 module: 2
 moduleLabel: "Module 2 · MDPs & RL"
 title: "Approximate RL, Games & Midterm"
-aima: "Ch. 22.5 (p. 808), Ch. 18 (sel.)"
+aima: "Ch. 22.4–22.5 (p. 803), Ch. 18.1–18.2 & 18.4 (p. 599)"
 analogy: "Continuous telemetry control loops, oscillation stability, and congestion/bidding games."
 deliverable: "Problem Set 2 · Midterm Assessment"
 status: "Complete B.S. Lecture"
@@ -19,7 +19,7 @@ import Callout from '../../components/Callout.astro';
 import QuickCheck from '../../components/QuickCheck.astro';
 
 <Callout type="aima">
-  **Master:** AIMA 4th US Ed. **Ch. 22.5–22.6** (Generalization / Function Approximation &amp; Policy Search, pp. 808–820). **Selected Reading:** **Ch. 18.1–18.2** (Multi-Agent Decisions, Game Theory &amp; Mechanism Design, pp. 600–626).
+  **Master:** AIMA 4th US Ed. **Ch. 22.4–22.5** (Generalization / Function Approximation &amp; Policy Search, pp. 803–812). **Selected Reading:** **Ch. 18.1–18.2 &amp; 18.4** (Multi-Agent Decisions, Game Theory &amp; Mechanism Design, pp. 599–625, 632+).
 </Callout>
 
 ## 1. Function Approximation &amp; The Deadly Triad
@@ -30,37 +30,69 @@ $$
 \theta \leftarrow \theta + \alpha \Big[r + \gamma \max_{a'} Q_{\theta^-}(s', a') - Q_\theta(s, a)\Big]\nabla_\theta Q_\theta(s, a)
 $$
 
-### The Deadly Triad &amp; DQN Stabilization
-Combining **(1) Function Approximation**, **(2) Bootstrapping**, and **(3) Off-Policy updates** creates instability where weights can diverge to infinity because the Bellman update isn't a contraction under arbitrary feature projections. Deep Q-Networks (**DQN**) stabilize training via two mechanisms:
+### The Deadly Triad, DQN &amp; Double DQN Stabilization
+Combining **(1) Function Approximation**, **(2) Bootstrapping**, and **(3) Off-Policy updates** breaks contraction guarantees under Bellman projections—classic counterexamples (Baird's Star) diverge to infinity. Deep Q-Networks (**DQN**) stabilize regression onto temporal-difference targets by minimizing $L(\theta) = \mathbb{E}\big[(y_t - Q_\theta(s, a))^2\big]$ using two mechanisms:
 1. **Experience Replay Buffer:** Samples randomized mini-batches from past transitions, breaking temporal correlation across consecutive seconds of telemetry.
-2. **Frozen Target Network ($\theta^-$):** Holds Bellman target weights $\theta^-$ fixed across $C$ updates (or Polyak averaging $\theta^- \leftarrow \tau\theta + (1-\tau)\theta^-$), preventing chasing a moving target.
+2. **Frozen Target Network ($\theta^-$) &amp; Double DQN:** Holds target weights $\theta^-$ fixed across $C$ updates (or Polyak averaging $\theta^- \leftarrow \tau\theta + (1-\tau)\theta^-$) to stop chasing a moving target; **Double DQN** further eliminates overestimation bias by decoupling action selection and evaluation: $y_t^{\text{DDQN}} = r + \gamma Q_{\theta^-}\big(s', \arg\max_{a'} Q_\theta(s', a')\big)$.
+
+<div class="not-prose my-5">
+  <svg viewBox="0 0 720 180" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="DQN architecture showing Replay Buffer breaking correlation and frozen target network theta-minus stabilizing Double DQN targets">
+    <defs>
+      <marker id="arrow-w7" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" class="fill-indigo-700 dark:fill-indigo-400" />
+      </marker>
+    </defs>
+    <rect x="20" y="28" width="165" height="120" rx="10" class="fill-slate-50 dark:fill-slate-900 stroke-slate-400 dark:stroke-slate-700" stroke-width="1.5" />
+    <text x="102" y="54" text-anchor="middle" class="fill-slate-900 dark:fill-slate-100 text-[12px] font-bold">Cluster Env</text>
+    <text x="102" y="80" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[11px] font-mono">(s, a, r, s')</text>
+    <text x="102" y="106" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[10px]">Correlated time-series</text>
+
+    <path d="M 191 88 L 224 88" class="stroke-indigo-700 dark:stroke-indigo-400" stroke-width="2" marker-end="url(#arrow-w7)" />
+
+    <rect x="230" y="28" width="190" height="120" rx="10" class="fill-indigo-50 dark:fill-indigo-950/40 stroke-indigo-500 dark:stroke-indigo-700" stroke-width="1.5" />
+    <text x="325" y="54" text-anchor="middle" class="fill-indigo-900 dark:fill-indigo-200 text-[12px] font-bold">Replay Buffer D</text>
+    <text x="325" y="80" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[11px]">i.i.d. mini-batches</text>
+    <text x="325" y="106" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[10px]">Breaks telemetry autocorrelation</text>
+
+    <path d="M 426 88 L 459 88" class="stroke-indigo-700 dark:stroke-indigo-400" stroke-width="2" marker-end="url(#arrow-w7)" />
+
+    <rect x="465" y="22" width="235" height="60" rx="10" class="fill-teal-50 dark:fill-teal-950/40 stroke-teal-500 dark:stroke-teal-700" stroke-width="1.5" />
+    <text x="582" y="45" text-anchor="middle" class="fill-teal-900 dark:fill-teal-200 text-[12px] font-bold">Online Net Q_theta(s, a)</text>
+    <text x="582" y="65" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[10px] font-mono">argmin (y_DDQN - Q_theta)^2</text>
+
+    <rect x="465" y="96" width="235" height="60" rx="10" class="fill-amber-50 dark:fill-amber-950/30 stroke-amber-500 dark:stroke-amber-700" stroke-width="1.5" />
+    <text x="582" y="119" text-anchor="middle" class="fill-amber-900 dark:fill-amber-200 text-[12px] font-bold">Frozen Target Q_theta^-</text>
+    <text x="582" y="139" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[10px]">Sync every C steps (stable targets)</text>
+  </svg>
+</div>
 
 ---
 
-## 2. Policy Gradients: REINFORCE &amp; Baselines
+## 2. Policy Gradients: REINFORCE &amp; Actor-Critic
 
 Instead of deriving discrete actions via $\arg\max_a Q_\theta$, policy-based methods directly parameterize a differentiable policy $\pi_\theta(a \mid s)$ (supporting continuous actions like *set target CPU limit* or *fractional canary weight*).
 
-Using the **log-derivative identity** $\nabla_\theta \pi_\theta(\tau) = \pi_\theta(\tau) \nabla_\theta \ln \pi_\theta(\tau)$, differentiating expected return $J(\theta) = \mathbb{E}_{\tau \sim \pi_\theta}[G(\tau)]$ yields:
+Using trajectory probability $P_\theta(\tau) = P(s_0)\prod_{t=0}^T \pi_\theta(a_t \mid s_t) P(s_{t+1} \mid s_t, a_t)$, taking logs turns dynamics into $\theta$-independent constants: $\nabla_\theta \ln P_\theta(\tau) = \sum_{t=0}^T \nabla_\theta \ln \pi_\theta(a_t \mid s_t)$ — eliminating the unknown transition model $P(s' \mid s, a)$ completely! Weighting each step by discounted return-to-go $G_t = \sum_{k=t}^T \gamma^{k-t} R_{k+1}$ gives **REINFORCE** (note: strictly $\gamma^t$ weights time step $t$ for $\gamma \lt  1$, though undiscounted / steady-state optimization often drops $\gamma^t$ in favor of $\hat{A}_t$):
 
 $$
-\nabla_\theta J(\theta) = \mathbb{E}_{\tau \sim \pi_\theta}\!\left[\sum_{t=0}^T \nabla_\theta \ln \pi_\theta(a_t \mid s_t)\,\big(G_t - b(s_t)\big)\right]
+\nabla_\theta J(\theta) = \mathbb{E}_{\tau \sim \pi_\theta}\!\left[\sum_{t=0}^T \gamma^t\,\nabla_\theta \ln \pi_\theta(a_t \mid s_t)\,\big(G_t - b(s_t)\big)\right]
 $$
+
+In **Advantage Actor-Critic (A2C/PPO intuition)**, a learned critic $V_\phi(s)$ estimates the 1-step TD advantage $\hat{A}_t = r_{t+1} + \gamma V_\phi(s_{t+1}) - V_\phi(s_t)$, updating actor $\theta$ with $\nabla_\theta \ln \pi_\theta(a_t\mid s_t)\,\hat{A}_t$ while training critic $\phi$ to minimize $\frac{1}{2}(r_{t+1} + \gamma V_\phi(s_{t+1}) - V_\phi(s_t))^2$.
 
 <Callout type="proof" title="Proof: State Baselines b(s) Preserve Zero Gradient Bias">
-  For any function $b(s)$ independent of action $a$:
+  For any function $b(s)$ strictly independent of action $a$:
   $$\mathbb{E}_{a \sim \pi_\theta(\cdot \mid s)}\big[\nabla_\theta \ln \pi_\theta(a \mid s)\, b(s)\big] = b(s)\sum_a \pi_\theta(a \mid s)\frac{\nabla_\theta \pi_\theta(a \mid s)}{\pi_\theta(a \mid s)} = b(s)\nabla_\theta \underbrace{\sum_a \pi_\theta(a \mid s)}_{=1} = 0$$
-  Choosing $b(s) \approx V^\pi(s)$ yields **Advantage Actor-Critic (A2C/PPO intuition)**, slashing gradient variance by measuring *how much better* action $a$ performed relative to average state return.
 </Callout>
 
 ---
 
-## 3. Multi-Agent Decision Making &amp; Game Theory (Ch. 18)
+## 3. Multi-Agent Game Theory &amp; Mechanism Design (Ch. 18)
 
-When multiple autoscalers, microservices, or tenants share bandwidth/spot instances, each agent's reward depends on *everyone else's* actions:
-- **Nash Equilibrium:** A joint strategy profile $(s_1^*, \dots, s_k^*)$ where no agent can strictly gain by unilaterally deviating.
-- **Prisoner's Dilemma &amp; Retry Storms:** If every client increases retry aggressiveness under load, individual latency briefly looks safer while collective cluster throughput collapses (**Tragedy of the Commons / Price of Anarchy**).
-- **Mechanism Design (VCG / Second-Price Auctions):** Designing pricing/quota rules so truthful reporting of capacity needs is a **dominant strategy** (truthful spot-instance or GPU cluster scheduling).
+When multiple autoscalers, microservices, or tenants share bandwidth/spot instances, each agent's utility $u_i(s_i, s_{-i})$ depends on peer choices:
+- **Nash Equilibrium:** A joint strategy profile $(s_1^*, \dots, s_k^*)$ (pure or randomized mixed strategy, guaranteed to exist in finite games by Nash's theorem) where no agent gains by unilaterally deviating: $u_i(s_i^*, s_{-i}^*) \ge u_i(s_i, s_{-i}^*)\ \forall i, s_i$.
+- **Retry Storms &amp; Price of Anarchy (PoA):** Even when cooperative backoff minimizes global latency (`(-2, -2)`, total cost $4$), greedy retry spam dominates (`-1 > -2` when peer backs off, `-4 > -5` when peer spams), locking in Pareto-inferior Nash equilibrium **(Spam, Spam)** = `(-4, -4)` with $\text{PoA} = \frac{\max_{s \in \text{NE}} \text{Cost}(s)}{\min_s \text{Cost}(s)} = \frac{8}{4} = 2.0$.
+- **Mechanism Design (Vickrey Auction &amp; VCG):** In a second-price sealed-bid auction with true GPU-quota valuation $v_i$, bidding $b_i = v_i$ is a **weakly dominant strategy**: letting $B_{-i} = \max_{j \neq i} b_j$, overbidding ($b_i \gt  v_i$) only changes the outcome when $v_i \lt  B_{-i} \lt  b_i$, winning at price $B_{-i} \gt  v_i$ (**strict loss**); underbidding ($b_i \lt  v_i$) only loses when $b_i \lt  B_{-i} \lt  v_i$, forfeiting positive surplus $v_i - B_{-i}$. General **VCG** charges each winner the externality imposed on peers (**Clarke pivot rule**), generalizing truthful spot-instance allocation.
 
 ---
 
@@ -81,15 +113,18 @@ When multiple autoscalers, microservices, or tenants share bandwidth/spot instan
 import numpy as np
 
 def reinforce_step(
-    states: np.ndarray,    # (T, D)
-    actions: np.ndarray,   # (T,) integer action indices
-    returns: np.ndarray,   # (T,) discounted returns G_t
-    W: np.ndarray,         # (K, D) linear softmax policy weights
+    states: np.ndarray,           # (T, D)
+    actions: np.ndarray,          # (T,) integer action indices
+    returns: np.ndarray,          # (T,) discounted returns G_t
+    W: np.ndarray,                # (K, D) linear softmax policy weights
+    baseline: float | np.ndarray = 0.0,  # prior-episode mean or critic V(s_t)
+    gamma: float = 1.0,
     lr: float = 0.05,
 ) -> np.ndarray:
-    """Single episodic REINFORCE update with mean-return baseline."""
-    advantages = returns - np.mean(returns)
+    """Single episodic REINFORCE update using an action-independent baseline."""
+    advantages = returns - baseline
     grad_W = np.zeros_like(W)
+    discount = 1.0
     for s, a, adv in zip(states, actions, advantages):
         logits = W @ s
         logits -= np.max(logits)
@@ -97,9 +132,14 @@ def reinforce_step(
         one_hot = np.zeros_like(probs)
         one_hot[a] = 1.0
         # grad log pi(a|s) wrt logits is (one_hot - probs)
-        grad_W += np.outer(one_hot - probs, s) * adv
+        grad_W += discount * np.outer(one_hot - probs, s) * adv
+        discount *= gamma
     return W + lr * grad_W
 ```
+
+<Callout type="systems" title="Midterm Readiness Checklist (Modules 0–2 · Weeks 0–7)">
+  Before taking the timed 100-point [Midterm Exam](/AIFoundations/exams/), verify fluency in: (1) **log-sum-exp &amp; matrix conditioning** ($\kappa_2(X^\top X)$), (2) **A* consistency &amp; AC-3 $O(cd^3)$ proofs**, (3) **Alpha-Beta optimal leaf count &amp; Expectimax affine invariance**, (4) **Bellman contraction &amp; fixed-point solves ($V^* = T^* V^*$)**, (5) **Q-Learning vs. SARSA updates &amp; UCB1 exploration**, and (6) **Deadly Triad, REINFORCE baseline proof, and Nash Price of Anarchy**.
+</Callout>
 
 <Callout type="failure-mode" title="Production Failure Mode: Reward Hacking &amp; Oscillatory Feedback Loops">
   Optimizing a misspecified proxy metric causes **Goodhart's Law / reward hacking**: e.g., an autoscaler rewarded strictly on *p99 latency per request* might learn to reject/drop slow heavy requests or health-check failures early so the surviving requests look fast! Worse, deploying unstabilized off-policy updates in live loops induces delayed oscillation unless policy updates are clipped (TRPO/PPO trust-region style) and verified offline.
@@ -109,6 +149,7 @@ def reinforce_step(
 
 - **UC Berkeley CS 188 — Lecture 14: Deep RL &amp; Approximate RL:** [inst.eecs.berkeley.edu/~cs188](https://inst.eecs.berkeley.edu/~cs188/)
 - **OpenAI Spinning Up — Intro to Policy Optimization:** [spinningup.openai.com/en/latest/spinningup/rl_intro3.html](https://spinningup.openai.com/en/latest/spinningup/rl_intro3.html)
+- **Sutton &amp; Barto (2nd Ed.) — Ch. 9–11 (Approximation &amp; Deadly Triad) &amp; Ch. 13 (Policy Gradients):** [incompleteideas.net/book/the-book-2nd.html](http://incompleteideas.net/book/the-book-2nd.html)
 - **Tim Roughgarden — Algorithmic Game Theory Lectures:** [timroughgarden.org](https://timroughgarden.org/)
 
 <QuickCheck

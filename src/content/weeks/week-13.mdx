@@ -6,7 +6,7 @@ moduleLabel: "Module 5 · Transformers & Agents"
 title: "Attention, Transformers & Inference"
 aima: "Ch. 24 (p. 856) + Vaswani et al."
 analogy: "GPU VRAM capacity planning, PagedAttention, and prefill vs. decode latency SLAs."
-deliverable: "Problem Set 4 · Capstone Check-In"
+deliverable: "Problem Sets 4 & 5 · Capstone Check-In"
 status: "Complete B.S. Lecture"
 objectives:
   - "Derive Causal Scaled Dot-Product Attention and prove why 1/sqrt(d_k) prevents softmax saturation."
@@ -19,7 +19,7 @@ import Callout from '../../components/Callout.astro';
 import QuickCheck from '../../components/QuickCheck.astro';
 
 <Callout type="aima">
-  **Master:** AIMA 4th US Ed. **Ch. 24.4–24.5** (Transformers &amp; Foundation Models, pp. 870–885) paired with **Vaswani et al. (2017)** *Attention Is All You Need*.
+  **Master:** AIMA 4th US Ed. **Ch. 24.4–24.6** (The Transformer Architecture &amp; Pretraining/Transfer Learning, pp. 868–878; note Ch. 25 starts p. 881) paired with **Vaswani et al. (2017)** *Attention Is All You Need*.
 </Callout>
 
 ## 1. Causal Scaled Dot-Product Attention &amp; GQA
@@ -33,7 +33,7 @@ $$
 where $(M_{\text{causal}})_{ij} = 0$ for $j \le i$ and $-\infty$ for $j \gt  i$, guaranteeing autoregressive token $i$ never peeks at future tokens.
 
 ### Proof: Why Scale by $1/\sqrt{d_k}$?
-Suppose $q_i, k_j$ have i.i.d. unit-variance entries ($\mathbb{E}[q_i]=0, \text{Var}(q_i)=1$). Then their dot product $q^\top k = \sum_{m=1}^{d_k} q_m k_m$ has zero mean and variance:
+Suppose vectors $q, k \in \mathbb{R}^{d_k}$ have **mutually independent** components $q_m, k_m$ with zero mean ($\mathbb{E}[q_m]=\mathbb{E}[k_m]=0$) and unit variance ($\text{Var}(q_m)=\text{Var}(k_m)=1$). Then their dot product $q^\top k = \sum_{m=1}^{d_k} q_m k_m$ has zero mean and variance:
 
 $$
 \text{Var}(q^\top k) = \sum_{m=1}^{d_k} \text{Var}(q_m k_m) = \sum_{m=1}^{d_k} \mathbb{E}[q_m^2]\mathbb{E}[k_m^2] = d_k
@@ -41,17 +41,18 @@ $$
 
 Dividing by $\sqrt{d_k}$ restores $\text{Var} = 1$. Without scaling, large $d_k$ pushes dot products into extreme tails where softmax turns near-one-hot and gradients vanish!
 
-### Multi-Head Attention (MHA) &amp; Grouped-Query Attention (GQA)
-Rather than one $d_{\text{model}}$-wide attention, splitting into $h$ heads of dimension $d_h = d_{\text{model}} / h$ lets each head specialize (syntax, long-range coreference, indentation). **GQA** shares $n_{\text{kv}} \lt  h$ Key/Value heads across query groups—slashing KV-cache VRAM by $h / n_{\text{kv}}$ (e.g., $4\times$ or $8\times$) with negligible accuracy loss!
+### Multi-Head Attention (MHA), GQA &amp; Pre-LN Transformer Block
+Rather than one $d_{\text{model}}$-wide attention, splitting into $h$ heads of dimension $d_h = d_{\text{model}} / h$ lets each head specialize (syntax, long-range coreference, indentation). **GQA** shares $n_{\text{kv}} \lt  h$ Key/Value heads across query groups—slashing KV-cache VRAM by $h / n_{\text{kv}}$ (e.g., $4\times$ or $8\times$) with negligible accuracy loss! A modern **Pre-LN Transformer Block** places normalization before each residual sublayer so residual gradient norms flow unimpeded ($x' = x + \text{MHA}(\text{RMSNorm}(x))$, $y = x' + \text{SwiGLU}(\text{RMSNorm}(x'))$ where $\text{SwiGLU}(u) = (u W_1 \odot \text{SiLU}(u W_g)) W_2$). Note that naive dense softmax attention materializes an $O(T^2)$ score matrix in slow HBM; **FlashAttention** tiles $Q, K, V$ inside on-chip SRAM using an **online softmax** rescaling loop to compute exact attention in $O(T)$ HBM memory!
 
 ---
 
 ## 2. Tokenization, RoPE &amp; Post-Training (SFT, LoRA, DPO)
 
-- **BPE Tokenization:** Iteratively merges frequent byte pairs into a compact subword vocabulary (~32k–128k tokens), avoiding out-of-vocabulary unknowns while keeping sequence lengths tight.
-- **RoPE (Rotary Position Embeddings):** Applies a position-dependent 2D rotation matrix $R_{\theta, m}$ to query/key pairs so $(R_{\theta, m} q)^\top (R_{\theta, n} k) = q^\top R_{\theta, n-m} k$ depends purely on **relative offset** $(n - m)$.
+- **BPE Tokenization:** Initializes byte vocabulary and iteratively merges the most frequent adjacent pair up to $V \sim 32\text{k–}128\text{k}$ subwords—minimizing sequence length while avoiding unknown tokens (beware tokenization quirks splitting integers, whitespace, or JSON brackets).
+- **RoPE (Rotary Position Embeddings):** Applies a block-diagonal 2D rotation matrix $R_{\theta_i, m} = \begin{bmatrix} \cos m\theta_i & -\sin m\theta_i \\ \sin m\theta_i & \cos m\theta_i \end{bmatrix}$ ($\theta_i = 10000^{-2i/d_h}$) to query/key pairs so $(R_{\theta, m} q)^\top (R_{\theta, n} k) = q^\top R_{\theta, n-m} k$ depends purely on **relative offset** $(n - m)$ (with frequency scaling/YaRN extending context lengths).
+- **Supervised Fine-Tuning (SFT):** Trains on instruction-response pairs computing cross-entropy **exclusively over assistant response tokens** (masking system/user prompt token targets with `-100`).
 - **LoRA (Low-Rank Adaptation):** Freezes pretrained weight $W_0 \in \mathbb{R}^{d \times k}$ and trains a low-rank update $\Delta W = \frac{\alpha}{r} B A$ ($B \in \mathbb{R}^{d \times r}, A \in \mathbb{R}^{r \times k}, r \ll d$), shrinking trainable weights and optimizer states by $10\text{–}100\times$.
-- **DPO (Direct Preference Optimization):** Aligns a model directly on chosen vs. rejected pairs $(y_w, y_l)$ without a separate reward model or PPO loop:
+- **DPO (Direct Preference Optimization):** Derives from KL-regularized RLHF ($\max_\pi \mathbb{E}[r(x,y)] - \beta D_{\mathrm{KL}}(\pi \,\|\, \pi_{\text{ref}})$), whose closed-form Gibbs solution gives implied reward $r(x,y) = \beta \ln\frac{\pi^*(y\mid x)}{\pi_{\text{ref}}(y\mid x)} + \beta \ln Z(x)$. Substituting $r$ into Bradley-Terry preference likelihood cancels the partition function $Z(x)$ cleanly:
 
 $$
 \mathcal{L}_{\text{DPO}}(\pi_\theta; \pi_{\text{ref}}) = -\mathbb{E}\!\left[\ln \sigma\!\left(\beta \ln\frac{\pi_\theta(y_w \mid x)}{\pi_{\text{ref}}(y_w \mid x)} - \beta \ln\frac{\pi_\theta(y_l \mid x)}{\pi_{\text{ref}}(y_l \mid x)}\right)\right]
@@ -75,23 +76,25 @@ $$
     <line x1="80" y1="142" x2="320" y2="42" class="stroke-indigo-600 dark:stroke-indigo-400" stroke-width="2.5" />
     <line x1="320" y1="42" x2="660" y2="42" class="stroke-teal-600 dark:stroke-teal-400" stroke-width="2.5" />
     <line x1="320" y1="42" x2="320" y2="150" class="stroke-slate-300 dark:stroke-slate-700" stroke-dasharray="4 3" stroke-width="1.2" />
+    <text x="320" y="32" text-anchor="middle" class="fill-indigo-700 dark:fill-indigo-300 text-[10px] font-mono font-bold">Ridge Point</text>
 
     <circle cx="135" cy="119" r="6" class="fill-amber-500" />
-    <text x="148" y="124" class="fill-amber-800 dark:fill-amber-300 text-[11px] font-bold">Decode (B=1): ~1-2 FLOP/B</text>
+    <text x="148" y="124" class="fill-amber-800 dark:fill-amber-300 text-[11px] font-bold">Decode (B=1): ~1-4 FLOP/B</text>
     <text x="148" y="139" class="fill-slate-600 dark:fill-slate-400 text-[10px]">Memory Bandwidth Bound!</text>
 
     <circle cx="510" cy="42" r="6" class="fill-teal-600" />
     <text x="510" y="64" text-anchor="middle" class="fill-teal-800 dark:fill-teal-300 text-[11px] font-bold">Prefill / High-Batch</text>
     <text x="510" y="79" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[10px]">Compute Bound (Tensor Cores)</text>
 
-    <text x="320" y="169" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[11px]">Arithmetic Intensity (FLOPs / Byte loaded from HBM) &rarr; Ridge Point</text>
+    <text x="360" y="169" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[11px]">Arithmetic Intensity (FLOPs / Byte loaded from HBM)</text>
     <text x="24" y="88" text-anchor="middle" transform="rotate(-90 24 88)" class="fill-slate-600 dark:fill-slate-400 text-[11px]">Attainable TFLOP/s</text>
   </svg>
 </div>
 
-### Roofline Arithmetic Intensity ($\text{AI} = \text{FLOPs} / \text{Bytes}_{\text{HBM}}$)
-- **Prefill (Processing prompt of $T=2{,}048$ tokens):** Matrix-matrix `GEMM` reuses every loaded weight across $2{,}048$ tokens ($\text{AI} \gg \text{ridge}$) $\implies$ **Compute Bound**.
-- **Autoregressive Decode ($B=1$):** Generating 1 token loads *all* model weights + entire KV-cache from HBM just to do 1 matrix-vector product ($\text{AI} \approx 1\text{–}2$) $\implies$ **Memory-Bandwidth Bound**! Batching multiple requests (`continuous batching`) + **PagedAttention** (virtual-memory block paging eliminating internal KV fragmentation) + **INT4 weight quantization** directly boost decode throughput.
+### Roofline Arithmetic Intensity ($\text{AI} = \text{FLOPs} / \text{Bytes}_{\text{HBM}}$) &amp; Quantization
+- **Prefill (Processing prompt of $T=2{,}048$ tokens):** Matrix-matrix `GEMM` reuses every loaded weight across tokens ($\text{AI} = \frac{2Td}{b_w(2T + d)} \gg \text{ridge}$) $\implies$ **Compute Bound**.
+- **Autoregressive Decode ($B=1$):** Generating 1 token loads *all* model weights ($b_w$ bytes/weight) + KV cache from HBM to run 1 multiply-add (**2 FLOPs**) per weight ($\text{AI}_{\text{decode}}(B) \approx 2B / b_w$, i.e., `1 FLOP/B` FP16, `4 FLOP/B` INT4 at $B=1$) $\implies$ **Memory-Bandwidth Bound**! Saturated compute throughput requires reaching **critical batch size** $B_{\text{crit}} \approx \frac{b_w}{2}\cdot \text{Ridge}$ via continuous batching + **PagedAttention**.
+- **Quantization (INT8 / INT4):** Affine/symmetric mapping $q = \text{clip}\big(\text{round}(x / s) + z, q_{\min}, q_{\max}\big)$ (with group-wise scales `g=128` and salient-channel protection like AWQ/SmoothQuant) cuts **weight HBM bytes by $\approx 4\times$ vs. FP16/BF16**, accelerating decode directly.
 
 ---
 
@@ -102,7 +105,7 @@ $$
 | GQA ($n_{\text{kv}} \ll h$) | Compressing per-connection state to fit $8\times$ higher request concurrency |
 | PagedAttention | OS virtual memory 4KB paging applied to non-contiguous GPU KV blocks |
 | Decode memory-bandwidth wall | Increasing continuous batch size $B$ until hitting HBM capacity or TTFT SLA |
-| INT4 weight quantization | Cutting HBM bytes transferred per decode token by $4\times$ |
+| INT4 weight quantization | Cutting weight HBM bytes transferred per decode token by $\approx 4\times$ vs. FP16/BF16 |
 
 ---
 
@@ -171,7 +174,7 @@ class CausalMHAWithKVCache(nn.Module):
     {
       prompt: String.raw`Why is single-request autoregressive LLM decoding (generating 1 token per step) memory-bandwidth bound rather than compute bound on modern GPUs?`,
       options: [
-        String.raw`Each generated token loads billions of model weights and KV-cache bytes from HBM while doing only ~1 matrix-vector product per weight, yielding tiny arithmetic intensity.`,
+        String.raw`Each generated token loads billions of model weights and KV-cache bytes from HBM while doing only 1 multiply-add (2 FLOPs) per weight, yielding tiny arithmetic intensity.`,
         String.raw`Softmax runs on the CPU during decoding.`,
         String.raw`Tensor cores only support FP64.`,
       ],

@@ -6,7 +6,7 @@ moduleLabel: "Module 0 · Math Bridge"
 title: "Mathematical Foundations Bridge"
 aima: "Appendix A (p. 1023)"
 analogy: "BLAS/SIMD tensor layouts, floating-point overflow/underflow guards, and telemetry distributions."
-deliverable: "Lab 0: PyTorch & Appendix A Math Self-Check"
+deliverable: "Lab 0: Math, Stability & Jacobian Self-Check"
 status: "Complete B.S. Lecture"
 objectives:
   - "Review vector norms, Cauchy-Schwarz, positive semi-definiteness, eigenvalues/SVD, and matrix condition numbers."
@@ -19,32 +19,32 @@ import Callout from '../../components/Callout.astro';
 import QuickCheck from '../../components/QuickCheck.astro';
 
 <Callout type="aima">
-  **Master:** AIMA 4th US Ed. **Appendix A: Mathematical Background** (pp. 1023–1031) — Sections A.1 (Complexity &amp; $O(\cdot)$), A.2 (Vectors, Matrices, Linear Algebra), and A.3 (Probability Distributions). Skip basic modular arithmetic if familiar; focus on matrix calculus and conditioning.
+  **Master:** AIMA 4th US Ed. **Appendix A: Mathematical Background** (pp. 1023–1029; p. 1030 begins Appendix B) — Sections A.1 (Complexity &amp; $O(\cdot)$), A.2 (Vectors, Matrices, Linear Algebra), and A.3 (Probability Distributions). Because Appendix A omits matrix calculus, KL divergence, and IEEE-754 conditioning, this Week 0 bridge supplies those derivations explicitly.
 </Callout>
 
-## 1. Linear Algebra for Compute &amp; Optimization
+## 1. Linear Algebra, Complexity &amp; Optimization
 
-Every modern AI workload—from Ridge regression on Prometheus telemetry to multi-head attention—executes sequences of inner products, projections, and low-rank decompositions.
+Every modern AI workload—from Ridge regression on Prometheus telemetry to multi-head attention—executes sequences of inner products, projections, and low-rank decompositions across asymptotic bottlenecks we will encounter all semester ($O(b^d)$ search, $O(cd^3)$ AC-3, $O(nd^{w+1})$ Bayes Net inference, and $O(T^2 d)$ attention).
 
 ### Norms, Inner Products &amp; Cauchy-Schwarz
-For vectors $x, y \in \mathbb{R}^d$:
+For vectors $x, y \in \mathbb{R}^d$ and $p \ge 1$:
 
 $$
-\langle x, y \rangle = x^\top y = \sum_{i=1}^d x_i y_i = \|x\|_2 \|y\|_2 \cos\theta, \qquad \|x\|_p = \left(\sum_{i=1}^d |x_i|^p\right)^{1/p}
+\langle x, y \rangle = x^\top y = \sum_{i=1}^d x_i y_i = \|x\|_2 \|y\|_2 \cos\theta, \qquad \|x\|_p = \left(\sum_{i=1}^d |x_i|^p\right)^{1/p}, \qquad \|x\|_\infty = \max_i |x_i|
 $$
 
-By the **Cauchy-Schwarz inequality**, $|x^\top y| \le \|x\|_2 \|y\|_2$ with equality iff $x$ and $y$ are collinear. Cosine similarity $\frac{x^\top y}{\|x\|_2 \|y\|_2}$ drives dense vector retrieval (RAG) because it normalizes out document length magnitude.
+By the **Cauchy-Schwarz inequality**, $|x^\top y| \le \|x\|_2 \|y\|_2$ with equality iff $x$ and $y$ are linearly dependent. For non-zero vectors ($x \neq 0, y \neq 0$), cosine similarity $\frac{x^\top y}{\|x\|_2 \|y\|_2}$ drives dense vector retrieval (RAG) because it normalizes out document length magnitude.
 
 ### Spectral Decomposition, Positive Semi-Definiteness &amp; Conditioning
-A symmetric matrix $A = A^\top \in \mathbb{R}^{d \times d}$ admits real orthogonal eigendecomposition $A = Q \Lambda Q^\top$ ($Q^\top Q = I$). $A$ is **positive semi-definite (PSD)** ($A \succeq 0$) iff $v^\top A v \ge 0$ for all $v \in \mathbb{R}^d$, equivalently all eigenvalues $\lambda_i \ge 0$. Any Gram matrix $X^\top X$ is automatically PSD because $v^\top (X^\top X) v = \|Xv\|_2^2 \ge 0$.
+A symmetric matrix $A = A^\top \in \mathbb{R}^{d \times d}$ admits real orthogonal eigendecomposition $A = Q \Lambda Q^\top$ ($Q^\top Q = I$). $A$ is **positive semi-definite (PSD)** ($A \succeq 0$) iff $v^\top A v \ge 0$ for all $v \in \mathbb{R}^d$ (all $\lambda_i \ge 0$), and **strictly positive definite** ($A \succ 0$) iff $v^\top A v \gt  0$ for all $v \neq 0$ ($\lambda_i \gt  0$). Any Gram matrix $X^\top X$ is automatically PSD because $v^\top (X^\top X) v = \|Xv\|_2^2 \ge 0$.
 
-For any $m \times n$ matrix $M$, the **Singular Value Decomposition (SVD)** factorizes $M = U \Sigma V^\top$ with singular values $\sigma_1 \ge \sigma_2 \ge \dots \ge 0$. The **spectral condition number** measures sensitivity to input noise and gradient ill-conditioning:
+For any $M \in \mathbb{R}^{m \times n}$, the **Singular Value Decomposition (SVD)** factorizes $M = U \Sigma V^\top$ where $U \in \mathbb{R}^{m\times m}$ and $V \in \mathbb{R}^{n\times n}$ are orthogonal and $\Sigma \in \mathbb{R}^{m\times n}$ holds singular values $\sigma_1 \ge \sigma_2 \ge \dots \ge 0$. For invertible $A$, the **spectral condition number** measures worst-case sensitivity to noise (with $\kappa_2(A) = \infty$ if $\sigma_{\min}(A) = 0$):
 
 $$
-\kappa_2(A) = \frac{\sigma_{\max}(A)}{\sigma_{\min}(A)}
+\kappa_2(A) = \frac{\sigma_{\max}(A)}{\sigma_{\min}(A)}, \qquad \kappa_2(X^\top X) = \kappa_2(X)^2
 $$
 
-When $\kappa(X^\top X) \gg 10^6$ (e.g., two nearly identical CPU utilization metrics in a feature matrix), matrix inversion amplifies telemetry noise by $\kappa$, and gradient descent zig-zags violently across narrow valleys.
+Because normal equations square the condition number ($\kappa_2(X^\top X) = \kappa_2(X)^2 \gg 10^6$ on collinear CPU % vs. load-average metrics), naive matrix inversion amplifies relative telemetry noise by up to $\kappa_2(X^\top X)$, and gradient descent zig-zags violently across narrow valleys. Adding $\lambda I$ (**Ridge regression**, $X^\top X + \lambda I$) shifts every eigenvalue $\mu_i \mapsto \mu_i + \lambda \ge \lambda \gt  0$, guaranteeing invertibility and bounding $\kappa_2$ (derivation below).
 
 ---
 
@@ -53,7 +53,7 @@ When $\kappa(X^\top X) \gg 10^6$ (e.g., two nearly identical CPU utilization met
 Let $f: \mathbb{R}^n \to \mathbb{R}$ be scalar-valued and $g: \mathbb{R}^n \to \mathbb{R}^m$ be vector-valued:
 - **Gradient** $\nabla_x f(x) \in \mathbb{R}^n$: column vector of partial derivatives $\left[\frac{\partial f}{\partial x_1}, \dots, \frac{\partial f}{\partial x_n}\right]^\top$, pointing in the direction of steepest ascent.
 - **Jacobian** $J_g(x) \in \mathbb{R}^{m \times n}$: $(J_g)_{ij} = \frac{\partial g_i}{\partial x_j}$.
-- **Hessian** $H_f(x) \in \mathbb{R}^{n \times n}$: $(H_f)_{ij} = \frac{\partial^2 f}{\partial x_i \partial x_j}$. If $H_f \succ 0$ everywhere, $f$ is strictly convex with a unique global minimum.
+- **Hessian** $H_f(x) \in \mathbb{R}^{n \times n}$: $(H_f)_{ij} = \frac{\partial^2 f}{\partial x_i \partial x_j}$. If $H_f(x) \succ 0$ everywhere on a convex domain, $f$ is strictly convex and has **at most one** global minimum (existence additionally requires a stationary point $\nabla f(x^*) = 0$ or coercivity, e.g., strong convexity $H_f \succeq \mu I$ with $\mu \gt  0$ — notice $f(x) = e^x$ has $f''(x) \gt  0$ everywhere yet no finite minimizer).
 
 For a scalar loss $L = f(g(x))$ where $y = g(x) \in \mathbb{R}^m$, the **multivariable chain rule** states:
 
@@ -61,19 +61,19 @@ $$
 \nabla_x L = J_g(x)^\top \nabla_y L
 $$
 
-This transpose-Jacobian product is the exact **Vector-Jacobian Product (VJP)** executed by PyTorch and JAX during reverse-mode backpropagation (Week 12).
+This transpose-Jacobian product is the exact **Vector-Jacobian Product (VJP)** executed by PyTorch and JAX during reverse-mode backpropagation (Week 12). Using standard identities ($\nabla_w (a^\top w) = a$, $\nabla_w (w^\top A w) = 2 A w$ for symmetric $A$), minimizing the Ridge objective $J(w) = \|Xw - y\|_2^2 + \lambda\|w\|_2^2$ directly yields $\nabla_w J = 2 X^\top(Xw - y) + 2\lambda w = 0 \implies \hat{w} = (X^\top X + \lambda I)^{-1} X^\top y$.
 
 ---
 
-## 3. Probability, Expectation &amp; Information Theory
+## 3. Probability, Multivariate Basics &amp; Information Theory
 
-For discrete or continuous random variables $X, Y$:
+For random variables $X, Y$ with $P(Y) \gt  0$ (replacing PMF $P(\cdot)$ by density $p(\cdot)$ in continuous spaces), the **product rule**, **marginalization**, and **Bayes' rule** factor joint beliefs across service graphs ($P(X_{1:n}) = \prod_{i=1}^n P(X_i \mid X_{\lt  i})$). A random vector $X \in \mathbb{R}^d$ with mean $\mu = \mathbb{E}[X]$ has PSD covariance matrix $\Sigma = \mathbb{E}[(X-\mu)(X-\mu)^\top] \succeq 0$ and multivariate Gaussian density $\mathcal{N}(\mu, \Sigma)$:
 
 $$
 P(X \mid Y) = \frac{P(Y \mid X) P(X)}{P(Y)}, \qquad \text{Var}(X) = \mathbb{E}\big[(X - \mathbb{E}[X])^2\big] = \mathbb{E}[X^2] - (\mathbb{E}[X])^2
 $$
 
-**Shannon Entropy**, **Cross-Entropy**, and **KL Divergence** connect information theory directly to ML loss functions:
+**Shannon Entropy**, **Cross-Entropy**, and **KL Divergence** (measured in **nats** with $\ln$, using convention $0\ln 0 = 0$; $D_{\mathrm{KL}} = +\infty$ if any $P(x) \gt  0$ where $Q(x) = 0$) connect information theory directly to ML loss functions:
 
 $$
 H(P) = -\sum_x P(x)\ln P(x), \qquad H(P, Q) = -\sum_x P(x)\ln Q(x) = H(P) + D_{\mathrm{KL}}(P \,\|\, Q)
@@ -83,16 +83,28 @@ $$
 D_{\mathrm{KL}}(P \,\|\, Q) = \sum_x P(x)\ln\frac{P(x)}{Q(x)} \ge 0
 $$
 
-By **Gibbs' inequality** (proven via Jensen's inequality on the strictly concave $\ln$), $D_{\mathrm{KL}}(P \,\|\, Q) = 0$ iff $P = Q$ almost everywhere. Minimizing cross-entropy $H(P_{\text{data}}, Q_\theta)$ with respect to model parameters $\theta$ is mathematically identical to minimizing KL divergence from the empirical data distribution to the model.
+**Gibbs' Inequality Proof (via Jensen's Inequality):** Since $-\ln t$ is strictly convex ($\mathbb{E}[f(T)] \ge f(\mathbb{E}[T])$), $D_{\mathrm{KL}}(P\,\|\,Q) = \sum_{x: P(x) \gt  0} P(x)\big(-\ln \frac{Q(x)}{P(x)}\big) \ge -\ln\big(\sum_x P(x)\frac{Q(x)}{P(x)}\big) = -\ln 1 = 0$, with equality iff $P(x) = Q(x)$ for all $x$. Note that KL divergence is **asymmetric**: $D_{\mathrm{KL}}(P\,\|\,Q) \neq D_{\mathrm{KL}}(Q\,\|\,P)$ in general.
 
 ---
 
-## 4. Numerical Stability: Log-Sum-Exp &amp; IEEE-754 Reality
+## 4. Numerical Stability: Log-Sum-Exp, Cancellation &amp; IEEE-754 Formats
 
-In IEEE-754 `float32`, the maximum representable finite value is $\approx 3.4 \times 10^{38}$ ($e^{89} \approx 4.5 \times 10^{38}$ overflows to `inf`), and `float16` overflows at $65{,}504$ ($e^{11.1}$). Naive softmax or long HMM product chains $\prod_{t=1}^{1000} p_t$ silently collapse to `NaN` or `0.0`.
+| Format | Bits (S / E / M) | Max Finite | Machine $\epsilon$ | AI Systems Usage |
+| :--- | :--- | :--- | :--- | :--- |
+| **`fp64`** | 1 / 11 / 52 | $1.80 \times 10^{308}$ | $2.2 \times 10^{-16}$ | Scientific reference checks &amp; accumulators |
+| **`fp32`** | 1 / 8 / 23 | $3.40 \times 10^{38}$ | $1.19 \times 10^{-7}$ | Optimizer master weights &amp; reductions |
+| **`bf16`** | 1 / 8 / 7 | $3.39 \times 10^{38}$ | $7.81 \times 10^{-3}$ | LLM pre-training/inference (**same exponent range as `fp32`**) |
+| **`fp16`** | 1 / 5 / 10 | $65{,}504$ | $9.77 \times 10^{-4}$ | Fast Tensor Core GEMMs (requires dynamic loss scaling) |
+
+Notice `float16` overflows **above $65{,}504$** ($e^{11.1} \approx 66{,}171$) while `float32` overflows past $3.4 \times 10^{38}$ ($e^{89}$). Equally dangerous is **catastrophic cancellation**: subtracting two nearly equal large floats destroys leading mantissa digits—for example, computing naive variance $\mathbb{E}[X^2] - (\mathbb{E}[X])^2$ on timestamps `1e7 + np.array([1.0, 2.0, 3.0])` in `float32` cancels the $10^{14}$ mean and produces wildly wrong or negative variance, whereas centering $(X - \bar{X})$ (or Welford's pass) preserves full precision. Similarly, use `np.log1p(x)` / `np.expm1(x)` near $x \approx 0$, and balance truncation $O(\varepsilon^2)$ against roundoff $O(\epsilon_{\text{mach}}/\varepsilon)$ when checking analytic gradients via optimal central finite-difference step $\varepsilon^* \sim \epsilon_{\text{mach}}^{1/3} \approx 6 \times 10^{-6}$.
 
 <div class="not-prose my-5">
   <svg viewBox="0 0 720 190" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="Naive exponential overflow versus log-sum-exp shifted stability diagram">
+    <defs>
+      <marker id="arrow-w0" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" class="fill-teal-600 dark:fill-teal-400" />
+      </marker>
+    </defs>
     <rect x="16" y="20" width="320" height="150" rx="10" class="fill-amber-50 dark:fill-amber-950/30 stroke-amber-400 dark:stroke-amber-700" stroke-width="1.5" />
     <text x="32" y="46" class="fill-amber-900 dark:fill-amber-200 text-[13px] font-bold">Naive Space: z = [100.0, 101.0]</text>
     <text x="32" y="72" class="fill-slate-700 dark:fill-slate-300 text-[12px] font-mono">exp(100) = inf  (float32 overflow)</text>
@@ -101,11 +113,6 @@ In IEEE-754 `float32`, the maximum representable finite value is $\approx 3.4 \t
     <text x="32" y="150" class="fill-slate-600 dark:fill-slate-400 text-[11px]">Silent NaN propagates across whole batch</text>
 
     <path d="M 344 95 L 376 95" class="stroke-teal-600 dark:stroke-teal-400" stroke-width="2" marker-end="url(#arrow-w0)" />
-    <defs>
-      <marker id="arrow-w0" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M 0 1 L 10 5 L 0 9 z" class="fill-teal-600 dark:fill-teal-400" />
-      </marker>
-    </defs>
 
     <rect x="384" y="20" width="320" height="150" rx="10" class="fill-teal-50 dark:fill-teal-950/30 stroke-teal-500 dark:stroke-teal-700" stroke-width="1.5" />
     <text x="400" y="46" class="fill-teal-900 dark:fill-teal-200 text-[13px] font-bold">Log-Sum-Exp Shift: m = max(z) = 101.0</text>
@@ -128,7 +135,7 @@ $$
 
 | Mathematical Abstraction | Production Systems Analog |
 | :--- | :--- |
-| Matrix multiply $AB$ ($O(MKN)$) | BLAS `gemm`, cache-line tiling, tensor core utilization |
+| Matrix multiply $AB$ ($O(MKN)$) | BLAS `gemm`, row-major stride cache-line tiling, Tensor Core utilization |
 | Condition number $\kappa(X^\top X)$ | Collinear metrics (CPU % vs. load avg) destabilizing regression |
 | Vector-Jacobian Product $J^\top v$ | Reverse-mode autograd graph traversal in PyTorch/XLA |
 | Log-sum-exp shift | Overflow-free attention scores &amp; HMM forward passes in `fp16`/`bf16` |
@@ -142,21 +149,32 @@ $$
 import numpy as np
 
 def logsumexp(z: np.ndarray, axis: int = -1) -> np.ndarray:
-    m = np.max(z, axis=axis, keepdims=True)
-    return np.squeeze(m, axis=axis) + np.log(np.sum(np.exp(z - m), axis=axis))
+    arr = np.asarray(z, dtype=np.float64)
+    m = np.max(arr, axis=axis, keepdims=True)
+    m_safe = np.where(np.isfinite(m), m, 0.0)
+    with np.errstate(divide="ignore"):
+        res = m_safe + np.log(np.sum(np.exp(arr - m_safe), axis=axis, keepdims=True))
+    return np.squeeze(res, axis=axis)
 
 def stable_softmax(z: np.ndarray, axis: int = -1) -> np.ndarray:
-    lse = np.expand_dims(logsumexp(z, axis=axis), axis=axis)
-    return np.exp(z - lse)
+    arr = np.asarray(z, dtype=np.float64)
+    m = np.max(arr, axis=axis, keepdims=True)
+    m_safe = np.where(np.isfinite(m), m, 0.0)
+    exp = np.exp(arr - m_safe)
+    denom = np.sum(exp, axis=axis, keepdims=True)
+    return np.where(denom > 0.0, exp / np.where(denom > 0.0, denom, 1.0), 0.0)
 
 def finite_diff_jacobian(f, x: np.ndarray, eps: float = 1e-6) -> np.ndarray:
-    """Central-difference Jacobian check to validate analytic gradients."""
-    y0 = np.asarray(f(x), dtype=np.float64)
-    jac = np.zeros((y0.size, x.size), dtype=np.float64)
-    for j in range(x.size):
-        step = np.zeros_like(x, dtype=np.float64)
-        step[j] = eps
-        jac[:, j] = (np.asarray(f(x + step)) - np.asarray(f(x - step))).ravel() / (2.0 * eps)
+    """Central-difference Jacobian check preserving N-D input shape of x."""
+    x0 = np.asarray(x, dtype=np.float64)
+    y0 = np.asarray(f(x0), dtype=np.float64)
+    jac = np.zeros((y0.size, x0.size), dtype=np.float64)
+    for j in range(x0.size):
+        step = np.zeros_like(x0)
+        step.flat[j] = eps
+        f_plus = np.asarray(f(x0 + step), dtype=np.float64).ravel()
+        f_minus = np.asarray(f(x0 - step), dtype=np.float64).ravel()
+        jac[:, j] = (f_plus - f_minus) / (2.0 * eps)
     return jac
 ```
 
@@ -169,7 +187,8 @@ def finite_diff_jacobian(f, x: np.ndarray, eps: float = 1e-6) -> np.ndarray:
 - **MIT OCW 18.06 — Linear Algebra (Gilbert Strang):** [ocw.mit.edu/courses/18-06-linear-algebra-spring-2010](https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010/)
 - **3Blue1Brown — Essence of Linear Algebra &amp; Calculus:** [3blue1brown.com](https://www.3blue1brown.com/)
 - **Stanford CS229 Linear Algebra &amp; Probability Review Notes:** [cs229.stanford.edu](https://cs229.stanford.edu/)
-- **What Every Computer Scientist Should Know About Floating-Point Arithmetic (Goldberg):** Classic IEEE-754 reference for numerical hygiene.
+- **What Every Computer Scientist Should Know About Floating-Point Arithmetic (Goldberg):** [docs.oracle.com IEEE-754 Reference](https://docs.oracle.com/cd/E19957-01/806-3568/ncg_goldberg.html)
+- **Mathematics for Machine Learning (Deisenroth, Faisal &amp; Ong — Free PDF):** [mml-book.github.io](https://mml-book.github.io/)
 
 <QuickCheck
   quizId="w0"
@@ -178,7 +197,7 @@ def finite_diff_jacobian(f, x: np.ndarray, eps: float = 1e-6) -> np.ndarray:
       prompt: String.raw`For a non-zero data matrix \(X \in \mathbb{R}^{n \times d}\) with two linearly dependent feature columns, what happens to the Gram matrix \(X^\top X\)?`,
       options: [
         String.raw`It remains strictly positive definite with \(\kappa = 1\).`,
-        String.raw`It has a zero eigenvalue (\(\lambda_{\min} = 0\)), making \((X^\top X)^{-1}\) singular / undefined.`,
+        String.raw`It has a zero eigenvalue (\(\lambda_{\min} = 0\)), making \(X^\top X\) singular and \((X^\top X)^{-1}\) undefined.`,
         String.raw`Its trace becomes negative.`,
       ],
       answer: 1,

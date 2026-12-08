@@ -18,18 +18,20 @@ import Callout from '../../components/Callout.astro';
 import QuickCheck from '../../components/QuickCheck.astro';
 
 <Callout type="aima">
-  **Master:** AIMA 4th US Ed. **Ch. 12** (Probability axioms, Bayes' rule, joint inference, pp. 385–411) and **Ch. 13.1–13.2** (Bayesian Network syntax, semantics, conditional independence, d-separation, pp. 412–424).
+  **Master:** AIMA 4th US Ed. **Ch. 12** (Probability axioms, Bayes' rule, joint inference, pp. 385–411) and **Ch. 13.1–13.2** (Bayesian Network syntax, semantics, conditional independence, d-separation, pp. 412–426).
 </Callout>
 
-## 1. Compact Joint Factorization via DAGs
+## 1. Probability Foundations &amp; Compact DAG Factorization
 
-A full joint probability table over $N = 30$ binary microservice alerts needs $2^{30} - 1 \approx 1.07 \times 10^9$ floats—impossible to estimate or store. A **Bayesian Network** encodes local conditional independence in a **DAG** where every node $X_i$ is conditionally independent of its non-descendants given its parents $\text{Pa}(X_i)$:
+By **Kolmogorov's axioms** ($0 \le P(\omega) \le 1$, $\sum_\omega P(\omega)=1$) and the **chain rule** $P(X_{1:N}) = \prod_{i=1}^N P(X_i \mid X_{1:i-1})$, any full joint distribution factorizes into sequential conditionals. However, a naive table over $N = 30$ binary microservice alerts requires $2^{30} - 1 \approx 1.07 \times 10^9$ floats—impossible to estimate or store. A **Bayesian Network** encodes local conditional independence in a **DAG** where every node $X_i$ is conditionally independent of its non-descendants given its parents $\text{Pa}(X_i)$:
 
 $$
 P(X_1, \dots, X_N) = \prod_{i=1}^{N} P\big(X_i \mid \text{Pa}(X_i)\big)
 $$
 
-If each service depends on at most $k$ upstream parents, storage drops exponentially from $O(2^N)$ down to **$O(N \cdot 2^k)$**.
+If each service depends on at most $k$ upstream parents, storage drops exponentially from $O(2^N)$ down to **$O(N \cdot 2^k)$**. Why does conditioning block a **fork** ($A \leftarrow C \to B$) yet open a **collider** ($A \to C \leftarrow B$)?
+- **Fork ($A \leftarrow C \to B$):** $P(A, B \mid C) = \frac{P(C)P(A\mid C)P(B\mid C)}{P(C)} = P(A\mid C)P(B\mid C)$, so $A \perp B \mid C$ holds identically.
+- **Collider ($A \to C \leftarrow B$):** Unconditionally, $\sum_c P(A)P(B)P(C=c\mid A, B) = P(A)P(B)$ ($A \perp B$); conditioning on $C=c$ preserves $P(C=c \mid A, B)$, which couples $A$ and $B$ (**explaining away**).
 
 ---
 
@@ -93,7 +95,7 @@ Every node $X_i$ is conditionally independent of the entire remaining network gi
 
 Why co-parents? Because each child is a **collider**! Observing a child opens explaining-away coupling between $X_i$ and its co-parents (`DB_Slow` and `Net_Loss` are coupled once `API_Timeout` or `PagerAlert` fires).
 
-For a service with $k$ independent failure causes $C_1, \dots, C_k$, specifying a $2^k$-row CPT scales poorly; **Noisy-OR** reduces $2^k$ entries down to $k$ failure-inhibition parameters $q_i = P(\neg \text{Effect} \mid C_i = 1)$:
+For a service with $k$ independent failure causes $C_1, \dots, C_k$, specifying a $2^k$-row CPT scales poorly; **Noisy-OR** reduces $2^k$ entries down to $k$ mechanism inhibition parameters $q_i = P(\neg \text{Effect}_i \mid C_i = 1)$ (probability mechanism $i$ fails to trigger absent leak or other causes) plus optional background leak probability $p_{\text{leak}}$ ($k+1$ parameters total):
 
 $$
 P(\text{Effect} = 1 \mid C_{1:k}) = 1 - (1 - p_{\text{leak}})\prod_{i : C_i = 1} q_i
@@ -126,6 +128,8 @@ def is_d_separated(
     observed: Set[str],
 ) -> bool:
     """True iff every undirected path between x and y is blocked given observed."""
+    if x in observed or y in observed:
+        return True
     ancestors_of_obs: Set[str] = set(observed)
     q = deque(observed)
     while q:

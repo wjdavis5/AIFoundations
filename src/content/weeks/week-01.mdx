@@ -49,27 +49,27 @@ A deterministic, fully observable, discrete, static problem reduces to **classic
         <path d="M 0 1 L 10 5 L 0 9 z" class="fill-indigo-700 dark:fill-indigo-400" />
       </marker>
     </defs>
-    <rect x="20" y="30" width="150" height="120" rx="10" class="fill-slate-100 dark:fill-slate-900 stroke-slate-400 dark:stroke-slate-700" stroke-width="1.5" />
-    <text x="38" y="56" class="fill-slate-800 dark:fill-slate-100 text-[12px] font-bold">Explored Set</text>
-    <text x="38" y="80" class="fill-slate-600 dark:fill-slate-400 text-[11px] font-mono">S (g=0)</text>
-    <text x="38" y="100" class="fill-slate-600 dark:fill-slate-400 text-[11px] font-mono">A (g=2)</text>
-    <text x="38" y="130" class="fill-slate-500 dark:fill-slate-400 text-[10px]">Finalized shortest g</text>
+    <rect x="20" y="30" width="215" height="120" rx="10" class="fill-indigo-50 dark:fill-indigo-950/40 stroke-indigo-500 dark:stroke-indigo-600" stroke-width="1.5" />
+    <text x="36" y="56" class="fill-indigo-900 dark:fill-indigo-200 text-[12px] font-bold">1. Frontier (Queue / Heap)</text>
+    <text x="36" y="80" class="fill-slate-700 dark:fill-slate-300 text-[11px] font-mono">FIFO (BFS)  |  LIFO (DFS)</text>
+    <text x="36" y="102" class="fill-slate-700 dark:fill-slate-300 text-[11px] font-mono">Min-Heap by g(n) (UCS)</text>
+    <text x="36" y="130" class="fill-indigo-700 dark:fill-indigo-300 text-[10px] font-semibold">Ordered by path cost g</text>
 
-    <path d="M 175 90 L 225 90" class="stroke-indigo-700 dark:stroke-indigo-400" stroke-width="2" marker-end="url(#arrow-w1)" />
+    <path d="M 241 90 L 279 90" class="stroke-indigo-700 dark:stroke-indigo-400" stroke-width="2" marker-end="url(#arrow-w1)" />
 
-    <rect x="232" y="30" width="220" height="120" rx="10" class="fill-indigo-50 dark:fill-indigo-950/40 stroke-indigo-500 dark:stroke-indigo-600" stroke-width="1.5" />
-    <text x="250" y="56" class="fill-indigo-900 dark:fill-indigo-200 text-[12px] font-bold">Frontier (Queue / Min-Heap)</text>
-    <text x="250" y="80" class="fill-slate-700 dark:fill-slate-300 text-[11px] font-mono">FIFO (BFS)  |  LIFO (DFS)</text>
-    <text x="250" y="102" class="fill-slate-700 dark:fill-slate-300 text-[11px] font-mono">Min-Heap by g(n) (UCS)</text>
-    <text x="250" y="130" class="fill-indigo-700 dark:fill-indigo-300 text-[10px] font-semibold">Pop best candidate &rarr; check Goal!</text>
+    <rect x="285" y="30" width="205" height="120" rx="10" class="fill-teal-50 dark:fill-teal-950/40 stroke-teal-500 dark:stroke-teal-700" stroke-width="1.5" />
+    <text x="302" y="56" class="fill-teal-900 dark:fill-teal-200 text-[12px] font-bold">2. Pop &amp; Goal Test ON POP</text>
+    <text x="302" y="82" class="fill-slate-700 dark:fill-slate-300 text-[11px]">Critical for UCS/A*:</text>
+    <text x="302" y="100" class="fill-slate-700 dark:fill-slate-300 text-[11px]">First generated path to G</text>
+    <text x="302" y="118" class="fill-slate-700 dark:fill-slate-300 text-[11px]">may NOT be shortest path!</text>
 
-    <path d="M 458 90 L 508 90" class="stroke-indigo-700 dark:stroke-indigo-400" stroke-width="2" marker-end="url(#arrow-w1)" />
+    <path d="M 496 90 L 534 90" class="stroke-indigo-700 dark:stroke-indigo-400" stroke-width="2" marker-end="url(#arrow-w1)" />
 
-    <rect x="515" y="30" width="185" height="120" rx="10" class="fill-teal-50 dark:fill-teal-950/40 stroke-teal-500 dark:stroke-teal-700" stroke-width="1.5" />
-    <text x="532" y="56" class="fill-teal-900 dark:fill-teal-200 text-[12px] font-bold">Goal Test ON POP</text>
-    <text x="532" y="82" class="fill-slate-700 dark:fill-slate-300 text-[11px]">Critical for UCS/A*:</text>
-    <text x="532" y="100" class="fill-slate-700 dark:fill-slate-300 text-[11px]">First generated path to G</text>
-    <text x="532" y="118" class="fill-slate-700 dark:fill-slate-300 text-[11px]">may NOT be shortest path!</text>
+    <rect x="540" y="30" width="160" height="120" rx="10" class="fill-slate-100 dark:fill-slate-900 stroke-slate-400 dark:stroke-slate-700" stroke-width="1.5" />
+    <text x="556" y="56" class="fill-slate-800 dark:fill-slate-100 text-[12px] font-bold">3. Explored (Closed)</text>
+    <text x="556" y="80" class="fill-slate-600 dark:fill-slate-400 text-[11px] font-mono">S (g=0)</text>
+    <text x="556" y="100" class="fill-slate-600 dark:fill-slate-400 text-[11px] font-mono">A (g=2)</text>
+    <text x="556" y="130" class="fill-slate-500 dark:fill-slate-400 text-[10px]">Finalized shortest g</text>
   </svg>
 </div>
 
@@ -81,19 +81,25 @@ Let $b$ be the maximum branching factor, $d$ the depth of the shallowest goal, $
 
 | Algorithm | Frontier Policy | Complete? | Optimal? | Time Complexity | Space Complexity |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **BFS** | FIFO queue | Yes ($b \lt  \infty$) | Only if uniform cost | $O(b^d)$ | $O(b^d)$ |
-| **DFS** | LIFO stack | Graph: finite $V$; Tree: No | No | $O(b^m)$ | Tree: $O(bm)$ |
+| **BFS** | FIFO queue | Yes ($b \lt  \infty$) | Only if uniform cost | $O(b^d)$ (early goal test; $O(b^{d+1})$ on pop) | $O(b^d)$ |
+| **DFS** | LIFO stack | Graph: finite $V$; Tree: No | No | $O(b^m)$ | Tree: $O(bm)$; Graph: $O(\|V\|)$ |
 | **IDS** | Iterative depth-limited DFS | Yes ($b \lt  \infty$) | Only if uniform cost | $O(b^d)$ | **$O(bd)$** |
 | **UCS** | Min-heap on $g(n)$ | Yes ($c \ge \varepsilon \gt  0$) | **Yes** | $O(b^{1 + \lfloor C^*/\varepsilon \rfloor})$ | $O(b^{1 + \lfloor C^*/\varepsilon \rfloor})$ |
+| **Bidirectional** | Dual BFS / UCS frontiers | Yes | Yes (if step-cost balanced) | $O(b^{d/2})$ | $O(b^{d/2})$ |
 
 ### Why Iterative Deepening Is Asymptotically Free
-IDS re-runs depth-limited search for depths $0, 1, \dots, d$. Total expansions equal:
+IDS re-runs depth-limited search for depths $0, 1, \dots, d$. Total **generated** nodes equal:
 
 $$
 N_{\text{IDS}} = \sum_{k=0}^{d} (d + 1 - k) b^k \approx b^d \left(\frac{b}{b-1}\right)^2
 $$
 
-For $b = 10$, IDS expands only $\approx 1.23 \times$ the nodes of BFS while cutting RAM from $O(b^d)$ down to $O(bd)$—eliminating frontier OOM crashes on deep unweighted state spaces.
+Relative to bottom-layer leaves $b^d$ alone, $(10/9)^2 \approx 1.2346$. However, BFS itself generates $N_{\text{BFS}} = \sum_{k=0}^d b^k \approx b^d \left(\frac{b}{b-1}\right)$, so for $b = 10$ the true IDS-to-BFS overhead ratio is only **$\frac{N_{\text{IDS}}}{N_{\text{BFS}}} \approx \frac{b}{b-1} = \frac{10}{9} \approx 1.111\times$ (~11% extra nodes)** while cutting RAM from $O(b^d)$ down to $O(bd)$—eliminating frontier OOM crashes on deep unweighted state spaces. On unweighted/uniform graphs, **Bidirectional Search** meets in the middle in $O(b^{d/2})$ time and memory.
+
+### Worked Trace: BFS vs. UCS on a 4-Node Weighted Topology
+Suppose edges are $(S, G) = 10$, $(S, A) = 2$, $(A, B) = 1$, $(B, G) = 2$.
+- **BFS** tests neighbors on push (depth 1) and returns 1-hop path $S \to G$ with latency **$10\text{ ms}$** (suboptimal!).
+- **UCS** pops $S(g=0)$, pushes $A(2), G(10)$; pops $A(2)$, pushes $B(3)$; pops $B(3)$, relaxes $G$ to $g=5$; finally pops $G(g=5)$ — returning optimal **$5\text{ ms}$** via $S \to A \to B \to G$.
 
 ### Proof Sketch: Uniform-Cost Search Optimality
 Assume every edge cost $c(u, v) \ge \varepsilon > 0$. Because UCS always pops the frontier node with minimum $g(n)$, and edge additions can only increase $g$:
@@ -118,6 +124,7 @@ Assume every edge cost $c(u, v) \ge \varepsilon > 0$. Because UCS always pops th
 
 ```python
 import heapq
+from itertools import count
 from typing import Dict, Hashable, List, Tuple
 
 Graph = Dict[Hashable, List[Tuple[Hashable, float]]]
@@ -126,13 +133,14 @@ def uniform_cost_search(
     graph: Graph, start: Hashable, goal: Hashable
 ) -> Tuple[float, List[Hashable]]:
     """Optimal shortest path for strictly positive edge costs."""
-    pq: List[Tuple[float, Hashable]] = [(0.0, start)]
+    tie = count()
+    pq: List[Tuple[float, int, Hashable]] = [(0.0, next(tie), start)]
     best_g: Dict[Hashable, float] = {start: 0.0}
     parent: Dict[Hashable, Hashable | None] = {start: None}
     closed: set[Hashable] = set()
 
     while pq:
-        g, u = heapq.heappop(pq)
+        g, _, u = heapq.heappop(pq)
         if u in closed:
             continue
         closed.add(u)
@@ -147,11 +155,13 @@ def uniform_cost_search(
         for v, cost in graph.get(u, []):
             if cost <= 0:
                 raise ValueError(f"Edge ({u}, {v}) must have positive cost; got {cost}")
+            if v in closed:
+                continue
             ng = g + cost
             if ng < best_g.get(v, float("inf")):
                 best_g[v] = ng
                 parent[v] = u
-                heapq.heappush(pq, (ng, v))
+                heapq.heappush(pq, (ng, next(tie), v))
 
     return float("inf"), []
 ```
@@ -192,7 +202,7 @@ def uniform_cost_search(
     {
       prompt: String.raw`If a network graph has a zero-cost cycle \(A \leftrightarrow B\) with \(c = 0\), what property of Uniform-Cost Search can break?`,
       options: [
-        String.raw`Completeness (if negative weights exist) or tie-breaking explosion without an explored set`,
+        String.raw`Loss of completeness in Tree Search (infinite zero-cost cycling) or frontier explosion without an explored set`,
         String.raw`Graph Search memory becomes \(O(1)\)`,
         String.raw`UCS turns into greedy hill climbing`,
       ],

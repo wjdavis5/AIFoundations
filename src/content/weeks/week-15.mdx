@@ -6,7 +6,7 @@ moduleLabel: "Module 5 · Transformers & Agents"
 title: "AI Safety, Governance & Capstone"
 aima: "Ch. 27–28 (p. 981, 1012)"
 analogy: "Production LLM guardrails, blast-radius circuit breakers, and immutable audit trails."
-deliverable: "Problem Set 5 · Capstone & Final Exam"
+deliverable: "Lab 6 Due · Problem Set 6 · Capstone & Final Exam"
 status: "Complete B.S. Lecture"
 objectives:
   - "Threat-model direct and indirect prompt injection (confused deputy problem) and enforce data/instruction boundaries."
@@ -42,61 +42,57 @@ Models deployed in live systems face continuously shifting environments:
 
 | Shift Type | Formal Change | Production Example &amp; Monitoring Signal |
 | :--- | :--- | :--- |
-| **Covariate Shift** | $P(X)$ changes, $P(Y \mid X)$ stays fixed | Traffic mix moves from mobile to API batch clients; detect via **PSI / KL divergence** on inputs |
+| **Covariate Shift** | $P(X)$ changes, $P(Y \mid X)$ stays fixed | Traffic mix shifts from mobile to API batch; monitor $\text{PSI} = \sum_i (A_i - E_i)\ln(A_i / E_i) = D_{\mathrm{KL}}(A \,\|\, E) + D_{\mathrm{KL}}(E \,\|\, A)$ (`<0.10` stable, `0.10–0.25` moderate, `>0.25` alert) |
 | **Label Shift** | $P(Y)$ changes, $P(X \mid Y)$ stays fixed | Outage prevalence spikes $10\times$ during Black Friday; monitor predicted positive rate |
-| **Concept Drift** | $P(Y \mid X)$ itself changes | OS/kernel upgrade alters CPU utilization vs. latency behavior; requires ground-truth eval labels |
+| **Concept Drift** | $P(Y \mid X)$ itself changes | OS/kernel upgrade alters CPU vs. latency mapping; monitor $\text{ECE} = \sum_m \frac{\lvert B_m\rvert}{n}\lvert\text{acc}(B_m)-\text{conf}(B_m)\rvert$ + ground-truth evals |
 
-### Feedback Loops &amp; Reward Hacking
-If a fraud classifier blocks flagged transactions automatically, you never observe ground-truth labels on blocked users (**selective label bias**)—training future models only on surviving traffic. Worse, optimizing proxy metrics triggers **Goodhart's Law**: an RL autoscaler minimizing p99 latency on served requests can learn to drop slow queries intentionally!
+### Alignment Foundations, Feedback Loops &amp; Serving SLAs
+In **AIMA Ch. 27**, alignment failures emerge even without malice: **specification gaming (King Midas problem)** happens when an agent optimizes an imperfect reward proxy (**Goodhart's Law**, e.g., an RL autoscaler shedding slow requests to make p99 look fast!), **selective label bias** hides failures on blocked users, and **corrigibility (Off-Switch Game)** demands uncertain agents defer to human shutdown/rollback rather than disabling monitors. Pair safety controls with explicit production serving SLAs: **TTFT** (Time to First Token), **TPOT / ITL** (Time Per Output Token / inter-token latency), **Goodput** (requests/sec meeting both TTFT and TPOT), and **cost per 1M tokens** budgets.
 
 ---
 
 ## 3. Fairness Tradeoffs &amp; Operational Governance (NIST AI RMF)
 
-When predicting risk scores across groups $A \in \{0, 1\}$ with unequal base rates $P(Y=1 \mid A=0) \neq P(Y=1 \mid A=1)$, **Kleinberg-Mullainathan-Raghavan / Chouldechova impossibility** proves no non-trivial imperfect classifier can simultaneously satisfy:
-1. **Calibration within groups:** $P(Y=1 \mid \hat{p}=p, A=a) = p$
-2. **Equal False Positive Rates** across groups
-3. **Equal False Negative Rates** across groups
+When group base rates differ ($p_0 \neq p_1$ for $p_a = P(Y=1 \mid A=a)$) and predictions contain errors, **Chouldechova (2017)** (binary decisions: PPV, FPR, FNR) and **Kleinberg–Mullainathan–Raghavan (2016)** (risk scores: calibration + positive/negative class balance) prove that no non-trivial imperfect predictor can simultaneously equalize **predictive calibration** ($P(Y=1 \mid \hat{Y}=1, A=a) = \text{PPV}$) and **error rates** ($\text{FPR}, \text{FNR}$), visible algebraically in Chouldechova's identity:
 
-Teams must explicitly choose, document, and audit which fairness criterion matches their domain's real-world harm profile rather than blindly stripping protected attributes (which often still leak via correlated proxy features!).
+$$
+\text{FPR} = \frac{p}{1 - p}\,\frac{1 - \text{PPV}}{\text{PPV}}\,(1 - \text{FNR})
+$$
+
+If $\text{PPV}$, $\text{FPR}$, and $\text{FNR}$ are equal across groups with different $p_a$, the equation forces contradiction. Teams must explicitly document which fairness criterion matches their domain harm profile rather than blindly dropping protected features (which still leak via correlated proxies).
 
 <div class="not-prose my-5">
-  <svg viewBox="0 0 720 175" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="NIST AI Risk Management Framework continuous loop: Govern, Map, Measure, Manage">
+  <svg viewBox="0 0 720 198" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="NIST AI Risk Management Framework continuous loop: cross-cutting Govern guiding Map, Measure, and Manage">
     <defs>
       <marker id="arrow-w15" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
         <path d="M 0 1 L 10 5 L 0 9 z" class="fill-teal-600 dark:fill-teal-400" />
       </marker>
     </defs>
 
-    <rect x="20" y="34" width="150" height="106" rx="10" class="fill-indigo-50 dark:fill-indigo-950/40 stroke-indigo-500" stroke-width="1.5" />
-    <text x="95" y="58" text-anchor="middle" class="fill-indigo-900 dark:fill-indigo-200 text-[12px] font-bold">1. GOVERN</text>
-    <text x="95" y="82" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">RBAC, owners, blast-</text>
-    <text x="95" y="98" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">radius policy, human</text>
-    <text x="95" y="114" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">escalation SLAs</text>
+    <rect x="20" y="14" width="680" height="36" rx="8" class="fill-indigo-50 dark:fill-indigo-950/50 stroke-indigo-500" stroke-width="1.5" />
+    <text x="360" y="36" text-anchor="middle" class="fill-indigo-900 dark:fill-indigo-200 text-[12px] font-bold">GOVERN (Cross-Cutting): RBAC, blast-radius policy, ownership &amp; human escalation SLAs</text>
 
-    <path d="M 176 87 L 198 87" class="stroke-teal-600 dark:stroke-teal-400" stroke-width="2" marker-end="url(#arrow-w15)" />
+    <rect x="20" y="64" width="205" height="92" rx="10" class="fill-slate-50 dark:fill-slate-900 stroke-slate-400 dark:stroke-slate-700" stroke-width="1.5" />
+    <text x="122" y="88" text-anchor="middle" class="fill-slate-900 dark:fill-slate-100 text-[12px] font-bold">1. MAP</text>
+    <text x="122" y="110" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">Threat-model indirect injections,</text>
+    <text x="122" y="126" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">data lineage &amp; failure modes</text>
 
-    <rect x="204" y="34" width="150" height="106" rx="10" class="fill-slate-50 dark:fill-slate-900 stroke-slate-400 dark:stroke-slate-700" stroke-width="1.5" />
-    <text x="279" y="58" text-anchor="middle" class="fill-slate-900 dark:fill-slate-100 text-[12px] font-bold">2. MAP</text>
-    <text x="279" y="82" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">Threat model indirect</text>
-    <text x="279" y="98" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">injections, data lineage,</text>
-    <text x="279" y="114" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">failure modes</text>
+    <path d="M 231 110 L 254 110" class="stroke-teal-600 dark:stroke-teal-400" stroke-width="2" marker-end="url(#arrow-w15)" />
 
-    <path d="M 360 87 L 382 87" class="stroke-teal-600 dark:stroke-teal-400" stroke-width="2" marker-end="url(#arrow-w15)" />
+    <rect x="260" y="64" width="200" height="92" rx="10" class="fill-teal-50 dark:fill-teal-950/40 stroke-teal-500" stroke-width="1.5" />
+    <text x="360" y="88" text-anchor="middle" class="fill-teal-900 dark:fill-teal-200 text-[12px] font-bold">2. MEASURE</text>
+    <text x="360" y="110" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">CI evals, calibration (ECE),</text>
+    <text x="360" y="126" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">PSI drift, TTFT/TPOT SLAs</text>
 
-    <rect x="388" y="34" width="150" height="106" rx="10" class="fill-teal-50 dark:fill-teal-950/40 stroke-teal-500" stroke-width="1.5" />
-    <text x="463" y="58" text-anchor="middle" class="fill-teal-900 dark:fill-teal-200 text-[12px] font-bold">3. MEASURE</text>
-    <text x="463" y="82" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">CI evals, calibration,</text>
-    <text x="463" y="98" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">PSI/KL drift checks,</text>
-    <text x="463" y="114" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">cost &amp; p99 latency</text>
+    <path d="M 466 110 L 489 110" class="stroke-teal-600 dark:stroke-teal-400" stroke-width="2" marker-end="url(#arrow-w15)" />
 
-    <path d="M 544 87 L 566 87" class="stroke-teal-600 dark:stroke-teal-400" stroke-width="2" marker-end="url(#arrow-w15)" />
+    <rect x="495" y="64" width="205" height="92" rx="10" class="fill-amber-50 dark:fill-amber-950/30 stroke-amber-500" stroke-width="1.5" />
+    <text x="597" y="88" text-anchor="middle" class="fill-amber-900 dark:fill-amber-200 text-[12px] font-bold">3. MANAGE</text>
+    <text x="597" y="110" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">Circuit breakers, shadow rollbacks,</text>
+    <text x="597" y="126" text-anchor="middle" class="fill-amber-800 dark:fill-amber-300 text-[10px] font-semibold">immutable audit logs</text>
 
-    <rect x="572" y="34" width="130" height="106" rx="10" class="fill-amber-50 dark:fill-amber-950/30 stroke-amber-500" stroke-width="1.5" />
-    <text x="637" y="58" text-anchor="middle" class="fill-amber-900 dark:fill-amber-200 text-[12px] font-bold">4. MANAGE</text>
-    <text x="637" y="82" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">Circuit breakers,</text>
-    <text x="637" y="98" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">shadow rollbacks,</text>
-    <text x="637" y="114" text-anchor="middle" class="fill-amber-800 dark:fill-amber-300 text-[10px] font-semibold">immutable audit logs</text>
+    <path d="M 597 162 L 597 180 L 122 180 L 122 162" fill="none" class="stroke-teal-600 dark:stroke-teal-400" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#arrow-w15)" />
+    <text x="360" y="175" text-anchor="middle" class="fill-slate-500 dark:fill-slate-400 text-[9.5px] font-mono">continuous post-incident feedback loop</text>
   </svg>
 </div>
 
@@ -121,10 +117,16 @@ from typing import List
 
 def population_stability_index(expected: List[float], actual: List[float], eps: float = 1e-6) -> float:
     """Symmetric KL-style bucket drift metric (PSI > 0.25 signals major covariate shift)."""
+    if len(expected) != len(actual) or not expected:
+        raise ValueError("expected and actual must be non-empty histograms of equal length.")
+    e_sum = sum(expected)
+    a_sum = sum(actual)
+    if e_sum <= 0.0 or a_sum <= 0.0:
+        raise ValueError("Histograms must have strictly positive total mass.")
     psi = 0.0
     for e_i, a_i in zip(expected, actual):
-        e = max(e_i, eps)
-        a = max(a_i, eps)
+        e = max(e_i / e_sum, eps)
+        a = max(a_i / a_sum, eps)
         psi += (a - e) * math.log(a / e)
     return psi
 

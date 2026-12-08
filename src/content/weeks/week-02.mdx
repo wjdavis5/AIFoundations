@@ -4,7 +4,7 @@ week: 2
 module: 1
 moduleLabel: "Module 1 · Search & CSPs"
 title: "Informed & Local Search"
-aima: "Ch. 3.5–3.6 (p. 85), Ch. 4.1 (p. 110)"
+aima: "Ch. 3.5–3.6 (p. 84), Ch. 4.1 (p. 110)"
 analogy: "Latency-aware multi-region anycast routing, bin-packing heuristics, and load shedding."
 deliverable: "Lab 1 Released: Latency-Aware Net Router (A*)"
 status: "Complete B.S. Lecture"
@@ -18,7 +18,7 @@ import Callout from '../../components/Callout.astro';
 import QuickCheck from '../../components/QuickCheck.astro';
 
 <Callout type="aima">
-  **Master:** AIMA 4th US Ed. **Ch. 3.5–3.6** (Best-first, A*, heuristics, IDA*, pp. 85–109) and **Ch. 4.1** (Local Search: Hill Climbing, Simulated Annealing, Beam Search, pp. 110–120).
+  **Master:** AIMA 4th US Ed. **Ch. 3.5–3.6** (Best-first, A*, heuristics, IDA*, pp. 84–109) and **Ch. 4.1** (Local Search: Hill Climbing, Simulated Annealing, Beam Search, pp. 110–118).
 </Callout>
 
 ## 1. A* Evaluation Function, Admissibility &amp; Consistency
@@ -32,7 +32,7 @@ $$
 Two properties govern whether A\* is optimal:
 
 1. **Admissibility:** $0 \le h(n) \le h^*(n)$ for every state $n$, where $h^*(n)$ is the true optimal cost from $n$ to the nearest goal. Never overestimates!
-2. **Consistency (Monotonicity):** $h(G) = 0$ and for every edge $(u, v)$ with cost $c(u, v)$:
+2. **Consistency (Monotonicity):** $h(n) \ge 0$ everywhere, $h(G) = 0$, and for every edge $(u, v)$ with cost $c(u, v)$:
 
 $$
 h(u) \le c(u, v) + h(v)
@@ -54,7 +54,7 @@ Because $f$-contours expand monotonically outward, the **first time A\* Graph Se
 
 ## 2. Heuristic Dominance &amp; Physical Lower Bounds
 
-If $h_2(n) \ge h_1(n)$ everywhere and both are admissible ($h_1 \le h_2 \le h^*$), **$h_2$ dominates $h_1$**: A\* using $h_2$ expands a subset of the nodes expanded by $h_1$ (ignoring tie-breaks), yet remains optimal. If $h_1$ and $h_2$ are both consistent, $h_{\max}(n) = \max(h_1(n), h_2(n))$ is also consistent.
+If $h_2(n) \ge h_1(n)$ everywhere and both are consistent ($h_1 \le h_2 \le h^*$), **$h_2$ dominates $h_1$**: A\* Graph Search using $h_2$ expands a subset of the nodes expanded by $h_1$ (ignoring tie-breaks), yet remains optimal. If $h_1$ and $h_2$ are both consistent, $h_{\max}(n) = \max(h_1(n), h_2(n))$ is also consistent.
 
 In datacenter WAN routing (Lab 1), geographic speed-of-light latency in fiber ($n_{\text{fiber}} \approx 1.47$, $v \approx 204{,}000\text{ km/s}$) yields a physically guaranteed lower bound:
 
@@ -74,7 +74,7 @@ Because no real packet travels faster than light in fiber, $h_{\text{fiber}}$ sa
     <text x="102" y="114" class="fill-slate-700 dark:fill-slate-300 text-[11px] font-bold">S</text>
     <circle cx="285" cy="96" r="5" class="fill-teal-600 dark:fill-teal-400" />
     <text x="278" y="114" class="fill-teal-700 dark:fill-teal-300 text-[11px] font-bold">G</text>
-    <text x="190" y="142" class="fill-slate-500 dark:fill-slate-400 text-[10px]">Expands wasted backward regions</text>
+    <text x="180" y="142" text-anchor="middle" class="fill-slate-500 dark:fill-slate-400 text-[10px]">Expands wasted backward regions</text>
 
     <rect x="380" y="18" width="320" height="140" rx="10" class="fill-teal-50/40 dark:fill-teal-950/20 stroke-teal-500/60 dark:stroke-teal-700" stroke-width="1.5" />
     <text x="396" y="42" class="fill-teal-900 dark:fill-teal-200 text-[12px] font-bold">A* (Consistent h): Focused Ellipses</text>
@@ -90,13 +90,16 @@ Because no real packet travels faster than light in fiber, $h_{\text{fiber}}$ sa
 
 ---
 
-## 3. Local Search: Hill Climbing &amp; Simulated Annealing
+## 3. Memory-Bounded A*, Weighted A* &amp; Local Search
+
+- **IDA\* (Iterative Deepening A\*):** Replaces the $O(b^d)$ priority queue with depth-first search bounded by an $f$-threshold (`next_bound = min(f > bound)` whenever a branch exceeds `bound`), delivering optimal solutions for admissible $h$ in **$O(bd)$** space.
+- **Weighted A\*:** Scores $f_w(n) = g(n) + w \cdot h(n)$ ($w \gt  1$), trading strict optimality for dramatically fewer expansions while guaranteeing bounded suboptimality $g(G) \le w \cdot C^*$.
 
 When only the final configuration matters (e.g., placing 10,000 services onto racks, tuning DB flags) and path history is irrelevant, memory-bounded **Local Search** scales past exponential graphs:
 
 - **Hill Climbing:** Moves greedily to best neighbor; stalls on **local optima**, **ridges**, and **plateaus**.
-- **Simulated Annealing:** Accepts uphill moves $\Delta E = E_{\text{cur}} - E_{\text{next}} \lt  0$ (for minimization, $\Delta = \text{cost}_{\text{next}} - \text{cost}_{\text{cur}} \gt  0$) with probability $p = \exp(-\Delta / T(t))$, cooling temperature $T(t) \to 0$.
-- **Local Beam Search ($k$):** Tracks $k$ active states simultaneously rather than 1, sharing progress across top candidates.
+- **Simulated Annealing:** For minimization, accepts worse moves with $\Delta = \text{cost}_{\text{next}} - \text{cost}_{\text{cur}} \gt  0$ at Boltzmann probability $p = \exp(-\Delta / T(t))$; a sufficiently slow cooling schedule ($T(t) \propto 1/\ln t$) converges in probability to the global optimum.
+- **Local Beam Search ($k$):** Tracks $k$ active states simultaneously rather than 1—crucially sharing best successors globally across the beam (unlike $k$ independent random restarts), with Stochastic Beam Search sampling successors probabilistically to avoid beam collapse.
 
 ---
 
@@ -115,6 +118,7 @@ When only the final configuration matters (e.g., placing 10,000 services onto ra
 
 ```python
 import heapq
+from itertools import count
 from typing import Callable, Dict, Hashable, List, Tuple
 
 Graph = Dict[Hashable, List[Tuple[Hashable, float]]]
@@ -126,14 +130,15 @@ def astar_search(
     h: Callable[[Hashable], float],
 ) -> Tuple[float, List[Hashable], int]:
     """Returns (optimal_cost, path, expanded_count) assuming consistent h."""
-    pq: List[Tuple[float, float, Hashable]] = [(h(start), 0.0, start)]
+    tie = count()
+    pq: List[Tuple[float, int, float, Hashable]] = [(h(start), next(tie), 0.0, start)]
     best_g: Dict[Hashable, float] = {start: 0.0}
     parent: Dict[Hashable, Hashable | None] = {start: None}
     closed: set[Hashable] = set()
     expansions = 0
 
     while pq:
-        _, g, u = heapq.heappop(pq)
+        _, _, g, u = heapq.heappop(pq)
         if u in closed:
             continue
         closed.add(u)
@@ -147,11 +152,15 @@ def astar_search(
             return g, list(reversed(path)), expansions
 
         for v, cost in graph.get(u, []):
+            if cost <= 0:
+                raise ValueError(f"Edge ({u}, {v}) must have positive cost; got {cost}")
+            if v in closed:
+                continue
             ng = g + cost
             if ng < best_g.get(v, float("inf")):
                 best_g[v] = ng
                 parent[v] = u
-                heapq.heappush(pq, (ng + h(v), ng, v))
+                heapq.heappush(pq, (ng + h(v), next(tie), ng, v))
 
     return float("inf"), [], expansions
 ```

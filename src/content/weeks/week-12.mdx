@@ -19,7 +19,7 @@ import Callout from '../../components/Callout.astro';
 import QuickCheck from '../../components/QuickCheck.astro';
 
 <Callout type="aima">
-  **Master:** AIMA 4th US Ed. **Ch. 21.1–21.6** (Feedforward networks, Computation Graphs, Backpropagation, Regularization, CNNs/RNNs, pp. 750–788).
+  **Master:** AIMA 4th US Ed. **Ch. 21.1–21.6** (Feedforward networks, Computation Graphs, Backpropagation, Regularization, pp. 750–774; full Ch. 21 including **21.7–21.8** CNNs/RNNs spans pp. 750–788).
 </Callout>
 
 ## 1. Computation Graphs &amp; Reverse-Mode Autograd
@@ -33,7 +33,9 @@ $$
 \bar{u} = \sum_{v \in \text{Children}(u)} \left(\frac{\partial v}{\partial u}\right)^\top \bar{v}
 $$
 
-Because deep models map $P \sim 10^8\text{–}10^{11}$ parameters to **one** scalar loss $L$, reverse-mode computes *all* parameter gradients $\nabla_\theta L$ in **$O(1)$ backward sweeps** ($\approx 2\times$ forward FLOPs).
+Because deep models map $P \sim 10^8\text{–}10^{11}$ parameters to **one** scalar loss $L$, reverse-mode computes *all* parameter gradients $\nabla_\theta L$ in **$O(1)$ backward sweeps** ($\approx 2\times$ forward FLOPs). Essential batched tensor VJPs given upstream adjoint $\bar{Z} = \frac{\partial L}{\partial Z}$:
+- **Linear** ($Z = XW + \mathbf{1}b^\top$): $\bar{X} = \bar{Z}W^\top$, $\quad \bar{W} = X^\top \bar{Z}$, $\quad \bar{b} = \sum_{i=1}^n \bar{Z}_i$.
+- **ReLU / GELU:** $\bar{x} = \bar{y} \odot \mathbf{1}[x \gt  0]$ (ReLU); fused **Softmax + Cross-Entropy** ($\mathcal{L} = -\frac{1}{n}\sum \ln \hat{y}_{i, c_i}$): $\bar{Z} = \frac{1}{n}(\hat{Y} - Y)$.
 
 <div class="not-prose my-5">
   <svg viewBox="0 0 720 180" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="Computation DAG forward activations cached for reverse-mode gradient accumulation">
@@ -76,18 +78,22 @@ Because deep models map $P \sim 10^8\text{–}10^{11}$ parameters to **one** sca
 
 ---
 
-## 2. Vanishing Gradients, Initialization, Normalization &amp; Residuals
+## 2. Gradient Flow, Normalization, CNNs &amp; Sequence Backbones
 
 Multiplying $D$ layer Jacobians across depth causes variance to explode or vanish exponentially unless each block preserves signal scale:
-1. **Xavier / Kaiming Initialization:** For $z = Wx$ with $n_{\text{in}}$ inputs, $\text{Var}(z) = n_{\text{in}}\text{Var}(W)\text{Var}(x)$. Choosing $\text{Var}(W) = \frac{1}{n_{\text{in}}}$ (Xavier) or $\frac{2}{n_{\text{in}}}$ for ReLU (**Kaiming**, accounting for half-zero kill) preserves unit variance at step 0.
+1. **LeCun, Xavier/Glorot &amp; Kaiming Initialization:** For linear layer $z_i = \sum_{j=1}^{n_{\text{in}}} W_{ij} x_j$ with zero-mean $W$ independent of $x$, $\text{Var}(z_i) = n_{\text{in}}\text{Var}(W_{ij})\mathbb{E}[x_j^2]$:
+   - **LeCun** ($\text{Var}(W) = \frac{1}{n_{\text{in}}}$) preserves forward variance when $\mathbb{E}[x_j]=0$.
+   - **Xavier / Glorot** ($\text{Var}(W) = \frac{2}{n_{\text{in}} + n_{\text{out}}}$) balances forward and backward Jacobian variance for linear/$\tanh$ activations.
+   - **Kaiming / He** ($\text{Var}(W) = \frac{2}{n_{\text{in}}}$) compensates for ReLU killing half the pre-activation distribution ($\mathbb{E}[\text{ReLU}(z_{\text{prev}})^2] = \frac{1}{2}\text{Var}(z_{\text{prev}})$).
 2. **Residual Connections ($y = x + F(x)$):** Differentiating yields $\frac{\partial y}{\partial x} = I + \frac{\partial F}{\partial x}$, giving gradients a direct identity highway back to early layers!
-3. **LayerNorm / RMSNorm:** Normalizes *across features per token* rather than across the batch (like BatchNorm), making sequence/Transformer behavior deterministic regardless of micro-batch size.
+3. **BatchNorm vs. LayerNorm / RMSNorm:** **BatchNorm** normalizes each channel across the mini-batch ($\mu_B, \sigma_B^2$, using EMA running stats during `model.eval()`, failing silently on small micro-batches or train/eval drift). **LayerNorm** ($\frac{x - \mu}{\sqrt{\sigma^2 + \varepsilon}}\gamma + \beta$ across hidden dimension $d$) and **RMSNorm** ($\frac{x}{\text{RMS}(x)}\gamma$, dropping mean-centering) are strictly per-token and deterministic at any batch size.
+4. **CNNs &amp; RNNs (Ch. 21.7–21.8):** **1D/2D Convolutions** enforce local receptive fields and weight sharing (translation equivariance for grid/telemetry streams), while **Recurrent Neural Networks** ($h_t = \tanh(W_{hh} h_{t-1} + W_{xh} x_t)$) backpropagate through time (**BPTT**) multiplying $\prod_{k} \frac{\partial h_k}{\partial h_{k-1}}$—causing vanishing/exploding gradients across long contexts even with **LSTM/GRU** gated highways, motivating parallelizable self-attention in Week 13.
 
 ---
 
-## 3. Optimizers: SGD, Momentum &amp; AdamW
+## 3. Optimizers: SGD, Momentum, AdamW &amp; Training Memory
 
-Adaptive optimizers track exponentially weighted first moment $m_t$ (momentum) and second moment $v_t$ (per-parameter gradient variance):
+Adaptive optimizers track exponentially weighted first moment $m_t$ (momentum) and **uncentered second raw moment** $v_t$ ($\approx \mathbb{E}[g_t^2]$, squared gradient magnitude):
 
 $$
 m_t = \beta_1 m_{t-1} + (1 - \beta_1) g_t, \qquad v_t = \beta_2 v_{t-1} + (1 - \beta_2) g_t^2
@@ -99,7 +105,7 @@ $$
 \theta_t = \theta_{t-1} - \eta \left(\frac{\hat{m}_t}{\sqrt{\hat{v}_t} + \varepsilon} + \lambda \theta_{t-1}\right)
 $$
 
-Why decouple? Standard $L_2$ inside Adam gets shrunk by $\sqrt{\hat{v}_t}$ on parameters with large historical gradients, failing to regularize high-gradient weights cleanly.
+Why decouple? Standard $L_2$ inside Adam gets shrunk by $\sqrt{\hat{v}_t}$ on parameters with large historical gradient magnitudes, failing to regularize high-gradient weights cleanly. In practice, pair **AdamW** with linear warmup + cosine LR decay, global gradient-norm clipping (`clip_grad_norm_` preventing step spikes), and budget **16 bytes/parameter** for mixed-precision AdamW model state ($2\text{B}$ `bf16` weights + $2\text{B}$ grads + $4\text{B}$ `fp32` master + $4\text{B}\, m_t + 4\text{B}\, v_t$) before even counting activation cache!
 
 ---
 
@@ -109,7 +115,7 @@ Why decouple? Standard $L_2$ inside Adam gets shrunk by $\sqrt{\hat{v}_t}$ on pa
 | :--- | :--- |
 | Reverse-mode `grad += ...` | Accumulation (never `=`) when a tensor fans out to multiple consumers |
 | Forward activation cache | Why training uses 4–10$\times$ more GPU VRAM than inference |
-| Gradient checkpointing | Trading ~33% extra forward FLOPs to slash activation VRAM to $O(\sqrt{L})$ |
+| Gradient checkpointing | Trading ~33% extra total training FLOPs (1 extra forward pass per segment) to slash activation VRAM to $O(\sqrt{L})$ |
 | Mixed-precision (`bf16` + `fp32` master) | `bf16` exponent matches `fp32` range (preventing overflow without loss scaling) |
 
 ---
@@ -117,7 +123,6 @@ Why decouple? Standard $L_2$ inside Adam gets shrunk by $\sqrt{\hat{v}_t}$ on pa
 ## 5. Reference Python: Scalar Reverse-Mode Autograd Engine
 
 ```python
-import math
 from typing import Callable, Set, Tuple
 
 class Value:
@@ -137,6 +142,9 @@ class Value:
         out._backward = _backward
         return out
 
+    def __radd__(self, other) -> "Value":
+        return self + other
+
     def __mul__(self, other: "Value") -> "Value":
         other = other if isinstance(other, Value) else Value(other)
         out = Value(self.data * other.data, (self, other))
@@ -145,6 +153,9 @@ class Value:
             other.grad += self.data * out.grad
         out._backward = _backward
         return out
+
+    def __rmul__(self, other) -> "Value":
+        return self * other
 
     def relu(self) -> "Value":
         out = Value(max(0.0, self.data), (self,))
@@ -204,7 +215,7 @@ class Value:
     {
       prompt: String.raw`Why does AdamW decouple weight decay from the adaptive gradient scaling \(\sqrt{\hat{v}_t}\)?`,
       options: [
-        String.raw`In standard Adam with \(L_2\), parameters with large gradient variance get their effective weight decay shrunk by \(1/\sqrt{\hat{v}_t}\), weakening regularization.`,
+        String.raw`In standard Adam with \(L_2\), parameters with large squared gradient scales get their effective weight decay shrunk by \(1/\sqrt{\hat{v}_t}\), weakening regularization.`,
         String.raw`AdamW removes momentum \(m_t\).`,
         String.raw`Decoupling makes the loss non-differentiable.`,
       ],

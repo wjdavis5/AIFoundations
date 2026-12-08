@@ -4,7 +4,7 @@ week: 10
 module: 3
 moduleLabel: "Module 3 · Bayes & HMMs"
 title: "Temporal Models & Decision Theory"
-aima: "Ch. 14 (p. 461), Ch. 16.5–16.6 (p. 545)"
+aima: "Ch. 14 (p. 461), Ch. 16.5–16.6 (p. 544)"
 analogy: "Filtering noisy Prometheus metrics & pricing diagnostic trace probes."
 deliverable: "Problem Set 3 · Capstone Proposal"
 status: "Complete B.S. Lecture"
@@ -18,7 +18,7 @@ import Callout from '../../components/Callout.astro';
 import QuickCheck from '../../components/QuickCheck.astro';
 
 <Callout type="aima">
-  **Master:** AIMA 4th US Ed. **Ch. 14.1–14.5** (Temporal models, HMM Filtering/Smoothing/Viterbi, Kalman &amp; Particle Filtering, pp. 461–496) and **Ch. 16.5–16.6** (Decision Networks &amp; VPI, pp. 545–556).
+  **Master:** AIMA 4th US Ed. **Ch. 14.1–14.5** (Temporal models, HMM Filtering/Smoothing/Viterbi, Kalman &amp; Particle Filtering, DBNs, pp. 461–496) and **Ch. 16.5–16.6** (Decision Networks &amp; VPI, pp. 544–556).
 </Callout>
 
 ## 1. Hidden Markov Models (HMMs): Predict + Observe
@@ -37,12 +37,18 @@ $$
 ### Four Canonical Temporal Queries
 - **Filtering:** $P(X_t \mid e_{1:t})$ — real-time server health right now ($O(|S|^2)$ per tick).
 - **Prediction:** $P(X_{t+k} \mid e_{1:t})$ — rolling forward without new sensors; converges to stationary distribution as $k \to \infty$.
-- **Smoothing (Forward-Backward):** $P(X_k \mid e_{1:t})$ ($k \lt  t$) — post-mortem RCA using future observations as well.
+- **Smoothing (Forward-Backward):** Computes retrospective posterior $P(X_k \mid e_{1:t})$ for $k \lt  t$ by combining forward message $f_{1:k}(x_k) = P(X_k = x_k \mid e_{1:k})$ with a backward likelihood pass $b_{k+1:t}(x_k) = P(e_{k+1:t} \mid X_k = x_k)$:
+$$
+P(X_k = x_k \mid e_{1:t}) = \alpha\, f_{1:k}(x_k)\, b_{k+1:t}(x_k), \qquad b_{k+1:t}(x_k) = \sum_{x_{k+1}} P(e_{k+1} \mid x_{k+1})\, b_{k+2:t}(x_{k+1})\, P(x_{k+1} \mid x_k)
+$$
+with base condition $b_{t+1:t}(x_t) = 1$.
 - **Viterbi Decoding:** $\arg\max_{x_{1:t}} P(x_{1:t} \mid e_{1:t})$ — replaces $\sum_{x_{t-1}}$ with $\max_{x_{t-1}}$ in log-space:
 
 $$
 m_t(x_t) = \ln P(e_t \mid x_t) + \max_{x_{t-1}}\big[\ln P(x_t \mid x_{t-1}) + m_{t-1}(x_{t-1})\big]
 $$
+
+For multi-variable temporal systems ($X_t$ factored into multiple host/queue telemetry nodes), **Dynamic Bayesian Networks (DBNs)** generalize HMMs by repeating a 2-slice DAG template across time.
 
 ---
 
@@ -80,20 +86,24 @@ $$
   </svg>
 </div>
 
-- **Kalman Filter:** Assumes linear Gaussian transitions &amp; observations; exact closed-form update via **Kalman Gain** $K_t = \Sigma_{t|t-1} H^\top (H \Sigma_{t|t-1} H^\top + R)^{-1}$ that automatically balances trust between model prediction and noisy sensor readings.
+- **Kalman Filter (Linear-Gaussian SSM):** Under state transition $x_t = F x_{t-1} + w_t$ ($w_t \sim \mathcal{N}(0, Q)$) and observation $z_t = H x_t + v_t$ ($v_t \sim \mathcal{N}(0, R)$), closed-form Gaussian belief $(\hat{x}, \Sigma)$ alternates:
+  - **Predict:** $\hat{x}_{t|t-1} = F\hat{x}_{t-1|t-1}$, $\quad \Sigma_{t|t-1} = F\Sigma_{t-1|t-1}F^\top + Q$.
+  - **Update:** $K_t = \Sigma_{t|t-1}H^\top (H\Sigma_{t|t-1}H^\top + R)^{-1}$, $\quad \hat{x}_{t|t} = \hat{x}_{t|t-1} + K_t(z_t - H\hat{x}_{t|t-1})$, $\quad \Sigma_{t|t} = (I - K_t H)\Sigma_{t|t-1}$. (In 1D with $F=H=1$, $K_t = \frac{\sigma_{\text{pred}}^2}{\sigma_{\text{pred}}^2 + r}$ trusts sensors when sensor noise $r$ is small and trusts the dynamics model when $r$ is noisy.)
 - **Particle Filter:** Handles non-linear, multimodal, or discrete+continuous hybrid states (like sudden cache eviction cliffs) via weighted Monte Carlo samples.
 
 ---
 
-## 3. Value of Perfect Information (VPI) for Diagnostics
+## 3. Decision Networks &amp; Value of Perfect Information (VPI)
 
-Should an SRE enable expensive distributed full-trace profiling (\$50/hr overhead) before restarting a flaky worker? **VPI** measures the expected utility gain from learning variable $E_j$ *before* committing to action $a$:
+A **Decision Network (Influence Diagram)** augments a Bayesian Network with **decision rectangles** (controllable actions like `Restart` vs. `Drain`) and a **utility diamond** $U(\cdot)$. Evaluating a Decision Network sets evidence, treats the candidate action as a fixed node, runs Bayes Net inference on chance parents of $U$, computes expected utility, and chooses $a^* = \arg\max_a \text{EU}(a \mid e)$.
+
+Should an SRE enable expensive distributed full-trace profiling before acting? **VPI** measures the expected utility gain from learning variable $E_j$ *before* committing to action $a$:
 
 $$
 \text{VPI}(E_j) = \left(\sum_{e_j} P(E_j = e_j \mid e)\,\max_{a}\text{EU}(a \mid e, E_j = e_j)\right) - \max_a \text{EU}(a \mid e) \ge 0
 $$
 
-VPI is strictly **non-negative** (information never hurts a rational agent unless acquiring it incurs side costs) and equals $0$ whenever every possible probe outcome leaves your optimal action unchanged!
+**Proof of Non-Negativity:** Let $a^* = \arg\max_a \text{EU}(a \mid e)$. For every realization $e_j$, $\max_a \text{EU}(a \mid e, e_j) \ge \text{EU}(a^* \mid e, e_j)$. Taking expectation over $P(E_j = e_j \mid e)$ and applying the law of total expectation ($\sum_{e_j} P(e_j \mid e)\text{EU}(a^* \mid e, e_j) = \text{EU}(a^* \mid e)$) proves $\text{VPI}(E_j) \ge 0$ always (and equals $0$ iff the optimal action stays unchanged for all outcomes). Note that VPI is **not additive** across multiple probes ($\text{VPI}(E_1, E_2) \neq \text{VPI}(E_1) + \text{VPI}(E_2)$ whenever signals correlate or complement).
 
 ---
 
@@ -137,6 +147,9 @@ def hmm_forward_filter(
         history.append(belief)
     return history
 
+def _safe_log(p: float) -> float:
+    return math.log(p) if p > 0.0 else float("-inf")
+
 def viterbi_log(
     states: List[str],
     prior: Dict[str, float],
@@ -144,31 +157,34 @@ def viterbi_log(
     emit: Dict[str, Dict[str, float]],
     obs_seq: List[str],
 ) -> Tuple[float, List[str]]:
-    dp = {s: math.log(prior[s]) + math.log(emit[s][obs_seq[0]]) for s in states}
+    if not obs_seq:
+        return 0.0, []
+    dp = {s: _safe_log(prior[s]) + _safe_log(emit[s][obs_seq[0]]) for s in states}
     back: List[Dict[str, str]] = []
     for obs in obs_seq[1:]:
         new_dp: Dict[str, float] = {}
         bp: Dict[str, str] = {}
         for s in states:
             best_prev, best_score = max(
-                ((p, dp[p] + math.log(trans[p][s])) for p in states),
+                ((p, dp[p] + _safe_log(trans[p][s])) for p in states),
                 key=lambda item: item[1],
             )
-            new_dp[s] = best_score + math.log(emit[s][obs])
+            new_dp[s] = best_score + _safe_log(emit[s][obs])
             bp[s] = best_prev
         dp = new_dp
         back.append(bp)
 
     cur = max(states, key=lambda s: dp[s])
+    best_log_prob = dp[cur]
     path = [cur]
     for bp in reversed(back):
         cur = bp[cur]
         path.append(cur)
-    return dp[path[0]], list(reversed(path))
+    return best_log_prob, list(reversed(path))
 ```
 
 <Callout type="failure-mode" title="Production Failure Mode: Particle Impoverishment &amp; Missing Jitter">
-  In a Particle Filter monitoring nearly deterministic state transitions, repeated resampling collapses all $N$ particles onto duplicates of a single lucky trajectory (**particle degeneracy**). When the real server suddenly transitions to `Degraded`, zero particles remain near the new state to track it! Always monitor Effective Sample Size $N_{\text{eff}} = 1 / \sum_i w_i^2$, resample only when $N_{\text{eff}} \lt  N/2$, and inject small transition process noise ("roughening") so the hypothesis cloud stays alive.
+  In a Particle Filter monitoring nearly deterministic state transitions, repeated resampling collapses all $N$ particles onto duplicates of a single lucky trajectory (**particle degeneracy**). When the real server suddenly transitions to `Degraded`, zero particles remain near the new state to track it! Always monitor Effective Sample Size $N_{\text{eff}} = 1 / \sum_i \tilde{w}_i^2$ (for **normalized** weights $\tilde{w}_i = w_i / \sum_j w_j$, or equivalently $(\sum w_i)^2 / \sum w_i^2$), resample only when $N_{\text{eff}} \lt  N/2$, and inject small transition process noise ("roughening") so the hypothesis cloud stays alive.
 </Callout>
 
 ## 6. Free Reference Resources

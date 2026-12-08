@@ -18,7 +18,7 @@ import Callout from '../../components/Callout.astro';
 import QuickCheck from '../../components/QuickCheck.astro';
 
 <Callout type="aima">
-  **Master:** AIMA 4th US Ed. **Ch. 5** (Minimax, Alpha-Beta, Stochastic Games, MCTS, pp. 146–179) and **Ch. 16.1–16.3** (Expected Utility Theory, pp. 528–544).
+  **Master:** AIMA 4th US Ed. **Ch. 5** (Minimax, Alpha-Beta, Stochastic Games, MCTS, pp. 146–179) and **Ch. 16.1–16.3, 16.6** (Expected Utility Theory &amp; VPI intro, pp. 528–539, 547).
 </Callout>
 
 ## 1. Minimax &amp; Alpha-Beta Pruning
@@ -57,7 +57,7 @@ With worst move ordering, Alpha-Beta inspects $O(b^m)$ leaves (no savings). With
     <rect x="115" y="74" width="130" height="28" rx="6" class="fill-teal-100 dark:fill-teal-950 stroke-teal-600" stroke-width="1.5" />
     <text x="180" y="92" text-anchor="middle" class="fill-teal-900 dark:fill-teal-200 text-[12px] font-bold">MIN M1 = 2</text>
 
-    <rect x="475" y="74" width="130" height="28" rx="6" class="fill-amber-100 dark:fill-amber-950 stroke-amber-600" stroke-width="1.5" />
+    <rect x="462" y="74" width="156" height="28" rx="6" class="fill-amber-100 dark:fill-amber-950 stroke-amber-600" stroke-width="1.5" />
     <text x="540" y="92" text-anchor="middle" class="fill-amber-900 dark:fill-amber-200 text-[12px] font-bold">MIN M2 (&le;1 &le; alpha)</text>
 
     <text x="90" y="168" text-anchor="middle" class="fill-slate-800 dark:fill-slate-200 text-[12px] font-mono">4</text>
@@ -73,7 +73,7 @@ With worst move ordering, Alpha-Beta inspects $O(b^m)$ leaves (no savings). With
 
 ## 2. Expectimax &amp; Monte Carlo Tree Search (MCTS)
 
-Real infrastructure failures and stochastic workloads aren't malicious adversaries—modeling random packet loss or node reboots with worst-case Minimax yields overly pessimistic paralysis. **Expectimax** replaces `MIN` nodes with expectation `CHANCE` nodes weighted by event probability $P(r \mid s, a)$:
+Real infrastructure failures and stochastic workloads aren't malicious adversaries—modeling random packet loss or node reboots with worst-case Minimax yields overly pessimistic paralysis. **Expectimax** replaces `MIN` nodes with expectation `CHANCE` nodes weighted by transition probability $P(s' \mid s, a)$:
 
 $$
 V_{\text{chance}}(s, a) = \sum_{s'} P(s' \mid s, a) V(s')
@@ -85,17 +85,27 @@ $$
 \text{UCT}(s, a) = \frac{W(s, a)}{N(s, a)} + c\sqrt{\frac{\ln N(s)}{N(s, a)}}
 $$
 
+where $W(s, a)$ is cumulative simulated reward, $N(s, a)$ is child visit count (unvisited children $N(s, a) = 0$ receive $+\infty$ priority), $N(s)$ is parent visits, and $c$ tunes exploration vs. exploitation (note: **quiescence search** and **transposition tables** mitigate shallow depth cutoffs and repeated states).
+
 ---
 
-## 3. Utility Theory &amp; Tail-Risk Engineering (Ch. 16)
+## 3. Utility Theory, Risk &amp; Value of Perfect Information (Ch. 16)
 
-Why doesn't an SRE treat a 1% chance of losing \$1,000,000 the same as a certain \$10,000 cost? Because human and business **utility** $U(\cdot)$ is **concave** in wealth (risk-averse): expected monetary value misses tail-risk catastrophe. Rational decision-making maximizes **Expected Utility**:
+Under the six **von Neumann–Morgenstern axioms** (orderability, transitivity, continuity, substitutability, monotonicity, decomposability), rational preferences are captured by a real **utility function** $U(s)$ and **Maximum Expected Utility (MEU)**:
 
 $$
 a^* = \arg\max_{a} \text{EU}(a \mid e), \qquad \text{EU}(a \mid e) = \sum_{s'} P(s' \mid a, e)\,U(s')
 $$
 
-Notice an important distinction: **Expectimax only makes sense under positive affine utility scaling** ($U' = aU + b, a \gt  0$), whereas Minimax is invariant to *any* strictly monotonic utility transform!
+Risk-averse operators exhibit **concave** utility $U(\cdot)$, where certainty equivalent $\text{CE}(L) = U^{-1}(\text{EU}(L)) \lt  \text{EMV}(L)$ reflects a positive risk premium. Crucially, **Expectimax requires positive affine invariance** ($U' = aU + b, a \gt  0$), whereas Minimax is invariant to *any* strictly monotonic transform!
+
+To price diagnostic telemetry before mutating production state (expanded in Week 10), the **Value of Perfect Information (VPI)** measures the expected gain in MEU from learning exact value $e_j$ of variable $E_j$:
+
+$$
+\text{VPI}_e(E_j) = \left(\sum_{e_j} P(E_j = e_j \mid e)\max_{a} \text{EU}(a \mid e, E_j = e_j)\right) - \max_{a} \text{EU}(a \mid e) \ge 0
+$$
+
+Because averaging $\max$ beats $\max$ of averages (Jensen's inequality / information can never hurt an optimal planner in expectation), $\text{VPI}_e(E_j) \ge 0$ always holds.
 
 ---
 
@@ -113,7 +123,7 @@ Notice an important distinction: **Expectimax only makes sense under positive af
 ## 5. Reference Python: Alpha-Beta Pruning Search
 
 ```python
-from typing import Callable, Iterable, Tuple
+from typing import Callable, Tuple
 
 def alphabeta(
     state,
@@ -125,8 +135,10 @@ def alphabeta(
     result_fn: Callable,
     eval_fn: Callable,
 ) -> Tuple[float, object | None]:
+    if depth == 0:
+        return eval_fn(state), None
     actions = list(actions_fn(state))
-    if depth == 0 or not actions:
+    if not actions:
         return eval_fn(state), None
 
     best_act = None

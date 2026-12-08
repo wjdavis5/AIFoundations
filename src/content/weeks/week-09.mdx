@@ -4,7 +4,7 @@ week: 9
 module: 3
 moduleLabel: "Module 3 · Bayes & HMMs"
 title: "Bayesian Networks II: Inference"
-aima: "Ch. 13.3–13.4 (p. 425)"
+aima: "Ch. 13.3–13.4 (p. 427)"
 analogy: "Automated root-cause analysis from partial or missing incident telemetry."
 deliverable: "Lab 4 Released: Microservice RCA Engine"
 status: "Complete B.S. Lecture"
@@ -18,18 +18,18 @@ import Callout from '../../components/Callout.astro';
 import QuickCheck from '../../components/QuickCheck.astro';
 
 <Callout type="aima">
-  **Master:** AIMA 4th US Ed. **Ch. 13.3–13.4** (Exact Variable Elimination &amp; Approximate Sampling Inference, pp. 425–449).
+  **Master:** AIMA 4th US Ed. **Ch. 13.3–13.4** (Exact Variable Elimination &amp; Approximate Sampling Inference, pp. 427–448).
 </Callout>
 
 ## 1. Exact Inference: Variable Elimination (VE)
 
-Suppose we query $P(Q \mid E = e)$ while marginalizing over hidden variables $H = \{H_1, \dots, H_k\}$. Naive enumeration materializes a $2^{|H|}$ joint table first, then sums. **Variable Elimination** pushes sums inside products using dynamic programming over multi-dimensional **factors** $f(\text{Scope})$:
+Suppose we query $P(Q \mid E = e)$ while marginalizing over hidden variables $H = \{H_1, \dots, H_k\}$. Naive enumeration materializes a $2^{|H|}$ joint table first, then sums. **Variable Elimination** pushes each summation inside as far as possible—past every factor not mentioning that variable—using dynamic programming over multi-dimensional **factors** $f(\text{Scope})$ (with $h_1$ eliminated first at the innermost sum):
 
 $$
-P(Q, E=e) = \sum_{h_1} \dots \sum_{h_k} \prod_{i} f_i(\text{Scope}_i, e) = \sum_{h_1} \left(\prod_{i : h_1 \notin \text{Scope}_i} f_i\right) \sum_{h_2} \dots
+P(Q, E=e) = \sum_{h_k} \dots \sum_{h_2} \left(\prod_{i : h_1 \notin \text{Scope}_i} f_i\right) \sum_{h_1} \left(\prod_{i : h_1 \in \text{Scope}_i} f_i\right)
 $$
 
-Three primitive factor operations power VE:
+Before multiplying, **barren node pruning** can drop any unobserved leaf (neither $Q$, nor in $E$, nor an ancestor of $Q \cup E$) immediately because $\sum_x P(x \mid \text{pa}) = 1$. Three primitive operations power VE:
 1. **Restrict (Evidence Slice):** Fix $E_j = e_j$, shrinking factor dimension before any products run.
 2. **Join (Pointwise Product):** Combine all factors mentioning the next variable $H_j$ to eliminate: $(f_1 \times f_2)(U, V, W) = f_1(U, V) \cdot f_2(V, W)$.
 3. **Eliminate (Sum-Out):** Marginalize $H_j$ out of the joined factor: $(\sum_{h_j} f)(U, W) = \sum_{h_j} f(U, h_j, W)$.
@@ -37,9 +37,9 @@ Three primitive factor operations power VE:
 Finally, **normalize** the remaining factor over $Q$: $P(Q \mid e) = f(Q) / \sum_q f(q)$.
 
 ### Complexity &amp; Induced Treewidth
-Eliminating variable $H_j$ creates a new factor spanning all neighbors of $H_j$ in the moralized interaction graph. The maximum number of variables in any intermediate factor minus 1 is the **induced treewidth $w$**, making VE run in **$O(n \cdot d^{w+1})$** time.
-- On trees/polytrees ($w = 1$): exact inference is **polynomial $O(n d^2)$**!
-- Choosing a bad elimination order (eliminating a high-fan-in hub node first) creates giant intermediate factors; greedy **min-fill** / **min-degree** heuristics avoid blowups, though finding optimal elimination order is NP-complete.
+Eliminating variable $H_j$ creates a new factor spanning all neighbors of $H_j$ in the moralized interaction graph. The maximum number of variables in any intermediate factor minus 1 for elimination order $\pi$ is its **induced width $w_\pi$**, and the graph's **treewidth $w = \min_\pi w_\pi$** bounds optimal VE complexity at **$O(n \cdot d^{w+1})$**:
+- On **directed trees/chains** ($\le 1$ parent per node, $w = 1$): exact inference is **$O(n d^2)$**. On general **polytrees** with max in-degree $k$, moralization marries parents into cliques of size $k+1$ ($w = k$, giving $O(n \cdot d^{k+1})$, linear in input CPT size).
+- Eliminating a high-fan-in hub first yields an induced width $w_\pi \gg w$ (Problem P3.5: $w_\pi = 4$ even when $w = 1$); greedy **min-fill** / **min-degree** heuristics keep intermediate tables tiny.
 
 <div class="not-prose my-5">
   <svg viewBox="0 0 720 170" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="Variable Elimination order pipeline shrinking intermediate factor size">
@@ -86,8 +86,17 @@ When dense service meshes yield large treewidth ($w \ge 25$), exact VE blows out
 | :--- | :--- | :--- |
 | **Prior Sampling** | Sample topologically from $P(X_i \mid \text{pa}(X_i))$ | Unbiased for $P(X)$, cannot condition on evidence alone |
 | **Rejection Sampling** | Sample from prior, discard samples mismatching $E=e$ | **Collapses on rare incidents** ($P(e)=10^{-5} \implies 99.999\%$ wasted!) |
-| **Likelihood Weighting** | Clamp evidence $E=e$, sample non-evidence, weight by $w = \prod_j P(e_j \mid \text{pa}(e_j))$ | Never wastes samples; suffers **weight collapse** if downstream evidence is unlikely given upstream draws |
-| **Gibbs Sampling (MCMC)** | Start with valid state matching $E=e$; iteratively resample each hidden $X_i \sim P(X_i \mid \text{MB}(X_i))$ | Handles downstream evidence cleanly; requires burn-in &amp; can mix slowly across tight deterministic cliques |
+| **Likelihood Weighting** | Clamp $E=e$, sample $H$, weight $w = \prod_j P(e_j \mid \text{pa}(e_j))$ | Unbiased because $Q_{\text{LW}}(h)w(h) = P(h, e)$; suffers **weight collapse** on downstream evidence |
+| **Gibbs Sampling (MCMC)** | Start with state matching $E=e$; iteratively resample hidden $X_i \sim P(X_i \mid \text{MB}(X_i))$ | Handles downstream evidence cleanly; requires **burn-in** &amp; mixing checks |
+
+### Exact Gibbs Step &amp; MCMC Ergonomics
+Each single-variable Gibbs sweep samples from the local **Markov Blanket** factorized strictly over $X_i$ and its children:
+
+$$
+P\big(X_i \mid \text{MB}(X_i)\big) = \alpha \, P\big(X_i \mid \text{Pa}(X_i)\big) \prod_{Y_j \in \text{Ch}(X_i)} P\big(Y_j \mid \text{Pa}(Y_j)\big)
+$$
+
+This transition kernel satisfies **detailed balance** with stationary distribution $P(H \mid E=e)$, provided the Markov chain is **ergodic** (irreducible and aperiodic). Beware: hard deterministic constraints ($0/1$ CPT entries in failover logic) can break irreducibility and trap chains inside disconnected regions unless mixed with block Gibbs or simulated tempering; always discard an initial **burn-in** prefix and monitor chain autocorrelation.
 
 ---
 
@@ -124,6 +133,8 @@ class Factor:
         return Factor(new_vars, new_table)
 
     def sum_out(self, var: str) -> "Factor":
+        if var not in self.vars:
+            return self
         idx = self.vars.index(var)
         new_vars = self.vars[:idx] + self.vars[idx + 1:]
         new_table: Dict[Tuple[int, ...], float] = {}
@@ -142,6 +153,28 @@ def multiply_factors(f1: Factor, f2: Factor) -> Factor:
         k2 = tuple(assign[i] for i in i2)
         new_table[assign] = f1.table[k1] * f2.table[k2]
     return Factor(all_vars, new_table)
+
+def variable_elimination(
+    factors: List[Factor], query_var: str, evidence: Dict[str, int], elim_order: List[str]
+) -> Dict[int, float]:
+    active = [f for f in factors]
+    for ev, val in evidence.items():
+        active = [f.restrict(ev, val) for f in active]
+    for h in elim_order:
+        if h == query_var or h in evidence:
+            continue
+        rel = [f for f in active if h in f.vars]
+        if rel:
+            active = [f for f in active if h not in f.vars]
+            joined = rel[0]
+            for other in rel[1:]:
+                joined = multiply_factors(joined, other)
+            active.append(joined.sum_out(h))
+    res = active[0]
+    for other in active[1:]:
+        res = multiply_factors(res, other)
+    z = res.table[(0,)] + res.table[(1,)]
+    return {0: res.table[(0,)] / z, 1: res.table[(1,)] / z}
 ```
 
 <Callout type="failure-mode" title="Production Failure Mode: Likelihood Weighting Weight Collapse">

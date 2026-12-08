@@ -4,7 +4,7 @@ week: 6
 module: 2
 moduleLabel: "Module 2 · MDPs & RL"
 title: "Model-Free Reinforcement Learning"
-aima: "Ch. 22.1–22.4 (p. 789)"
+aima: "Ch. 22.1–22.3 (p. 789), Ch. 17.3 (p. 581)"
 analogy: "Adaptive canary traffic routing & load-balancing without an explicit traffic model."
 deliverable: "Lab 3 Released: RL Cluster Autoscaler"
 status: "Complete B.S. Lecture"
@@ -18,14 +18,14 @@ import Callout from '../../components/Callout.astro';
 import QuickCheck from '../../components/QuickCheck.astro';
 
 <Callout type="aima">
-  **Master:** AIMA 4th US Ed. **Ch. 22.1–22.4** (Passive RL, Active RL, TD learning, Q-Learning, SARSA, Exploration, pp. 789–808).
+  **Master:** AIMA 4th US Ed. **Ch. 22.1–22.3** (Passive RL, Active RL, TD learning, Q-Learning, SARSA, pp. 789–802) and **Ch. 17.3** (Multi-Armed Bandits &amp; Exploration, p. 581).
 </Callout>
 
 ## 1. From Known MDPs to Model-Free Learning
 
 In production infrastructure, you rarely know exact arrival transition matrices $P(s' \mid s, a)$ upfront. Instead, the controller interacts with the cluster or simulator via experience tuples $(s_t, a_t, r_{t+1}, s_{t+1})$ and updates value estimates directly:
 
-- **Monte Carlo (MC):** Waits until episode end to compute full empirical return $G_t$, updating $V(s_t) \leftarrow V(s_t) + \alpha[G_t - V(s_t)]$. **Zero bias, high variance**, fails in non-episodic (continuing) servers.
+- **Monte Carlo (MC):** Waits until episode end to compute full empirical return $G_t$, updating $V(s_t) \leftarrow V(s_t) + \alpha[G_t - V(s_t)]$ (**first-visit** MC is strictly unbiased; **every-visit** MC is asymptotically unbiased with lower variance). Both have high variance and fail in non-episodic (continuing) servers.
 - **TD(0) Bootstrapping:** Updates immediately after *one* step using the current estimate $V(s_{t+1})$:
 
 $$
@@ -42,36 +42,36 @@ Because estimating $V(s)$ alone isn't enough to choose actions without $P(s' \mi
 
 | Method | Update Rule | Policy Role |
 | :--- | :--- | :--- |
-| **SARSA** (On-policy) | $Q(s,a) \leftarrow Q(s,a) + \alpha\big[r + \gamma Q(s', a') - Q(s,a)\big]$ | Evaluates the *same* $\varepsilon$-greedy behavior policy (including exploration risks) |
+| **SARSA** (On-policy) | $Q(s,a) \leftarrow Q(s,a) + \alpha\big[r + \gamma Q(s', a') - Q(s,a)\big]$ | Evaluates the active $\varepsilon$-greedy behavior policy (converges to $Q^*$ under GLIE where $\varepsilon_t \to 0$) |
 | **Q-Learning** (Off-policy) | $Q(s,a) \leftarrow Q(s,a) + \alpha\big[r + \gamma \max_{a'} Q(s', a') - Q(s,a)\big]$ | Learns $Q^*$ directly regardless of exploratory actions taken |
 
 ### Robbins-Monro Convergence Conditions
-Tabular Q-Learning converges to $Q^*$ with probability 1 iff every $(s, a)$ pair is visited infinitely often and the learning-rate schedule $\alpha_t$ satisfies:
+Tabular Q-Learning is guaranteed to converge to $Q^*$ with probability 1 under bounded rewards ($\gamma \lt  1$) **if** every $(s, a)$ pair is visited infinitely often and the per-pair step-size schedule $\alpha_t(s, a)$ satisfies the stochastic approximation (**Robbins-Monro**) conditions:
 
 $$
-\sum_{t=1}^{\infty} \alpha_t = \infty \quad \text{(updates remain large enough to overcome initial bias)}, \qquad \sum_{t=1}^{\infty} \alpha_t^2 \lt  \infty \quad \text{(variance eventually vanishes)}
+\sum_{t : (s_t, a_t) = (s, a)} \alpha_t(s, a) = \infty \quad \text{(overcome initial bias)}, \qquad \sum_{t : (s_t, a_t) = (s, a)} \alpha_t(s, a)^2 \lt  \infty \quad \text{(variance vanishes)}
 $$
 
-For example, $\alpha_t = 1 / N(s, a)$ satisfies both; a fixed constant $\alpha$ tracks non-stationary drift without strictly converging to zero variance.
+For example, $\alpha_t(s, a) = 1 / N(s, a)$ satisfies both; a fixed constant $\alpha$ tracks non-stationary drift without strictly converging to zero variance.
 
 <div class="not-prose my-5">
-  <svg viewBox="0 0 720 175" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="Cliff-walking safety contrast between SARSA safe margin and Q-Learning optimal cliff-edge policy">
-    <rect x="20" y="20" width="680" height="135" rx="10" class="fill-slate-50 dark:fill-slate-900 stroke-slate-300 dark:stroke-slate-700" stroke-width="1.5" />
+  <svg viewBox="0 0 720 195" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="Cliff-walking safety contrast between SARSA safe margin and Q-Learning optimal cliff-edge policy">
+    <rect x="20" y="20" width="680" height="155" rx="10" class="fill-slate-50 dark:fill-slate-900 stroke-slate-300 dark:stroke-slate-700" stroke-width="1.5" />
     <text x="38" y="44" class="fill-slate-900 dark:fill-slate-100 text-[12px] font-bold">On-Policy Safety vs. Off-Policy Optimality ("Canary Blast-Radius Cliff")</text>
 
-    <rect x="140" y="108" width="440" height="32" rx="4" class="fill-red-100 dark:fill-red-950/60 stroke-red-400 dark:stroke-red-700" stroke-width="1.2" />
-    <text x="360" y="128" text-anchor="middle" class="fill-red-800 dark:fill-red-300 text-[11px] font-bold">OUTAGE CLIFF (SLA Violation Penalty = -100)</text>
+    <rect x="140" y="128" width="440" height="32" rx="4" class="fill-red-100 dark:fill-red-950/60 stroke-red-400 dark:stroke-red-700" stroke-width="1.2" />
+    <text x="360" y="148" text-anchor="middle" class="fill-red-800 dark:fill-red-300 text-[11px] font-bold">OUTAGE CLIFF (SLA Violation Penalty = -100)</text>
 
-    <circle cx="90" cy="124" r="12" class="fill-indigo-600" />
-    <text x="90" y="128" text-anchor="middle" class="fill-white text-[10px] font-bold">Start</text>
-    <circle cx="630" cy="124" r="12" class="fill-teal-600" />
-    <text x="630" y="128" text-anchor="middle" class="fill-white text-[10px] font-bold">Goal</text>
+    <circle cx="90" cy="144" r="12" class="fill-indigo-600" />
+    <text x="90" y="148" text-anchor="middle" class="fill-white text-[10px] font-bold">Start</text>
+    <circle cx="630" cy="144" r="12" class="fill-teal-600" />
+    <text x="630" y="148" text-anchor="middle" class="fill-white text-[10px] font-bold">Goal</text>
 
-    <path d="M 90 112 L 90 94 L 630 94 L 630 112" fill="none" class="stroke-indigo-600 dark:stroke-indigo-400" stroke-width="2.5" stroke-dasharray="5 3" />
-    <text x="360" y="88" text-anchor="middle" class="fill-indigo-700 dark:fill-indigo-300 text-[11px] font-semibold">Q-Learning (Optimal path: hugs edge — assumes epsilon -&gt; 0 later)</text>
+    <path d="M 90 132 L 90 114 L 630 114 L 630 132" fill="none" class="stroke-indigo-600 dark:stroke-indigo-400" stroke-width="2.5" stroke-dasharray="5 3" />
+    <text x="360" y="108" text-anchor="middle" class="fill-indigo-700 dark:fill-indigo-300 text-[11px] font-semibold">Q-Learning (Optimal path: hugs edge — assumes epsilon -&gt; 0 later)</text>
 
-    <path d="M 90 112 L 90 58 L 630 58 L 630 112" fill="none" class="stroke-teal-600 dark:stroke-teal-400" stroke-width="2.5" />
-    <text x="360" y="52" text-anchor="middle" class="fill-teal-700 dark:fill-teal-300 text-[11px] font-semibold">SARSA (Safe online buffer: avoids cliff while exploring live)</text>
+    <path d="M 90 132 L 90 78 L 630 78 L 630 132" fill="none" class="stroke-teal-600 dark:stroke-teal-400" stroke-width="2.5" />
+    <text x="360" y="72" text-anchor="middle" class="fill-teal-700 dark:fill-teal-300 text-[11px] font-semibold">SARSA (Safe online buffer: avoids cliff while exploring live)</text>
   </svg>
 </div>
 
@@ -80,8 +80,8 @@ For example, $\alpha_t = 1 / N(s, a)$ satisfies both; a fixed constant $\alpha$ 
 ## 3. Multi-Armed Bandits &amp; Principled Exploration
 
 In stateless adaptive traffic routing (choosing backend $i \in \{1, \dots, K\}$ per request), greedy exploitation gets stuck on whichever endpoint happened to look lucky on request 1:
-- **$\varepsilon$-greedy:** Uniform random action with probability $\varepsilon$ (wastes exploration equally across terrible backends).
-- **UCB1 (Upper Confidence Bound):** Selects $\arg\max_i \left[\hat{\mu}_i + \sqrt{\frac{2 \ln t}{N_i}}\right]$, achieving $O(\ln T)$ cumulative regret—provably near-optimal!
+- **$\varepsilon$-greedy &amp; Optimistic Initialization:** Uniform random exploration with probability $\varepsilon$ (or initializing $Q_0 \gt  R_{\max}$ to force trying every backend initially).
+- **UCB1 (Upper Confidence Bound):** Pull each arm once ($N_i \ge 1$) for bounded rewards in $[0, 1]$, then select $\arg\max_i \left[\hat{\mu}_i + \sqrt{\frac{2 \ln t}{N_i}}\right]$, achieving $O(\ln T)$ cumulative regret—provably near-optimal!
 - **Thompson Sampling:** Samples $\theta_i \sim \text{Posterior}_i$ (e.g., $\text{Beta}(\alpha_i, \beta_i)$ for Bernoulli success/failure) and picks $\arg\max_i \theta_i$. Naturally handles delayed batch telemetry updates.
 
 ---
@@ -126,7 +126,7 @@ class QLearningAgent:
 ```
 
 <Callout type="failure-mode" title="Production Failure Mode: Maximization Bias &amp; Non-Stationarity">
-  Standard Q-Learning uses $\max_{a'} Q(s', a')$ over noisy empirical estimates; by Jensen's inequality ($\mathbb{E}[\max_a X_a] \ge \max_a \mathbb{E}[X_a]$), random noise creates positive **maximization bias** toward erratic endpoints. **Double Q-Learning** decouples selection from evaluation using two tables ($Q_A, Q_B$). Worse, deploying $\varepsilon$-greedy directly on production traffic can route bursts into unhealthy pods unless gated behind hard circuit breakers.
+  Standard Q-Learning uses $\max_{a'} Q(s', a')$ over noisy empirical estimates; by Jensen's inequality ($\mathbb{E}[\max_a X_a] \ge \max_a \mathbb{E}[X_a]$), random noise creates positive **maximization bias** toward erratic endpoints. **Double Q-Learning** decouples selection from evaluation using two independent tables ($Q_A, Q_B$): pick $a^* = \arg\max_a Q_A(s', a)$ and evaluate $r + \gamma Q_B(s', a^*)$. Worse, deploying $\varepsilon$-greedy directly on production traffic can route bursts into unhealthy pods unless gated behind hard circuit breakers.
 </Callout>
 
 ## 6. Free Reference Resources
