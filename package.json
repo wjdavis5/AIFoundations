@@ -9,7 +9,7 @@
     "dev": "npm run sync-docs && astro dev",
     "build": "npm run sync-docs && astro build && npx pagefind --site dist",
     "preview": "astro preview",
-    "verify": "node scripts/verify-dist.mjs && python scripts/verify-math.py"
+    "verify": "node scripts/verify-dist.mjs && node scripts/verify-simulators.mjs && python scripts/verify-math.py"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "^7.3.10",

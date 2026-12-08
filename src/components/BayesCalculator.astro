@@ -11,9 +11,15 @@ const formulaHtml = renderMathHtml(
     <div>
       <span class="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">Module 3 Sandbox</span>
       <h3 class="text-lg font-bold text-slate-900 dark:text-white">Microservice RCA Bayes Net</h3>
-      <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">DAG: DB_Slow &rarr; API_Timeout &larr; Net_Loss; API_Timeout &rarr; PagerAlert</p>
+      <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Live DAG d-separation &amp; exact Variable Elimination (Example 3)</p>
     </div>
     <button id="reset-bayes" type="button" class="text-xs text-indigo-700 dark:text-indigo-400 hover:underline font-medium">Reset</button>
+  </div>
+
+  <!-- Live DAG Visualizer -->
+  <div class="space-y-1.5">
+    <svg id="bayes-dag-svg" viewBox="0 0 420 120" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950" role="img" aria-label="Microservice RCA Bayesian Network DAG"></svg>
+    <div id="bayes-dsep-badge" class="text-[11px] font-mono text-center font-semibold text-indigo-700 dark:text-indigo-300"></div>
   </div>
 
   <div class="rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 px-3 py-2 text-xs text-slate-700 dark:text-slate-300 overflow-x-auto" set:html={formulaHtml} />
@@ -39,6 +45,7 @@ const formulaHtml = renderMathHtml(
         <select id="in-obs-alert" class="w-full text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5">
           <option value="1" selected>Alert Fired (True)</option>
           <option value="0">No Alert (False)</option>
+          <option value="unknown">Unobserved</option>
         </select>
       </div>
       <div>
@@ -69,6 +76,52 @@ const formulaHtml = renderMathHtml(
     return Math.min(max, Math.max(min, val));
   }
 
+  function renderBayesDag(alertObs: string, netObs: string): void {
+    const svg = document.getElementById('bayes-dag-svg');
+    const badge = document.getElementById('bayes-dsep-badge');
+    if (!svg || !badge) return;
+
+    const netObserved = netObs !== 'unknown';
+    const alertObserved = alertObs !== 'unknown';
+    const netColor = !netObserved
+      ? 'fill-white dark:fill-slate-900 stroke-slate-400 dark:stroke-slate-600'
+      : netObs === '1'
+        ? 'fill-amber-200 dark:fill-amber-900/70 stroke-amber-600'
+        : 'fill-teal-100 dark:fill-teal-950 stroke-teal-600';
+    const alertColor = !alertObserved
+      ? 'fill-white dark:fill-slate-900 stroke-slate-400 dark:stroke-slate-600'
+      : alertObs === '1'
+        ? 'fill-amber-200 dark:fill-amber-900/70 stroke-amber-600'
+        : 'fill-teal-100 dark:fill-teal-950 stroke-teal-600';
+
+    svg.innerHTML = `
+      <defs>
+        <marker id="arrow-bayes" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" class="fill-indigo-600 dark:fill-indigo-400" />
+        </marker>
+      </defs>
+      <line x1="108" y1="36" x2="174" y2="54" class="stroke-indigo-600 dark:stroke-indigo-400" stroke-width="2" marker-end="url(#arrow-bayes)" />
+      <line x1="108" y1="84" x2="174" y2="66" class="stroke-indigo-600 dark:stroke-indigo-400" stroke-width="2" marker-end="url(#arrow-bayes)" />
+      <line x1="266" y1="60" x2="314" y2="60" class="stroke-indigo-600 dark:stroke-indigo-400" stroke-width="2" marker-end="url(#arrow-bayes)" />
+
+      <rect x="16" y="20" width="90" height="30" rx="8" class="fill-indigo-100 dark:fill-indigo-950 stroke-indigo-600" stroke-width="1.5" />
+      <text x="61" y="39" text-anchor="middle" class="fill-indigo-900 dark:fill-indigo-200 text-[11px] font-mono font-bold">DB_Slow?</text>
+
+      <rect x="16" y="70" width="90" height="30" rx="8" class="${netColor}" stroke-width="1.5" />
+      <text x="61" y="89" text-anchor="middle" class="fill-slate-900 dark:fill-slate-100 text-[11px] font-mono font-bold">Net_Loss${netObserved ? '=' + netObs : ''}</text>
+
+      <rect x="176" y="43" width="90" height="34" rx="8" class="fill-slate-100 dark:fill-slate-800 stroke-slate-400 dark:stroke-slate-600" stroke-width="1.5" />
+      <text x="221" y="64" text-anchor="middle" class="fill-slate-800 dark:fill-slate-200 text-[10px] font-mono font-bold">API_Timeout</text>
+
+      <rect x="316" y="43" width="90" height="34" rx="8" class="${alertColor}" stroke-width="1.5" />
+      <text x="361" y="64" text-anchor="middle" class="fill-slate-900 dark:fill-slate-100 text-[10px] font-mono font-bold">Alert${alertObserved ? '=' + alertObs : ''}</text>
+    `;
+
+    badge.textContent = alertObserved
+      ? 'd-sep: Collider API_Timeout is OPEN (descendant Alert observed -> explaining away active)'
+      : 'd-sep: Collider API_Timeout is BLOCKED (DB_Slow and Net_Loss are independent)';
+  }
+
   function computeBayesRCA(): void {
     const dbEl = document.getElementById('in-p-db') as HTMLInputElement | null;
     const netEl = document.getElementById('in-p-net') as HTMLInputElement | null;
@@ -78,8 +131,10 @@ const formulaHtml = renderMathHtml(
 
     const pD = clamp(Number.parseFloat(dbEl.value) || 0.10, 0.01, 0.99);
     const pN = clamp(Number.parseFloat(netEl.value) || 0.05, 0.01, 0.99);
-    const alertVal = Number.parseInt(alertEl.value, 10) === 0 ? 0 : 1;
+    const alertObs = alertEl.value;
     const netObs = obsNetEl.value;
+
+    renderBayesDag(alertObs, netObs);
 
     const valDb = document.getElementById('val-p-db');
     const valNet = document.getElementById('val-p-net');
@@ -90,6 +145,7 @@ const formulaHtml = renderMathHtml(
     const pA1: Record<number, number> = { 1: 0.90, 0: 0.02 };
 
     const netStates = netObs === 'unknown' ? [0, 1] : [Number.parseInt(netObs, 10) === 1 ? 1 : 0];
+    const alertStates = alertObs === 'unknown' ? [0, 1] : [Number.parseInt(alertObs, 10) === 1 ? 1 : 0];
     let jointD1 = 0;
     let jointD0 = 0;
 
@@ -100,8 +156,10 @@ const formulaHtml = renderMathHtml(
         const pn = n === 1 ? pN : 1 - pN;
         for (const t of [0, 1]) {
           const pt = t === 1 ? pT1[`${d},${n}`] : 1 - pT1[`${d},${n}`];
-          const pa = alertVal === 1 ? pA1[t] : 1 - pA1[t];
-          sum += pd * pn * pt * pa;
+          for (const a of alertStates) {
+            const pa = a === 1 ? pA1[t] : 1 - pA1[t];
+            sum += pd * pn * pt * pa;
+          }
         }
       }
       if (d === 1) jointD1 = sum;
@@ -117,9 +175,11 @@ const formulaHtml = renderMathHtml(
     if (outBar) outBar.style.width = `${clamp(post, 0, 100).toFixed(1)}%`;
 
     let note = '';
-    if (netObs === '1' && alertVal === 1) {
+    if (alertObs === 'unknown') {
+      note = 'With no downstream alert evidence, DB_Slow stays equal to its prior regardless of Net_Loss!';
+    } else if (netObs === '1' && alertObs === '1') {
       note = 'Explaining away in action: confirmed Net_Loss explains the alert, lowering posterior P(DB_Slow).';
-    } else if (alertVal === 0) {
+    } else if (alertObs === '0') {
       note = 'No alert fired: absence of evidence strongly drops DB_Slow probability below the prior.';
     } else {
       note = `Prior ${(pD * 100).toFixed(0)}% updated to ${post.toFixed(2)}% via exact Variable Elimination over API_Timeout.`;

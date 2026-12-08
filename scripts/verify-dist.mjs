@@ -11,6 +11,7 @@ const requiredFiles = [
   'examples/index.html',
   'problem-sets/index.html',
   'labs/index.html',
+  'playground/index.html',
   'aima-map/index.html',
   '404.html',
   '.nojekyll',

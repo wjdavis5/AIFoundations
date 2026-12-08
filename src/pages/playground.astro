@@ -1,0 +1,45 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import AStarVisualizer from '../components/visualizers/AStarVisualizer.astro';
+import CspVisualizer from '../components/visualizers/CspVisualizer.astro';
+import MdpVisualizer from '../components/visualizers/MdpVisualizer.astro';
+import ParticleFilterVisualizer from '../components/visualizers/ParticleFilterVisualizer.astro';
+import OptimizerVisualizer from '../components/visualizers/OptimizerVisualizer.astro';
+import AttentionVisualizer from '../components/visualizers/AttentionVisualizer.astro';
+import BayesCalculator from '../components/BayesCalculator.astro';
+import KvCacheCalculator from '../components/KvCacheCalculator.astro';
+---
+
+<BaseLayout title="Algorithm Playground & Visualizers — AI 201-S">
+  <div class="space-y-8">
+    <div class="border-b border-slate-200 dark:border-slate-800 pb-4 space-y-3">
+      <div>
+        <h1 class="text-2xl font-bold text-slate-900 dark:text-white">Interactive Algorithm Playground</h1>
+        <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">
+          Zero-backend, unit-verified browser sandboxes for search, constraint propagation, MDPs, Bayesian inference, particle filtering, gradient optimization, and Transformer attention.
+        </p>
+      </div>
+      <div class="flex flex-wrap gap-1.5 text-xs font-semibold">
+        <a href="#viz-astar" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-indigo-500 transition">1. A* Routing</a>
+        <a href="#viz-csp" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-indigo-500 transition">2. K8s CSP / AC-3</a>
+        <a href="#viz-mdp" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-indigo-500 transition">3. MDP Autoscaler</a>
+        <a href="#viz-pf" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-indigo-500 transition">4. Bayes &amp; Particle Filter</a>
+        <a href="#viz-opt" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-indigo-500 transition">5. Optimizer Landscape</a>
+        <a href="#viz-attn" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-indigo-500 transition">6. Attention &amp; KV Roofline</a>
+      </div>
+    </div>
+
+    <AStarVisualizer />
+    <CspVisualizer />
+    <MdpVisualizer />
+    <ParticleFilterVisualizer />
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <BayesCalculator />
+      <KvCacheCalculator />
+    </div>
+
+    <OptimizerVisualizer />
+    <AttentionVisualizer />
+  </div>
+</BaseLayout>

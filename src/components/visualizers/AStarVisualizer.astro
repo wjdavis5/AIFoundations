@@ -1,0 +1,185 @@
+<section id="viz-astar" class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+    <div>
+      <span class="text-xs font-bold uppercase tracking-wider text-teal-700 dark:text-teal-400">Module 1 · Visualizer 1</span>
+      <h2 class="text-lg font-bold text-slate-900 dark:text-white">A* &amp; Dijkstra Routing Frontier Explorer</h2>
+      <p class="text-xs text-slate-600 dark:text-slate-400">Step through open/closed sets and see how an inconsistent heuristic breaks naive Graph Search.</p>
+    </div>
+    <div class="flex flex-wrap gap-1.5">
+      <button type="button" data-astar-mode="example1-astar" class="astar-mode-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-900 dark:bg-indigo-600 text-white">Ex 1: A* (Consistent)</button>
+      <button type="button" data-astar-mode="example1-ucs" class="astar-mode-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">Ex 1: UCS (h=0)</button>
+      <button type="button" data-astar-mode="p11-inconsistent" class="astar-mode-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">P1.1: Inconsistent Bug</button>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-5 gap-5 items-start">
+    <div class="lg:col-span-3 space-y-3">
+      <svg id="astar-svg" viewBox="0 0 560 220" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950" role="img" aria-label="Interactive A* search graph"></svg>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <button id="astar-prev" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">Prev</button>
+          <button id="astar-next" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-700 hover:bg-teal-600 text-white">Next Step</button>
+          <button id="astar-reset" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-indigo-700 dark:text-indigo-400 hover:underline">Reset</button>
+        </div>
+        <span id="astar-step-label" class="text-xs font-mono text-slate-600 dark:text-slate-400">Step 0</span>
+      </div>
+      <div id="astar-note" class="rounded-lg bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900 px-3.5 py-2.5 text-xs text-slate-800 dark:text-slate-200"></div>
+    </div>
+
+    <div class="lg:col-span-2 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+      <table class="w-full text-xs text-left">
+        <thead class="bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 uppercase">
+          <tr>
+            <th class="px-3 py-2">Node</th>
+            <th class="px-3 py-2 font-mono">g</th>
+            <th class="px-3 py-2 font-mono">h</th>
+            <th class="px-3 py-2 font-mono">f</th>
+            <th class="px-3 py-2">State</th>
+          </tr>
+        </thead>
+        <tbody id="astar-table" class="divide-y divide-slate-200 dark:divide-slate-800 bg-white dark:bg-slate-900"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<script>
+  import { traceAStar, type AStarMode } from '../../lib/simulators';
+
+  const POS_EX1: Record<string, [number, number]> = {
+    S: [55, 110],
+    A: [185, 50],
+    B: [185, 170],
+    C: [345, 50],
+    D: [345, 170],
+    G: [495, 110],
+  };
+  const POS_P11: Record<string, [number, number]> = {
+    S: [75, 110],
+    A: [220, 45],
+    B: [270, 170],
+    G: [475, 110],
+  };
+
+  let curMode: AStarMode = 'example1-astar';
+  let trace = traceAStar(curMode);
+  let stepIdx = 0;
+
+  const svg = document.getElementById('astar-svg');
+  const tbody = document.getElementById('astar-table');
+  const noteEl = document.getElementById('astar-note');
+  const labelEl = document.getElementById('astar-step-label');
+
+  function renderAStar(): void {
+    if (!svg || !tbody || !noteEl || !labelEl) return;
+    const st = trace.steps[stepIdx];
+    const pos = curMode === 'p11-inconsistent' ? POS_P11 : POS_EX1;
+    const pathEdges = new Set<string>();
+    for (let i = 0; i < st.path.length - 1; i++) {
+      pathEdges.add(`${st.path[i]}->${st.path[i + 1]}`);
+    }
+
+    const edgesSvg = trace.edges
+      .map((e) => {
+        const [x1, y1] = pos[e.from];
+        const [x2, y2] = pos[e.to];
+        const isPath = pathEdges.has(`${e.from}->${e.to}`);
+        const mx = (x1 + x2) / 2;
+        const my = (y1 + y2) / 2 - 6;
+        return `
+          <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${
+          isPath ? 'stroke-teal-600 dark:stroke-teal-400' : 'stroke-slate-300 dark:stroke-slate-700'
+        }" stroke-width="${isPath ? 3.5 : 1.8}" />
+          <rect x="${mx - 10}" y="${my - 9}" width="20" height="14" rx="3" class="fill-white dark:fill-slate-900" />
+          <text x="${mx}" y="${my + 2}" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px] font-mono font-bold">${e.cost}</text>
+        `;
+      })
+      .join('');
+
+    const nodesSvg = trace.nodes
+      .map((n) => {
+        const [x, y] = pos[n];
+        const isPopped = st.popped === n;
+        const isClosed = st.closed.includes(n);
+        const isOpen = st.open.includes(n);
+        let fillCls = 'fill-white dark:fill-slate-900 stroke-slate-400 dark:stroke-slate-600';
+        let txtCls = 'fill-slate-800 dark:fill-slate-200';
+        if (isPopped) {
+          fillCls = 'fill-indigo-600 stroke-indigo-800 dark:stroke-indigo-300';
+          txtCls = 'fill-white';
+        } else if (isClosed) {
+          fillCls = 'fill-teal-600 stroke-teal-800 dark:stroke-teal-300';
+          txtCls = 'fill-white';
+        } else if (isOpen) {
+          fillCls = 'fill-amber-200 dark:fill-amber-900/70 stroke-amber-500';
+          txtCls = 'fill-amber-950 dark:fill-amber-100';
+        }
+        return `
+          <g>
+            <circle cx="${x}" cy="${y}" r="20" class="${fillCls}" stroke-width="2" />
+            <text x="${x}" y="${y + 4}" text-anchor="middle" class="${txtCls} text-[12px] font-bold font-mono">${n}</text>
+            <text x="${x}" y="${y + 32}" text-anchor="middle" class="fill-slate-500 dark:fill-slate-400 text-[10px] font-mono">h=${st.hScores[n]}</text>
+          </g>
+        `;
+      })
+      .join('');
+
+    svg.innerHTML = edgesSvg + nodesSvg;
+
+    tbody.innerHTML = trace.nodes
+      .map((n) => {
+        const g = st.gScores[n];
+        const h = st.hScores[n];
+        const f = g !== undefined ? g + h : undefined;
+        let state = 'Unvisited';
+        if (st.popped === n) state = 'Popped';
+        else if (st.closed.includes(n)) state = 'Closed';
+        else if (st.open.includes(n)) state = 'Open';
+        return `
+          <tr>
+            <td class="px-3 py-2 font-mono font-bold text-slate-900 dark:text-white">${n}</td>
+            <td class="px-3 py-2 font-mono">${g !== undefined ? g : '∞'}</td>
+            <td class="px-3 py-2 font-mono">${h}</td>
+            <td class="px-3 py-2 font-mono font-bold text-indigo-700 dark:text-indigo-400">${f !== undefined ? f : '∞'}</td>
+            <td class="px-3 py-2 text-slate-600 dark:text-slate-300">${state}</td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    labelEl.textContent = `Step ${stepIdx} / ${trace.steps.length - 1}`;
+    noteEl.textContent = st.note;
+  }
+
+  document.querySelectorAll<HTMLButtonElement>('.astar-mode-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      curMode = (btn.dataset.astarMode as AStarMode) || 'example1-astar';
+      trace = traceAStar(curMode);
+      stepIdx = 0;
+      document.querySelectorAll<HTMLButtonElement>('.astar-mode-btn').forEach((b) => {
+        const active = b === btn;
+        b.className = `astar-mode-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold ${
+          active
+            ? 'bg-indigo-900 dark:bg-indigo-600 text-white'
+            : 'border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+        }`;
+      });
+      renderAStar();
+    });
+  });
+
+  document.getElementById('astar-prev')?.addEventListener('click', () => {
+    stepIdx = Math.max(0, stepIdx - 1);
+    renderAStar();
+  });
+  document.getElementById('astar-next')?.addEventListener('click', () => {
+    stepIdx = Math.min(trace.steps.length - 1, stepIdx + 1);
+    renderAStar();
+  });
+  document.getElementById('astar-reset')?.addEventListener('click', () => {
+    stepIdx = 0;
+    renderAStar();
+  });
+
+  renderAStar();
+</script>

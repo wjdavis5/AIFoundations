@@ -1,0 +1,113 @@
+<section id="viz-pf" class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+    <div>
+      <span class="text-xs font-bold uppercase tracking-wider text-teal-700 dark:text-teal-400">Module 3 · Visualizer 4</span>
+      <h2 class="text-lg font-bold text-slate-900 dark:text-white">HMM Exact Filter vs. Particle Filter Telemetry Tracker</h2>
+      <p class="text-xs text-slate-600 dark:text-slate-400">Click any telemetry tick below to toggle <code>Spike (1)</code> vs <code>Normal (0)</code> and watch hidden failure belief track.</p>
+    </div>
+    <button id="pf-reset" type="button" class="text-xs text-indigo-700 dark:text-indigo-400 hover:underline font-semibold self-start">Reset Sequence</button>
+  </div>
+
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <div id="pf-ticks" class="flex flex-wrap gap-1.5"></div>
+    <div class="flex items-center gap-3 text-xs min-w-[200px]">
+      <label for="pf-particles" class="font-medium shrink-0">Particles N:</label>
+      <input id="pf-particles" type="range" min="100" max="2500" step="100" value="800" class="w-28" />
+      <span id="pf-particles-val" class="font-mono font-bold text-indigo-700 dark:text-indigo-300">800</span>
+    </div>
+  </div>
+
+  <svg id="pf-svg" viewBox="0 0 640 190" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950" role="img" aria-label="HMM vs Particle Filter posterior P(Degraded) chart"></svg>
+
+  <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
+    <div class="flex items-center gap-4">
+      <span class="inline-flex items-center gap-1.5"><span class="w-4 h-0.5 bg-indigo-600 inline-block"></span> Exact Forward Filter P(Degraded | e<sub>1:t</sub>)</span>
+      <span class="inline-flex items-center gap-1.5"><span class="w-4 h-0.5 border-b-2 border-dashed border-teal-600 inline-block"></span> Particle Filter Estimate</span>
+    </div>
+    <span class="font-mono">Mean Abs Error: <strong id="pf-mae" class="text-teal-700 dark:text-teal-400">0.000</strong></span>
+  </div>
+</section>
+
+<script>
+  import { runHmmAndParticleFilter } from '../../lib/simulators';
+
+  let obsSeq = [1, 1, 0, 1, 1, 1, 0, 0, 0, 1];
+  const ticksEl = document.getElementById('pf-ticks');
+  const nEl = document.getElementById('pf-particles') as HTMLInputElement | null;
+  const nValEl = document.getElementById('pf-particles-val');
+  const svg = document.getElementById('pf-svg');
+  const maeEl = document.getElementById('pf-mae');
+
+  function renderTicks(): void {
+    if (!ticksEl) return;
+    ticksEl.innerHTML = obsSeq
+      .map(
+        (v, idx) => `
+      <button type="button" data-pf-tick="${idx}" class="px-2.5 py-1 rounded-lg text-xs font-mono font-semibold border transition ${
+          v === 1
+            ? 'bg-amber-100 dark:bg-amber-950/60 border-amber-500 text-amber-900 dark:text-amber-200'
+            : 'bg-slate-50 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+        }">t${idx + 1}:${v === 1 ? 'SPK' : 'OK'}</button>`
+      )
+      .join('');
+  }
+
+  function renderPfChart(): void {
+    if (!svg || !nEl || !nValEl || !maeEl) return;
+    const n = Number.parseInt(nEl.value, 10) || 800;
+    nValEl.textContent = String(n);
+
+    const res = runHmmAndParticleFilter(obsSeq, n, 201);
+    maeEl.textContent = res.mae.toFixed(4);
+
+    const mapX = (i: number) => 46 + (i / (obsSeq.length - 1)) * 560;
+    const mapY = (p: number) => 160 - p * 130;
+
+    const exactPts = res.exact.map((p, i) => `${mapX(i).toFixed(1)},${mapY(p).toFixed(1)}`).join(' ');
+    const pfPts = res.particleFilter.map((p, i) => `${mapX(i).toFixed(1)},${mapY(p).toFixed(1)}`).join(' ');
+
+    const grid = [0, 0.5, 1.0]
+      .map(
+        (g) => `
+      <line x1="46" y1="${mapY(g)}" x2="606" y2="${mapY(g)}" class="stroke-slate-200 dark:stroke-slate-800" />
+      <text x="38" y="${mapY(g) + 4}" text-anchor="end" class="fill-slate-500 dark:fill-slate-400 text-[10px] font-mono">${(g * 100).toFixed(0)}%</text>`
+      )
+      .join('');
+
+    const dots = res.exact
+      .map(
+        (p, i) => `
+      <circle cx="${mapX(i).toFixed(1)}" cy="${mapY(p).toFixed(1)}" r="3.5" class="fill-indigo-600 dark:fill-indigo-400" />
+      <circle cx="${mapX(i).toFixed(1)}" cy="${mapY(res.particleFilter[i]).toFixed(1)}" r="3.5" class="fill-teal-600 dark:fill-teal-400" />
+      <text x="${mapX(i).toFixed(1)}" y="178" text-anchor="middle" class="fill-slate-500 dark:fill-slate-400 text-[10px] font-mono">t${i + 1}</text>`
+      )
+      .join('');
+
+    svg.innerHTML = `
+      ${grid}
+      <polyline fill="none" class="stroke-indigo-600 dark:stroke-indigo-400" stroke-width="2.5" points="${exactPts}" />
+      <polyline fill="none" class="stroke-teal-600 dark:stroke-teal-400" stroke-width="2.5" stroke-dasharray="6 4" points="${pfPts}" />
+      ${dots}
+    `;
+  }
+
+  ticksEl?.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('[data-pf-tick]');
+    if (!btn) return;
+    const idx = Number.parseInt(btn.dataset.pfTick || '0', 10);
+    obsSeq[idx] = obsSeq[idx] === 1 ? 0 : 1;
+    renderTicks();
+    renderPfChart();
+  });
+
+  nEl?.addEventListener('input', renderPfChart);
+  document.getElementById('pf-reset')?.addEventListener('click', () => {
+    obsSeq = [1, 1, 0, 1, 1, 1, 0, 0, 0, 1];
+    if (nEl) nEl.value = '800';
+    renderTicks();
+    renderPfChart();
+  });
+
+  renderTicks();
+  renderPfChart();
+</script>

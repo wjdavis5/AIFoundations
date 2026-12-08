@@ -1,0 +1,113 @@
+<section id="viz-attn" class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+    <div>
+      <span class="text-xs font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-400">Module 5 · Visualizer 6</span>
+      <h2 class="text-lg font-bold text-slate-900 dark:text-white">Causal Scaled Dot-Product Attention Heatmap</h2>
+      <p class="text-xs text-slate-600 dark:text-slate-400">Toggle causal masking and 1/&radic;d_k scaling on Worked Example 5 to inspect softmax weights and output vectors.</p>
+    </div>
+    <button id="attn-reset" type="button" class="text-xs text-indigo-700 dark:text-indigo-400 hover:underline font-semibold self-start">Reset Example 5</button>
+  </div>
+
+  <div class="flex flex-wrap items-center gap-4 text-xs">
+    <label class="inline-flex items-center gap-2 font-semibold cursor-pointer">
+      <input id="attn-causal" type="checkbox" checked class="w-4 h-4 rounded accent-teal-600" />
+      <span>Causal Mask (-inf future)</span>
+    </label>
+    <label class="inline-flex items-center gap-2 font-semibold cursor-pointer">
+      <input id="attn-scale" type="checkbox" checked class="w-4 h-4 rounded accent-indigo-600" />
+      <span>Scale by 1 / &radic;d_k</span>
+    </label>
+    <div class="flex items-center gap-2">
+      <label for="attn-q2" class="font-medium">Q[2] Gain:</label>
+      <input id="attn-q2" type="range" min="0.5" max="4.0" step="0.5" value="2.0" class="w-28" />
+      <span id="attn-q2-val" class="font-mono font-bold text-indigo-700 dark:text-indigo-300">2.0</span>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+    <div class="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2 bg-slate-50/70 dark:bg-slate-950/60">
+      <div class="font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">Attention Weights softmax(S)</div>
+      <div id="attn-heatmap" class="grid grid-cols-3 gap-2 text-center font-mono"></div>
+    </div>
+
+    <div class="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2 bg-slate-50/70 dark:bg-slate-950/60">
+      <div class="font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">Output O = softmax(S) &middot; V</div>
+      <div id="attn-output" class="space-y-2 font-mono"></div>
+      <p class="text-[11px] text-slate-600 dark:text-slate-400 pt-1">V = [[2, 0], [0, 4]], d_k = 4</p>
+    </div>
+  </div>
+</section>
+
+<script>
+  import { computeCausalAttention } from '../../lib/simulators';
+
+  function updateAttnViz(): void {
+    const causalEl = document.getElementById('attn-causal') as HTMLInputElement | null;
+    const scaleEl = document.getElementById('attn-scale') as HTMLInputElement | null;
+    const q2El = document.getElementById('attn-q2') as HTMLInputElement | null;
+    const heatEl = document.getElementById('attn-heatmap');
+    const outEl = document.getElementById('attn-output');
+    if (!causalEl || !scaleEl || !q2El || !heatEl || !outEl) return;
+
+    const causal = causalEl.checked;
+    const scaled = scaleEl.checked;
+    const q2 = Number.parseFloat(q2El.value) || 2.0;
+    document.getElementById('attn-q2-val')!.textContent = q2.toFixed(1);
+
+    const Q = [
+      [1, 0, 1, 0],
+      [0, q2, 0, q2],
+    ];
+    const K = [
+      [1, 0, 1, 0],
+      [1, 1, 1, 1],
+    ];
+    const V = [
+      [2, 0],
+      [0, 4],
+    ];
+
+    const res = computeCausalAttention(Q, K, V, causal, scaled);
+
+    heatEl.innerHTML = `
+      <div></div>
+      <div class="font-bold text-slate-500">Key 1</div>
+      <div class="font-bold text-slate-500">Key 2</div>
+      ${res.weights
+        .map(
+          (row, rIdx) => `
+        <div class="font-bold text-slate-600 dark:text-slate-300 flex items-center justify-center">Query ${rIdx + 1}</div>
+        ${row
+          .map((w) => {
+            const alpha = Math.max(0.08, w);
+            return `<div class="rounded-lg py-2.5 border border-teal-500/30 font-bold text-slate-900 dark:text-white" style="background-color: rgba(13, 148, 136, ${(alpha * 0.65).toFixed(2)})">${w.toFixed(4)}</div>`;
+          })
+          .join('')}`
+        )
+        .join('')}
+    `;
+
+    outEl.innerHTML = res.output
+      .map(
+        (row, rIdx) => `
+      <div class="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 py-2 flex justify-between">
+        <span class="text-slate-500">Row ${rIdx + 1}:</span>
+        <span class="font-bold text-indigo-700 dark:text-indigo-300">[${row.map((v) => v.toFixed(4)).join(', ')}]</span>
+      </div>`
+      )
+      .join('');
+  }
+
+  ['attn-causal', 'attn-scale', 'attn-q2'].forEach((id) => {
+    document.getElementById(id)?.addEventListener('input', updateAttnViz);
+    document.getElementById(id)?.addEventListener('change', updateAttnViz);
+  });
+  document.getElementById('attn-reset')?.addEventListener('click', () => {
+    (document.getElementById('attn-causal') as HTMLInputElement).checked = true;
+    (document.getElementById('attn-scale') as HTMLInputElement).checked = true;
+    (document.getElementById('attn-q2') as HTMLInputElement).value = '2.0';
+    updateAttnViz();
+  });
+
+  updateAttnViz();
+</script>

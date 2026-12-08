@@ -37,6 +37,9 @@ jobs:
       - name: Verify built HTML, subpath links, and KaTeX output
         run: node scripts/verify-dist.mjs
 
+      - name: Verify interactive simulator engines
+        run: node scripts/verify-simulators.mjs
+
       - name: Verify numerical worked examples and calculator math
         run: python3 scripts/verify-math.py
 

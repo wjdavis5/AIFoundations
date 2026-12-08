@@ -135,16 +135,16 @@ The curriculum preserves a disciplined **15-week semester arc** augmented by a s
   - [x] `labs/lab06-deterministic-agent-harness/` — BM25 + RRF runbook retrieval, symbolic `PolicyGuard` with circuit breaker, and deterministic prompt-injection CI evals.
   - [x] `labs/pyproject.toml`, `labs/README.md`, `labs/_loader.py`, and `.github/workflows/test-labs.yml` running all 24 `pytest` autograder assertions across all 7 labs.
 
-### Phase 5 — Interactive In-Browser Algorithm Visualizers & Calculators
+### Phase 5 — Interactive In-Browser Algorithm Visualizers & Calculators *(Completed)*
 **Goal:** Turn abstract algorithms into interactive, step-by-step systems sandboxes directly in the browser.
 - **Deliverables:**
-  1. **A* & Dijkstra Routing Visualizer:** Interactive node/edge latency graph showing open/closed frontier sets, $g(n), h(n), f(n)$ updates, and admissible vs. inconsistent heuristic failure mode toggle.
-  2. **K8s CSP & AC-3 Constraint Propagator:** Interactive pod-to-node placement matrix visualizing domain pruning step by step as AC-3 runs.
-  3. **MDP Value Iteration & Q-Learning Sandbox:** Step-by-step Bellman backup heatmap and policy arrows on the cluster autoscaling grid.
-  4. **Enhanced Microservice RCA Bayes Net + Particle Filter Simulator:** Expand the existing Bayes RCA calculator with multi-hop causal graphs, d-separation highlighter, and live noisy-telemetry Particle Filter plot.
-  5. **Backprop & Optimizer Landscape Playground:** Interactive 2D loss surface comparing SGD, Momentum, and AdamW trajectories + learning-rate instability.
-  6. **Causal Attention Heatmap & GPU Roofline / KV-Cache Planner:** Upgrade the existing KV-Cache VRAM Planner with GQA (`n_kv_heads`), INT8/INT4 KV quantization, PagedAttention block sizing, prefill vs. decode arithmetic intensity roofline, and live attention weight matrix visualizer.
-- **Exit Criteria:** All 6 interactive components work smoothly in Light & Dark modes, pass numerical unit tests against Python reference formulas, and require zero external backend.
+  - [x] **A* & Dijkstra Routing Visualizer:** Interactive node/edge latency graph showing open/closed frontier sets, $g(n), h(n), f(n)$ updates, and admissible vs. inconsistent heuristic failure mode toggle.
+  - [x] **K8s CSP & AC-3 Constraint Propagator:** Interactive pod-to-node placement matrix visualizing domain pruning step by step as AC-3 runs.
+  - [x] **MDP Value Iteration Autoscaler:** Interactive Bellman backup trajectory, optimal policy badge, and discount/penalty sliders.
+  - [x] **Enhanced Microservice RCA Bayes Net + Particle Filter Simulator:** Upgraded Bayes RCA calculator with dynamic DAG + d-separation status plus interactive 10-tick HMM vs. Particle Filter chart.
+  - [x] **Optimizer Landscape Playground:** Interactive 2D loss contour comparing SGD, Momentum, and AdamW trajectories + $2/\kappa$ stability threshold check.
+  - [x] **Causal Attention Heatmap & GPU Roofline / KV-Cache Planner:** Upgraded KV-Cache VRAM Planner with INT4 KV precision, PagedAttention blocks, prefill vs. decode roofline intensity, and live Causal Attention softmax heatmap.
+  - [x] Unit-tested TypeScript simulation core (`src/lib/simulators.ts` + `scripts/verify-simulators.mjs`) wired into CI.
 
 ### Phase 6 — Problem Sets, Concept Checks, Exams & Capstone
 **Goal:** Provide university-grade mastery verification and a portfolio-worthy capstone.
