@@ -83,13 +83,20 @@
       .map((e) => {
         const [x1, y1] = pos[e.from];
         const [x2, y2] = pos[e.to];
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const len = Math.hypot(dx, dy) || 1;
+        const x1s = x1 + (dx / len) * 21;
+        const y1s = y1 + (dy / len) * 21;
+        const x2s = x2 - (dx / len) * 24;
+        const y2s = y2 - (dy / len) * 24;
         const isPath = pathEdges.has(`${e.from}->${e.to}`);
         const mx = (x1 + x2) / 2;
-        const my = (y1 + y2) / 2 - 6;
+        const my = (y1 + y2) / 2 - 4;
         return `
-          <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${
-          isPath ? 'stroke-teal-600 dark:stroke-teal-400' : 'stroke-slate-300 dark:stroke-slate-700'
-        }" stroke-width="${isPath ? 3.5 : 1.8}" />
+          <line x1="${x1s.toFixed(1)}" y1="${y1s.toFixed(1)}" x2="${x2s.toFixed(1)}" y2="${y2s.toFixed(1)}" class="${
+          isPath ? 'stroke-teal-600 dark:stroke-teal-400' : 'stroke-slate-400 dark:stroke-slate-600'
+        }" stroke-width="${isPath ? 3.5 : 1.8}" marker-end="url(#${isPath ? 'astar-arrow-path' : 'astar-arrow'})" />
           <rect x="${mx - 10}" y="${my - 9}" width="20" height="14" rx="3" class="fill-white dark:fill-slate-900" />
           <text x="${mx}" y="${my + 2}" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px] font-mono font-bold">${e.cost}</text>
         `;
@@ -99,6 +106,7 @@
     const nodesSvg = trace.nodes
       .map((n) => {
         const [x, y] = pos[n];
+        const hY = y < 90 ? y - 26 : y + 32;
         const isPopped = st.popped === n;
         const isClosed = st.closed.includes(n);
         const isOpen = st.open.includes(n);
@@ -118,13 +126,24 @@
           <g>
             <circle cx="${x}" cy="${y}" r="20" class="${fillCls}" stroke-width="2" />
             <text x="${x}" y="${y + 4}" text-anchor="middle" class="${txtCls} text-[12px] font-bold font-mono">${n}</text>
-            <text x="${x}" y="${y + 32}" text-anchor="middle" class="fill-slate-500 dark:fill-slate-400 text-[10px] font-mono">h=${st.hScores[n]}</text>
+            <text x="${x}" y="${hY}" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[10px] font-mono">h=${st.hScores[n]}</text>
           </g>
         `;
       })
       .join('');
 
-    svg.innerHTML = edgesSvg + nodesSvg;
+    const defsSvg = `
+      <defs>
+        <marker id="astar-arrow" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+          <path d="M 0 1 L 10 5 L 0 9 z" class="fill-slate-400 dark:fill-slate-500" />
+        </marker>
+        <marker id="astar-arrow-path" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+          <path d="M 0 1 L 10 5 L 0 9 z" class="fill-teal-600 dark:fill-teal-400" />
+        </marker>
+      </defs>
+    `;
+
+    svg.innerHTML = defsSvg + edgesSvg + nodesSvg;
 
     tbody.innerHTML = trace.nodes
       .map((n) => {

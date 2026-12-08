@@ -39,7 +39,7 @@
         <input id="mdp-iter" type="range" min="0" max="25" step="1" value="2" class="w-full" />
       </div>
 
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-center">
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1 text-center">
         <div class="rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-2">
           <div class="text-[10px] uppercase text-slate-500">V_k(H)</div>
           <div id="mdp-vh" class="font-mono font-bold text-sm text-indigo-700 dark:text-indigo-400">16.84</div>
@@ -53,6 +53,10 @@
           <div id="mdp-vh-star" class="font-mono font-bold text-sm text-slate-900 dark:text-white">78.40</div>
         </div>
         <div class="rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-2">
+          <div class="text-[10px] uppercase text-slate-500">V*(D)</div>
+          <div id="mdp-vd-star" class="font-mono font-bold text-sm text-slate-900 dark:text-white">66.40</div>
+        </div>
+        <div class="col-span-2 sm:col-span-1 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-2">
           <div class="text-[10px] uppercase text-slate-500">Policy(D)</div>
           <div id="mdp-pol" class="font-mono font-bold text-sm text-teal-700 dark:text-teal-300">ScaleUp</div>
         </div>
@@ -72,6 +76,11 @@
 <script>
   import { runMdpAutoscaler } from '../../lib/simulators';
 
+  function parseFinite(raw: string, fallback: number): number {
+    const parsed = Number.parseFloat(raw);
+    return Number.isFinite(parsed) ? parsed : fallback;
+  }
+
   function updateMdpViz(): void {
     const gammaEl = document.getElementById('mdp-gamma') as HTMLInputElement | null;
     const waitEl = document.getElementById('mdp-wait-pen') as HTMLInputElement | null;
@@ -80,10 +89,11 @@
     const svg = document.getElementById('mdp-svg');
     if (!gammaEl || !waitEl || !scaleEl || !iterEl || !svg) return;
 
-    const gamma = Number.parseFloat(gammaEl.value) || 0.9;
-    const waitPen = Number.parseFloat(waitEl.value) || -5;
-    const scaleCost = Number.parseFloat(scaleEl.value) || -2;
-    const k = Number.parseInt(iterEl.value, 10) || 0;
+    const gamma = parseFinite(gammaEl.value, 0.9);
+    const waitPen = parseFinite(waitEl.value, -5);
+    const scaleCost = parseFinite(scaleEl.value, -2);
+    const kParsed = Number.parseInt(iterEl.value, 10);
+    const k = Number.isFinite(kParsed) ? kParsed : 0;
 
     document.getElementById('mdp-gamma-val')!.textContent = gamma.toFixed(2);
     document.getElementById('mdp-wait-val')!.textContent = String(waitPen);
@@ -96,6 +106,7 @@
     document.getElementById('mdp-vh')!.textContent = cur.vH.toFixed(2);
     document.getElementById('mdp-vd')!.textContent = cur.vD.toFixed(2);
     document.getElementById('mdp-vh-star')!.textContent = res.exactFixedPoint ? res.exactFixedPoint.vH.toFixed(2) : '-';
+    document.getElementById('mdp-vd-star')!.textContent = res.exactFixedPoint ? res.exactFixedPoint.vD.toFixed(2) : '-';
     document.getElementById('mdp-pol')!.textContent = cur.bestActionD;
 
     const vals = res.iterations.flatMap((it) => [it.vH, it.vD]);
@@ -103,21 +114,24 @@
     const maxY = Math.max(10, ...vals);
     const rangeY = Math.max(1e-6, maxY - minY);
 
-    const mapX = (idx: number) => 36 + (idx / 25) * 364;
-    const mapY = (v: number) => 165 - ((v - minY) / rangeY) * 140;
+    const mapX = (idx: number) => 40 + (idx / 25) * 360;
+    const mapY = (v: number) => 162 - ((v - minY) / rangeY) * 136;
 
     const ptsH = res.iterations.map((it) => `${mapX(it.k).toFixed(1)},${mapY(it.vH).toFixed(1)}`).join(' ');
     const ptsD = res.iterations.map((it) => `${mapX(it.k).toFixed(1)},${mapY(it.vD).toFixed(1)}`).join(' ');
     const kx = mapX(cur.k);
 
     svg.innerHTML = `
-      <line x1="36" y1="${mapY(0).toFixed(1)}" x2="400" y2="${mapY(0).toFixed(1)}" class="stroke-slate-300 dark:stroke-slate-700" stroke-dasharray="3 3" />
-      <line x1="${kx.toFixed(1)}" y1="20" x2="${kx.toFixed(1)}" y2="170" class="stroke-amber-500/80" stroke-width="1.5" stroke-dasharray="4 3" />
+      <line x1="40" y1="${mapY(0).toFixed(1)}" x2="400" y2="${mapY(0).toFixed(1)}" class="stroke-slate-300 dark:stroke-slate-700" stroke-dasharray="3 3" />
+      <text x="34" y="${(mapY(maxY) + 4).toFixed(1)}" text-anchor="end" class="fill-slate-500 dark:fill-slate-400 text-[9px] font-mono">${maxY.toFixed(0)}</text>
+      <text x="34" y="${(mapY(0) + 3).toFixed(1)}" text-anchor="end" class="fill-slate-500 dark:fill-slate-400 text-[9px] font-mono">0</text>
+      ${minY < 0 ? `<text x="34" y="${(mapY(minY) + 3).toFixed(1)}" text-anchor="end" class="fill-slate-500 dark:fill-slate-400 text-[9px] font-mono">${minY.toFixed(0)}</text>` : ''}
+      <line x1="${kx.toFixed(1)}" y1="20" x2="${kx.toFixed(1)}" y2="168" class="stroke-amber-500/80" stroke-width="1.5" stroke-dasharray="4 3" />
       <polyline fill="none" class="stroke-indigo-600 dark:stroke-indigo-400" stroke-width="2.5" points="${ptsH}" />
       <polyline fill="none" class="stroke-teal-600 dark:stroke-teal-400" stroke-width="2.5" points="${ptsD}" />
       <circle cx="${kx.toFixed(1)}" cy="${mapY(cur.vH).toFixed(1)}" r="4.5" class="fill-indigo-600 dark:fill-indigo-400" />
       <circle cx="${kx.toFixed(1)}" cy="${mapY(cur.vD).toFixed(1)}" r="4.5" class="fill-teal-600 dark:fill-teal-400" />
-      <text x="218" y="183" text-anchor="middle" class="fill-slate-500 dark:fill-slate-400 text-[10px] font-mono">Bellman Sweep Iteration k = 0..25</text>
+      <text x="220" y="182" text-anchor="middle" class="fill-slate-500 dark:fill-slate-400 text-[10px] font-mono">Bellman Sweep Iteration k = 0..25</text>
     `;
   }
 

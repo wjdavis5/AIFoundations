@@ -16,6 +16,7 @@ def value_iteration(
     tol: float = 1e-8,
 ) -> Tuple[Dict, Dict]:
     V = {s: 0.0 for s in states}
+    stop_thresh = tol * (1.0 - gamma) / gamma if gamma > 0.0 else tol
     while True:
         delta = 0.0
         V_next = {}
@@ -23,7 +24,7 @@ def value_iteration(
             V_next[s] = max(_q_value(V, transitions, s, a, gamma) for a in actions[s])
             delta = max(delta, abs(V_next[s] - V[s]))
         V = V_next
-        if delta < tol:
+        if delta < stop_thresh:
             break
 
     policy = {
@@ -54,11 +55,13 @@ def policy_iteration(
             if delta < eval_tol:
                 break
 
-        # Policy Improvement
+        # Policy Improvement (require strict > 1e-12 gain to prevent tie cycling)
         stable = True
         for s in states:
+            cur_q = _q_value(V, transitions, s, policy[s], gamma)
             best_a = max(actions[s], key=lambda a: _q_value(V, transitions, s, a, gamma))
-            if best_a != policy[s]:
+            best_q = _q_value(V, transitions, s, best_a, gamma)
+            if best_a != policy[s] and best_q > cur_q + 1e-12:
                 policy[s] = best_a
                 stable = False
         if stable:

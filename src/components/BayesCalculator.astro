@@ -117,9 +117,15 @@ const formulaHtml = renderMathHtml(
       <text x="361" y="64" text-anchor="middle" class="fill-slate-900 dark:fill-slate-100 text-[10px] font-mono font-bold">Alert${alertObserved ? '=' + alertObs : ''}</text>
     `;
 
-    badge.textContent = alertObserved
-      ? 'd-sep: Collider API_Timeout is OPEN (descendant Alert observed -> explaining away active)'
-      : 'd-sep: Collider API_Timeout is BLOCKED (DB_Slow and Net_Loss are independent)';
+    if (!alertObserved) {
+      badge.textContent = 'd-sep: Collider API_Timeout is BLOCKED (DB_Slow and Net_Loss are independent)';
+    } else if (!netObserved) {
+      badge.textContent = 'd-sep: Collider OPEN via Alert (DB_Slow ⊥̸ Net_Loss | Alert; Net_Loss marginalized)';
+    } else if (alertObs === '1') {
+      badge.textContent = 'd-sep: Collider API_Timeout is OPEN (Alert=1 + Net_Loss observed -> explaining away active)';
+    } else {
+      badge.textContent = 'd-sep: Collider API_Timeout is OPEN (Alert=0 couples DB_Slow and Net_Loss)';
+    }
   }
 
   function computeBayesRCA(): void {
@@ -182,7 +188,8 @@ const formulaHtml = renderMathHtml(
     } else if (alertObs === '0') {
       note = 'No alert fired: absence of evidence strongly drops DB_Slow probability below the prior.';
     } else {
-      note = `Prior ${(pD * 100).toFixed(0)}% updated to ${post.toFixed(2)}% via exact Variable Elimination over API_Timeout.`;
+      const elimVars = netObs === 'unknown' ? 'API_Timeout and Net_Loss' : 'API_Timeout';
+      note = `Prior ${(pD * 100).toFixed(0)}% updated to ${post.toFixed(2)}% via exact Variable Elimination over ${elimVars}.`;
     }
     if (outNote) outNote.textContent = note;
   }

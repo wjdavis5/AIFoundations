@@ -28,9 +28,13 @@ def select_mrv_var(
     domains: Dict[str, List[str]],
     neighbors: Dict[str, List[str]],
 ) -> str:
+    unassigned_set = set(unassigned)
     return min(
         unassigned,
-        key=lambda v: (len(domains[v]), -len(neighbors.get(v, []))),
+        key=lambda v: (
+            len(domains[v]),
+            -sum(1 for nbr in neighbors.get(v, []) if nbr in unassigned_set),
+        ),
     )
 
 

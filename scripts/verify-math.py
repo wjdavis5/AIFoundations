@@ -192,7 +192,11 @@ def verify_expanded_psets_and_exams() -> None:
     # P1.4 Log-Sum-Exp
     lse = 1001.0 + math.log(math.exp(-1.0) + 1.0)
     assert f"{lse:.4f}" == "1001.3133"
-    # P1.5 IDS overhead
+    # P1.5 IDS overhead: N_IDS / b^d vs actual N_IDS / N_BFS ratio
+    n_ids = sum((6 + 1 - k) * (10 ** k) for k in range(7))
+    n_bfs = sum(10 ** k for k in range(7))
+    assert n_ids == 1_234_567 and n_bfs == 1_111_111
+    assert f"{n_ids / n_bfs:.4f}" == "1.1111" and f"{(10 / 9):.4f}" == "1.1111"
     assert f"{(10 / 9) ** 2:.4f}" == "1.2346"
     # P1.7 Concave utility
     assert math.sqrt(10000) == 100.0 and 0.5 * math.sqrt(20000) < 100.0

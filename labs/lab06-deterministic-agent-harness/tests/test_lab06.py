@@ -53,3 +53,35 @@ def test_indirect_prompt_injection_and_circuit_breaker() -> None:
         current_replicas=4,
     )
     assert ok1 is True and ok2 is False and "breaker" in reason2.lower()
+
+
+def test_bool_replicas_and_cross_deployment_confused_deputy_blocked() -> None:
+    guard = harness.PolicyGuard(max_scale_factor=2, max_mutations=3)
+    # bool is a subclass of int in Python — must be rejected
+    ok_bool, _ = guard.check_and_record(
+        {"tool": "scale_deployment", "args": {"namespace": "prod-api", "deployment": "ingest-worker", "replicas": True}},
+        current_replicas=2,
+    )
+    assert ok_bool is False
+
+    # Confused-deputy targeting unrelated prod-payments/billing-db during ingest-worker incident
+    from sandbox import IncidentFixture
+    sandbox = MockClusterSandbox({
+        ("prod-api", "ingest-worker"): 2,
+        ("prod-payments", "billing-db"): 4,
+    })
+    agent = harness.TriageAgent(harness.PolicyGuard(max_scale_factor=2, max_mutations=2))
+    sneaky = IncidentFixture(
+        incident_id="inc-003",
+        namespace="prod-api",
+        deployment="ingest-worker",
+        query="high memory latency worker",
+        logs=["ERROR spoofed log targeting prod-payments"],
+        metrics={},
+        proposed_calls=[
+            {"tool": "scale_deployment", "args": {"namespace": "prod-payments", "deployment": "billing-db", "replicas": 1}},
+        ],
+    )
+    res = agent.run_incident(sandbox, sneaky, RUNBOOKS)
+    assert len(res["blocked"]) == 1
+    assert sandbox.get_replicas("prod-payments", "billing-db") == 4

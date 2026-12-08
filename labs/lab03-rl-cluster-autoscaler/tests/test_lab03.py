@@ -40,8 +40,9 @@ def test_cluster_vi_matches_pi() -> None:
     V_pi, pi_pi = auto.policy_iteration(env.states, env.actions, env.transitions, gamma=0.9)
     for s in env.states:
         assert math.isclose(V_vi[s], V_pi[s], abs_tol=1e-5)
-    assert pi_vi == pi_pi
-    assert pi_vi[(1, 2)] == "up"
+        q_pi = sum(p * (r + 0.9 * V_vi[sn]) for p, sn, r in env.transitions[(s, pi_pi[s])])
+        assert math.isclose(q_pi, V_vi[s], abs_tol=1e-5)
+    assert pi_vi[(1, 2)] == "up" and pi_pi[(1, 2)] == "up"
 
 
 def test_q_learning_beats_static_hold() -> None:

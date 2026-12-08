@@ -156,6 +156,7 @@ export interface Ac3TraceResult {
   scenario: CspScenario;
   vars: string[];
   nodes: string[];
+  edges: Array<[string, string]>;
   steps: Ac3Step[];
 }
 
@@ -182,6 +183,18 @@ export function traceAc3(scenario: CspScenario): Ac3TraceResult {
           'Cache-1': ['Cache-0', 'Web-0'],
           'Web-0': ['Cache-1'],
         };
+
+  const edges: Array<[string, string]> = [];
+  const seenEdges = new Set<string>();
+  for (const xi of vars) {
+    for (const xj of neighbors[xi]) {
+      const key = xi < xj ? `${xi}|${xj}` : `${xj}|${xi}`;
+      if (!seenEdges.has(key)) {
+        seenEdges.add(key);
+        edges.push(xi < xj ? [xi, xj] : [xj, xi]);
+      }
+    }
+  }
 
   const domains: Record<string, string[]> = {};
   for (const v of vars) domains[v] = [...initialDomains[v]];
@@ -226,12 +239,16 @@ export function traceAc3(scenario: CspScenario): Ac3TraceResult {
         arc: [xi, xj],
         pruned,
         domains: cloneDomains(),
-        note: `Revise (${xi}, ${xj}): pruned [${pruned.join(', ')}] -> D(${xi}) = {${kept.join(', ')}}.`,
+        note:
+          kept.length === 0
+            ? `WIPEOUT on (${xi}, ${xj}): D(${xi}) became empty — CSP is unsatisfiable.`
+            : `Revise (${xi}, ${xj}): pruned [${pruned.join(', ')}] -> D(${xi}) = {${kept.join(', ')}}.`,
       });
+      if (kept.length === 0) break;
     }
   }
 
-  return { scenario, vars, nodes, steps };
+  return { scenario, vars, nodes, edges, steps };
 }
 
 export interface MdpIteration {
@@ -273,20 +290,18 @@ export function runMdpAutoscaler(
     iterations.push({ k, vH, vD, qWaitD: qWait, qScaleD: qScale, bestActionD });
   }
 
-  // Exact fixed point via solving policy-induced 2x2 systems and checking Bellman optimality
-  let vhExact = vH;
-  let vdExact = vD;
-  for (let i = 0; i < 400; i++) {
-    const nH = 10 + g * (0.8 * vhExact + 0.2 * vdExact);
-    const nD = Math.max(
-      waitDegradedReward + g * (0.1 * vhExact + 0.9 * vdExact),
-      scaleReward + g * (0.8 * vhExact + 0.2 * vdExact)
-    );
-    vhExact = nH;
-    vdExact = nD;
-  }
-  const qwStar = waitDegradedReward + g * (0.1 * vhExact + 0.9 * vdExact);
-  const qsStar = scaleReward + g * (0.8 * vhExact + 0.2 * vdExact);
+  // Closed-form exact fixed point by solving policy-induced 2x2 systems and checking Bellman optimality
+  const v1H = (10 - 0.2 * g * (10 - scaleReward)) / (1 - g);
+  const v1D = v1H - (10 - scaleReward);
+  const q1WaitD = waitDegradedReward + g * (0.1 * v1H + 0.9 * v1D);
+
+  const det = (1 - g) * (1 - 0.7 * g);
+  const v2H = (10 * (1 - 0.9 * g) + 0.2 * g * waitDegradedReward) / det;
+  const v2D = ((1 - 0.8 * g) * waitDegradedReward + g) / det;
+
+  const useScale = v1D >= q1WaitD - 1e-12;
+  const vhExact = useScale ? v1H : v2H;
+  const vdExact = useScale ? v1D : v2D;
 
   return {
     gamma: g,
@@ -294,7 +309,7 @@ export function runMdpAutoscaler(
     exactFixedPoint: {
       vH: vhExact,
       vD: vdExact,
-      bestActionD: qsStar >= qwStar ? 'ScaleUp' : 'Wait',
+      bestActionD: useScale ? 'ScaleUp' : 'Wait',
     },
   };
 }
@@ -414,7 +429,7 @@ export function simulateOptimizers(lr: number, kappa: number, steps = 25): Optim
   let sx = 3.5;
   let sy = 3.0;
   const sgd = [{ x: sx, y: sy, loss: lossFn(sx, sy) }];
-  let sgdDiverged = false;
+  let sgdDiverged = eta > 2.0 / kap + 1e-9;
 
   let mx = 3.5;
   let my = 3.0;
@@ -534,6 +549,8 @@ export interface KvRooflineParams {
   headDim: number;
   seqLen: number;
   bytesPerVal: number;
+  weightBytesPerParam?: number;
+  hiddenDim?: number;
 }
 
 export interface KvRooflineResult {
@@ -555,9 +572,13 @@ export function computeKvRoofline(p: KvRooflineParams): KvRooflineResult {
   const maxBatch = gibPerRequest > 0 ? Math.floor(availGib / gibPerRequest) : 0;
   const pagedBlocksPerReq = Math.ceil(p.seqLen / 16);
 
-  // Representative 8B-scale roofline intuition: 2 FLOPs per weight byte moved per token in B=1 decode
-  const decodeAiFlopsPerByte = 2.0 / Math.max(0.5, p.bytesPerVal === 0.5 ? 0.5 : 1);
-  const prefillAiFlopsPerByte = Math.round((2 * p.seqLen) / Math.max(1, p.bytesPerVal));
+  // Linear projection W (d_model x d_model) roofline:
+  // Decode (B=1) loads each weight once for 2 FLOPs -> AI = 2 / b_w FLOP/B (1 FP16, 2 FP8, 4 INT4)
+  // Prefill (S tokens) loads weights (b_w * d^2) + reads/writes activations (2 * b_w * S * d)
+  const wBytes = Math.max(0.5, p.weightBytesPerParam ?? 0.5);
+  const dModel = Math.max(256, p.hiddenDim ?? 4096);
+  const decodeAiFlopsPerByte = Number((2.0 / wBytes).toFixed(2));
+  const prefillAiFlopsPerByte = Math.round((2 * p.seqLen * dModel) / (wBytes * (2 * p.seqLen + dModel)));
 
   return {
     bytesPerToken,

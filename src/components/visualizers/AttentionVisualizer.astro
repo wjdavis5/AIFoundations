@@ -24,14 +24,19 @@
     </div>
   </div>
 
-  <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
     <div class="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2 bg-slate-50/70 dark:bg-slate-950/60">
-      <div class="font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">Attention Weights softmax(S)</div>
+      <div class="font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">Scaled Logits S&#771; = QK<sup>T</sup> / &radic;d</div>
+      <div id="attn-logits" class="grid grid-cols-3 gap-2 text-center font-mono"></div>
+    </div>
+
+    <div class="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2 bg-slate-50/70 dark:bg-slate-950/60">
+      <div class="font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">Attention Weights softmax(S&#771;)</div>
       <div id="attn-heatmap" class="grid grid-cols-3 gap-2 text-center font-mono"></div>
     </div>
 
     <div class="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2 bg-slate-50/70 dark:bg-slate-950/60">
-      <div class="font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">Output O = softmax(S) &middot; V</div>
+      <div class="font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">Output O = softmax(S&#771;) &middot; V</div>
       <div id="attn-output" class="space-y-2 font-mono"></div>
       <p class="text-[11px] text-slate-600 dark:text-slate-400 pt-1">V = [[2, 0], [0, 4]], d_k = 4</p>
     </div>
@@ -45,9 +50,10 @@
     const causalEl = document.getElementById('attn-causal') as HTMLInputElement | null;
     const scaleEl = document.getElementById('attn-scale') as HTMLInputElement | null;
     const q2El = document.getElementById('attn-q2') as HTMLInputElement | null;
+    const logitsEl = document.getElementById('attn-logits');
     const heatEl = document.getElementById('attn-heatmap');
     const outEl = document.getElementById('attn-output');
-    if (!causalEl || !scaleEl || !q2El || !heatEl || !outEl) return;
+    if (!causalEl || !scaleEl || !q2El || !logitsEl || !heatEl || !outEl) return;
 
     const causal = causalEl.checked;
     const scaled = scaleEl.checked;
@@ -68,6 +74,25 @@
     ];
 
     const res = computeCausalAttention(Q, K, V, causal, scaled);
+
+    logitsEl.innerHTML = `
+      <div></div>
+      <div class="font-bold text-slate-500">Key 1</div>
+      <div class="font-bold text-slate-500">Key 2</div>
+      ${res.maskedScores
+        .map(
+          (row, rIdx) => `
+        <div class="font-bold text-slate-600 dark:text-slate-300 flex items-center justify-center">Q${rIdx + 1}</div>
+        ${row
+          .map((s) =>
+            Number.isFinite(s)
+              ? `<div class="rounded-lg py-2.5 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 font-bold text-indigo-700 dark:text-indigo-300">${s.toFixed(2)}</div>`
+              : `<div class="rounded-lg py-2.5 border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800 text-slate-400">-inf</div>`
+          )
+          .join('')}`
+        )
+        .join('')}
+    `;
 
     heatEl.innerHTML = `
       <div></div>

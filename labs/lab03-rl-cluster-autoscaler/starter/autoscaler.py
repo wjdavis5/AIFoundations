@@ -19,6 +19,7 @@ def policy_iteration(
     actions: Dict,
     transitions: Dict,
     gamma: float = 0.9,
+    eval_tol: float = 1e-9,
 ) -> Tuple[Dict, Dict]:
     """Return (V_star, policy_star) by alternating iterative evaluation & improvement."""
     raise NotImplementedError("Implement policy_iteration.")

@@ -27,9 +27,12 @@ class Tensor:
         self._backward: Callable[[], None] = lambda: None
         self._prev: Set["Tensor"] = set(_children)
 
+    def zero_grad(self) -> None:
+        self.grad = np.zeros_like(self.data)
+
     def __add__(self, other) -> "Tensor":
         other_t = other if isinstance(other, Tensor) else Tensor(other, requires_grad=False)
-        out = Tensor(self.data + other_t.data, (self, other_t))
+        out = Tensor(self.data + other_t.data, (self, other_t), requires_grad=self.requires_grad or other_t.requires_grad)
 
         def _backward() -> None:
             if self.requires_grad:
@@ -40,9 +43,12 @@ class Tensor:
         out._backward = _backward
         return out
 
+    def __radd__(self, other) -> "Tensor":
+        return self + other
+
     def __mul__(self, other) -> "Tensor":
         other_t = other if isinstance(other, Tensor) else Tensor(other, requires_grad=False)
-        out = Tensor(self.data * other_t.data, (self, other_t))
+        out = Tensor(self.data * other_t.data, (self, other_t), requires_grad=self.requires_grad or other_t.requires_grad)
 
         def _backward() -> None:
             if self.requires_grad:
@@ -53,8 +59,11 @@ class Tensor:
         out._backward = _backward
         return out
 
+    def __rmul__(self, other) -> "Tensor":
+        return self * other
+
     def __matmul__(self, other: "Tensor") -> "Tensor":
-        out = Tensor(self.data @ other.data, (self, other))
+        out = Tensor(self.data @ other.data, (self, other), requires_grad=self.requires_grad or other.requires_grad)
 
         def _backward() -> None:
             if self.requires_grad:
@@ -67,7 +76,7 @@ class Tensor:
 
     def relu(self) -> "Tensor":
         mask = (self.data > 0.0).astype(np.float64)
-        out = Tensor(self.data * mask, (self,))
+        out = Tensor(self.data * mask, (self,), requires_grad=self.requires_grad)
 
         def _backward() -> None:
             if self.requires_grad:
@@ -77,7 +86,7 @@ class Tensor:
         return out
 
     def sum(self) -> "Tensor":
-        out = Tensor(np.sum(self.data), (self,))
+        out = Tensor(np.sum(self.data), (self,), requires_grad=self.requires_grad)
 
         def _backward() -> None:
             if self.requires_grad:
@@ -106,11 +115,13 @@ class Tensor:
 def softmax_cross_entropy(logits: Tensor, targets: np.ndarray) -> Tensor:
     shifted = logits.data - np.max(logits.data, axis=-1, keepdims=True)
     exp_z = np.exp(shifted)
-    probs = exp_z / np.sum(exp_z, axis=-1, keepdims=True)
+    sum_exp = np.sum(exp_z, axis=-1, keepdims=True)
+    probs = exp_z / sum_exp
+    log_probs = shifted - np.log(sum_exp)
     n = logits.data.shape[0]
     tgt = np.asarray(targets, dtype=np.int64)
-    loss_val = -np.mean(np.log(np.clip(probs[np.arange(n), tgt], 1e-15, 1.0)))
-    out = Tensor(loss_val, (logits,))
+    loss_val = -np.mean(log_probs[np.arange(n), tgt])
+    out = Tensor(loss_val, (logits,), requires_grad=logits.requires_grad)
 
     def _backward() -> None:
         if logits.requires_grad:

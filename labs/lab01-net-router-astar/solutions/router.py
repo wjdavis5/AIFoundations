@@ -1,5 +1,6 @@
 """Lab 1 Solution: Uniform-Cost Search, consistent A*, and consistency verification."""
 import heapq
+from itertools import count
 from typing import Callable, Dict, Hashable, List, Tuple
 
 Graph = Dict[Hashable, List[Tuple[Hashable, float]]]
@@ -8,12 +9,15 @@ Graph = Dict[Hashable, List[Tuple[Hashable, float]]]
 def is_consistent(
     graph: Graph, goal: Hashable, h: Callable[[Hashable], float], tol: float = 1e-9
 ) -> bool:
-    if abs(h(goal)) > tol:
+    if abs(h(goal)) > tol or h(goal) < -tol:
         return False
     for u, neighbors in graph.items():
         hu = h(u)
+        if hu < -tol:
+            return False
         for v, cost in neighbors:
-            if hu > cost + h(v) + tol:
+            hv = h(v)
+            if hv < -tol or hu > cost + hv + tol:
                 return False
     return True
 
@@ -40,14 +44,15 @@ def astar_search(
     goal: Hashable,
     h: Callable[[Hashable], float],
 ) -> Tuple[float, List[Hashable], int]:
-    pq: List[Tuple[float, float, Hashable]] = [(h(start), 0.0, start)]
+    tie = count()
+    pq: List[Tuple[float, int, float, Hashable]] = [(h(start), next(tie), 0.0, start)]
     best_g: Dict[Hashable, float] = {start: 0.0}
     parent: Dict[Hashable, Hashable | None] = {start: None}
     closed: set[Hashable] = set()
     expanded = 0
 
     while pq:
-        _, g, u = heapq.heappop(pq)
+        _, _, g, u = heapq.heappop(pq)
         if u in closed:
             continue
         closed.add(u)
@@ -58,10 +63,12 @@ def astar_search(
         for v, cost in graph.get(u, []):
             if cost <= 0:
                 raise ValueError(f"Edge ({u}, {v}) must have strictly positive latency; got {cost}")
+            if v in closed:
+                continue
             ng = g + cost
             if ng < best_g.get(v, float("inf")):
                 best_g[v] = ng
                 parent[v] = u
-                heapq.heappush(pq, (ng + h(v), ng, v))
+                heapq.heappush(pq, (ng + h(v), next(tie), ng, v))
 
     return float("inf"), [], expanded

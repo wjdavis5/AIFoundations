@@ -16,6 +16,7 @@ try:
 
         def forward(self, x: torch.Tensor) -> torch.Tensor:
             _, T, C = x.shape
+            assert T <= self.mask.size(1), f"Sequence length {T} exceeds max_seq_len {self.mask.size(1)}"
             q, k, v = self.qkv(x).chunk(3, dim=-1)
             scores = (q @ k.transpose(-2, -1)) / math.sqrt(C)
             scores = scores.masked_fill(self.mask[:, :T, :T] == 0, float("-inf"))

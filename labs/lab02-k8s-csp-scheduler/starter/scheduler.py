@@ -17,7 +17,7 @@ def select_mrv_var(
     domains: Dict[str, List[str]],
     neighbors: Dict[str, List[str]],
 ) -> str:
-    """Pick variable with smallest domain (tie-break by highest degree in neighbors)."""
+    """Pick variable with smallest domain (tie-break by highest unassigned-neighbor degree)."""
     raise NotImplementedError("Implement select_mrv_var.")
 
 

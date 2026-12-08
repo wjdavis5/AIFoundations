@@ -11,6 +11,8 @@
     </div>
   </div>
 
+  <div id="csp-edges" class="text-[11px] font-mono text-slate-600 dark:text-slate-400 flex flex-wrap items-center gap-1.5"></div>
+
   <div class="overflow-x-auto">
     <table class="w-full text-xs text-center border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
       <thead id="csp-head" class="bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 font-mono"></thead>
@@ -42,9 +44,20 @@
   const bodyEl = document.getElementById('csp-body');
   const noteEl = document.getElementById('csp-note');
   const lblEl = document.getElementById('csp-step-label');
+  const edgesEl = document.getElementById('csp-edges');
 
   function renderCsp(): void {
     if (!headEl || !bodyEl || !noteEl || !lblEl) return;
+    if (edgesEl) {
+      edgesEl.innerHTML =
+        '<span class="font-semibold text-slate-700 dark:text-slate-300 mr-1">Anti-Affinity Constraints:</span>' +
+        cspTrace.edges
+          .map(
+            ([a, b]) =>
+              `<span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">${a} &ne; ${b}</span>`
+          )
+          .join('');
+    }
     const st = cspTrace.steps[cspStep];
 
     headEl.innerHTML = `

@@ -30,9 +30,9 @@ export const MIDTERM_EXAM: ExamSpec = {
       points: 15,
       topic: 'A* Optimality & Consistency (Week 2)',
       prompt:
-        'Prove that if heuristic \\(h\\) is consistent (\\(h(u) \\le c(u,v) + h(v)\\) and \\(h(G)=0\\)), then \\(f(n) = g(n) + h(n)\\) is non-decreasing along every path and A* Graph Search pops every state with optimal \\(g(n)\\).',
+        'Prove that if heuristic \\(h\\) is consistent (\\(h(u) \\le c(u,v) + h(v)\\) and \\(h(G)=0\\)), then \\(h\\) is admissible (\\(h(n) \\le h^*(n)\\)), \\(f(n) = g(n) + h(n)\\) is non-decreasing along every path, and A* Graph Search pops every state with optimal \\(g(n)\\).',
       solution:
-        'Along any step \\(u \\to v\\): \\(f(v) = g(u) + c(u,v) + h(v) \\ge g(u) + h(u) = f(u)\\). Thus \\(f\\)-values popped from the min-heap are monotonically non-decreasing. If a state \\(n\\) were reached later via a strictly cheaper path \\(g\'(n) < g(n)\\), that better path must have had an ancestor \\(p\\) on the frontier when \\(n\\) was first popped with \\(f(p) \\le g\'(n) + h(n) < f(n)\\) — contradicting that \\(n\\) was popped first.',
+        'By induction backwards from \\(G\\) (with \\(h(G)=0\\)), summing \\(h(u) \\le c(u,v)+h(v)\\) along an optimal path gives \\(h(n) \\le h^*(n)\\) (admissibility). Along any step \\(u \\to v\\): \\(f(v) = g(u) + c(u,v) + h(v) \\ge g(u) + h(u) = f(u)\\), so popped \\(f\\)-values never decrease. Suppose \\(n\\) were the first node popped with suboptimal \\(g(n) > g^*(n)\\); an optimal path to \\(n\\) must have an ancestor \\(p\\) currently on the frontier with \\(g(p)=g^*(p)\\) and \\(f(p) \\le g^*(n) + h(n) < f(n)\\) — contradicting that \\(n\\) was popped first.',
       rubric: [
         '6 pts: Correct algebraic step showing f(v) >= f(u)',
         '6 pts: Frontier contradiction argument showing optimal g on first pop',
@@ -43,7 +43,7 @@ export const MIDTERM_EXAM: ExamSpec = {
       id: 'm2',
       num: 2,
       points: 12,
-      topic: 'AC-3 Complexity & PDDL Reconciliation (Week 3)',
+      topic: 'AC-3 Complexity & K8s Scheduling Limits (Week 3)',
       prompt:
         'Prove why binary AC-3 runs in \\(O(c d^3)\\) time for \\(c\\) constraints and domain size \\(d\\), and explain one resource constraint where pairwise AC-3 alone is insufficient in Kubernetes pod scheduling.',
       solution:
@@ -62,7 +62,7 @@ export const MIDTERM_EXAM: ExamSpec = {
       prompt:
         'In a game tree with branching factor \\(b = 9\\) and depth \\(m = 6\\), compare worst-case Minimax leaf visits against optimal-ordering Alpha-Beta pruning leaf visits.',
       solution:
-        'Minimax visits \\(b^m = 9^6 = 531{,}441\\) leaves. With optimal move ordering, Alpha-Beta reduces complexity to \\(O(b^{m/2}) = 9^3 = \\mathbf{729}\\) leaves (a \\(729\\times\\) speedup, effectively doubling reachable depth).',
+        'Minimax visits \\(b^m = 9^6 = 531{,}441\\) leaves. With optimal move ordering, Alpha-Beta reduces growth to \\(O(b^{m/2})\\) (giving order-of-magnitude \\(9^3 = \\mathbf{729}\\) leaves; exact Knuth–Moore minimum for even depth is \\(2b^{m/2}-1 = 1{,}457\\) leaves, effectively doubling reachable search depth).',
       rubric: [
         '4 pts: Correct Minimax count 9^6 = 531,441',
         '5 pts: Correct Alpha-Beta optimal count 9^3 = 729',
@@ -186,7 +186,7 @@ export const FINAL_EXAM: ExamSpec = {
       prompt:
         'In DAG \\(A \\to B \\to C\\) and \\(D \\to C\\), evaluate (a) \\(A \\perp D\\), (b) \\(A \\perp D \\mid C\\), and (c) \\(A \\perp C \\mid B\\). Why can Variable Elimination blow up on dense service meshes?',
       solution:
-        '(a) <strong>True</strong> (unobserved collider \\(C\\)); (b) <strong>False</strong> (collider \\(C\\) observed, explaining away active); (c) <strong>True</strong> (chain blocked by \\(B\\)). Variable Elimination scales as \\(O(n \\cdot d^{w+1})\\) in induced treewidth \\(w\\); dense cyclic/mesh dependencies drive \\(w\\) large.',
+        '(a) <strong>True</strong> (unobserved collider \\(C\\)); (b) <strong>False</strong> (collider \\(C\\) observed, explaining away active); (c) <strong>True</strong> (chain blocked by \\(B\\)). Variable Elimination scales as \\(O(n \\cdot d^{w+1})\\) in induced treewidth \\(w\\); dense multiply-connected DAGs (many undirected loops) drive \\(w\\) large.',
       rubric: [
         '6 pts: (a) True, (b) False, (c) True (2 pts each)',
         '4 pts: Induced treewidth O(d^(w+1)) bottleneck',
@@ -198,7 +198,7 @@ export const FINAL_EXAM: ExamSpec = {
       points: 10,
       topic: 'Temporal Filtering & Particle Degeneracy (Week 10)',
       prompt:
-        'Compare exact HMM forward filtering vs. Viterbi decoding, and explain how Effective Sample Size \\(N_{\\text{eff}} = 1 / \\sum w_i^2\\) + roughening prevent Particle Filter impoverishment.',
+        'Compare exact HMM forward filtering vs. Viterbi decoding, and explain how Effective Sample Size \\(N_{\\text{eff}} = 1 / \\sum \\tilde{w}_i^2\\) (for normalized weights \\(\\tilde{w}_i = w_i / \\sum_j w_j\\)) + roughening prevent Particle Filter impoverishment.',
       solution:
         'Forward filtering marginalizes paths (sum) to track current belief \\(P(X_t \\mid e_{1:t})\\), while Viterbi maximizes paths in log-space to recover the full optimal trajectory. Resampling only when \\(N_{\\text{eff}} < N/2\\) and adding small transition jitter keeps hypothesis diversity alive.',
       rubric: [
@@ -210,7 +210,7 @@ export const FINAL_EXAM: ExamSpec = {
       id: 'f5',
       num: 5,
       points: 10,
-      topic: 'Statistical ML, Ridge & Imbalanced PR-AUC (Week 11)',
+      topic: 'Statistical ML & Imbalanced Alert Precision (Week 11)',
       prompt:
         'An anomaly detector has Recall = 80% and FPR = 2% on 100,000 telemetry windows with 0.5% base rate (500 outages, 99,500 healthy). Compute Precision, and state why temporal splits must precede scaling.',
       solution:
@@ -257,7 +257,7 @@ export const FINAL_EXAM: ExamSpec = {
       prompt:
         'Explain why \\(B=1\\) LLM decoding sits on the memory-bandwidth slope of the GPU Roofline while prefill is compute-bound, and name two systems techniques improving decode throughput.',
       solution:
-        'Single-token decode loads all model weights + KV cache from HBM to do ~1 matvec per weight (\\(\\text{AI} \\approx 1\\text{–}2\\) FLOPs/B \\(\\ll\\) GPU ridge), starving tensor cores. Improving decode: (1) <strong>continuous batching + PagedAttention</strong> (reuse loaded weights across requests), (2) <strong>INT4 weight quantization</strong> (4&times; fewer HBM bytes moved).',
+        'Single-token decode loads all model weights + KV cache from HBM to do 1 multiply-add (2 FLOPs) per weight (\\(\\text{AI} \\approx 1\\text{–}4\\) FLOPs/B \\(\\ll\\) GPU ridge), starving tensor cores. Improving decode: (1) <strong>continuous batching + PagedAttention</strong> (reuse loaded weights across requests), (2) <strong>INT4 weight quantization</strong> (cuts weight HBM bytes by &approx;4&times; vs. FP16/BF16).',
       rubric: [
         '5 pts: Arithmetic intensity contrast (prefill GEMM vs. decode GEMV)',
         '5 pts: Two concrete throughput optimizations explained accurately',
@@ -285,7 +285,7 @@ export const FINAL_EXAM: ExamSpec = {
       prompt:
         'Contrast covariate shift vs. concept drift, summarize the confused-deputy prompt injection risk, and explain why calibration and equal FPR/FNR cannot coexist when group base rates differ.',
       solution:
-        'Covariate shift changes \\(P(X)\\) (detected via input PSI/KL), whereas concept drift changes \\(P(Y\\mid X)\\) (invalidating old labels). Indirect prompt injection mixes untrusted logs with privileged system directives. By Kleinberg/Chouldechova impossibility, unequal base rates plus non-zero error prevent satisfying both equal calibration and equal error rates simultaneously.',
+        'Covariate shift changes \\(P(X)\\) (detected via input PSI/KL), whereas concept drift changes \\(P(Y\\mid X)\\) (invalidating old labels). Indirect prompt injection mixes untrusted logs with privileged system directives. By Chouldechova (2017) / Kleinberg et al. (2016), unequal base rates plus non-zero error prevent satisfying both equal calibration/PPV and equal FPR/FNR simultaneously.',
       rubric: [
         '3 pts: Covariate P(X) vs. Concept P(Y|X) drift distinction',
         '3 pts: Indirect prompt injection / confused deputy risk',

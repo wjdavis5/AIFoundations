@@ -3,7 +3,7 @@
     <div>
       <span class="text-xs font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-400">Module 4 · Visualizer 5</span>
       <h2 class="text-lg font-bold text-slate-900 dark:text-white">Gradient Descent Stability &amp; Optimizer Trajectory Sandbox</h2>
-      <p class="text-xs text-slate-600 dark:text-slate-400">Compare SGD, Momentum, and AdamW on ill-conditioned valley f(w) = 0.5(w_1^2 + &kappa; w_2^2) (Problem P4.3).</p>
+      <p class="text-xs text-slate-600 dark:text-slate-400">Compare SGD, Momentum, and AdamW on ill-conditioned valley f(w) = 0.5(w<sub>1</sub><sup>2</sup> + &kappa;w<sub>2</sub><sup>2</sup>) (Problem P4.3).</p>
     </div>
     <button id="opt-reset" type="button" class="text-xs text-indigo-700 dark:text-indigo-400 hover:underline font-semibold self-start">Reset</button>
   </div>
@@ -78,15 +78,20 @@
     document.getElementById('opt-loss-mom')!.textContent = momLast.loss > 999 ? 'DIVERGED' : momLast.loss.toFixed(3);
     document.getElementById('opt-loss-adam')!.textContent = adamLast.loss.toFixed(3);
 
-    const unstable = lr >= res.stabilityLimit;
+    const atLimit = Math.abs(lr - res.stabilityLimit) < 1e-6;
+    const unstable = lr > res.stabilityLimit + 1e-6;
     statusEl.className = `rounded-xl border p-3 text-xs font-mono ${
       unstable
         ? 'border-red-300 dark:border-red-800 bg-red-50/70 dark:bg-red-950/30 text-red-800 dark:text-red-300'
-        : 'border-teal-300 dark:border-teal-800 bg-teal-50/70 dark:bg-teal-950/30 text-teal-800 dark:text-teal-300'
+        : atLimit
+          ? 'border-amber-300 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300'
+          : 'border-teal-300 dark:border-teal-800 bg-teal-50/70 dark:bg-teal-950/30 text-teal-800 dark:text-teal-300'
     }`;
     statusEl.textContent = unstable
-      ? `SGD Bound Violated: eta=${lr.toFixed(2)} >= 2/kappa = ${res.stabilityLimit.toFixed(3)} -> zig-zag blowup!`
-      : `Stable Regime: eta=${lr.toFixed(2)} < 2/kappa = ${res.stabilityLimit.toFixed(3)}`;
+      ? `SGD Bound Violated: eta=${lr.toFixed(2)} > 2/kappa = ${res.stabilityLimit.toFixed(3)} -> divergence!`
+      : atLimit
+        ? `Exact Limit: eta=${lr.toFixed(2)} = 2/kappa -> period-2 oscillation without decay!`
+        : `Stable Regime: eta=${lr.toFixed(2)} < 2/kappa = ${res.stabilityLimit.toFixed(3)}`;
 
     // Map [-5, 5] x [-5, 5] into SVG viewport
     const mapX = (x: number) => 220 + Math.max(-4.8, Math.min(4.8, x)) * 42;

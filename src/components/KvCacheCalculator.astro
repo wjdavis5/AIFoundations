@@ -43,7 +43,7 @@ const kvFormulaHtml = renderMathHtml(
       <label for="kv-dim" class="block font-medium mb-1">Head Dim (d_h)</label>
       <input id="kv-dim" type="number" min="32" max="512" step="16" value="128" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 font-mono" />
     </div>
-    <div class="col-span-2">
+    <div>
       <label for="kv-ctx" class="block font-medium mb-1">Context Length (tokens)</label>
       <select id="kv-ctx" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 font-mono">
         <option value="2048">2,048</option>
@@ -60,6 +60,14 @@ const kvFormulaHtml = renderMathHtml(
         <option value="2" selected>FP16 (2 B)</option>
         <option value="1">FP8 (1 B)</option>
         <option value="0.5">INT4 (0.5 B)</option>
+      </select>
+    </div>
+    <div>
+      <label for="kv-wprec" class="block font-medium mb-1">Weight Precision</label>
+      <select id="kv-wprec" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 font-mono">
+        <option value="0.5" selected>INT4 (0.5 B)</option>
+        <option value="1">FP8 (1 B)</option>
+        <option value="2">FP16 (2 B)</option>
       </select>
     </div>
   </div>
@@ -82,7 +90,7 @@ const kvFormulaHtml = renderMathHtml(
 
     <div class="pt-2 border-t border-slate-200 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-slate-600 dark:text-slate-400 font-mono">
       <div>Paged Blocks (16 tok/blk): <strong id="out-kv-blocks" class="text-slate-900 dark:text-slate-200">512</strong></div>
-      <div>Decode vs Prefill AI: <strong id="out-kv-roofline" class="text-indigo-700 dark:text-indigo-300">2 vs 8192 FLOP/B</strong></div>
+      <div>Weight Roofline (B=1 vs Prefill): <strong id="out-kv-roofline" class="text-indigo-700 dark:text-indigo-300">4 vs 6554 FLOP/B</strong></div>
     </div>
   </div>
 </div>
@@ -108,16 +116,17 @@ const kvFormulaHtml = renderMathHtml(
       headDim: Math.max(1, Math.round(numVal('kv-dim', 128, 1))),
       seqLen: Math.max(1, Math.round(numVal('kv-ctx', 8192, 1))),
       bytesPerVal: Math.max(0.5, numVal('kv-prec', 2, 0.5)),
+      weightBytesPerParam: Math.max(0.5, numVal('kv-wprec', 0.5, 0.5)),
     });
 
-    document.getElementById('out-kv-tok')!.textContent = `${res.kibPerToken.toFixed(0)} KiB`;
+    document.getElementById('out-kv-tok')!.textContent = `${res.kibPerToken < 10 ? res.kibPerToken.toFixed(1) : res.kibPerToken.toFixed(0)} KiB`;
     document.getElementById('out-kv-req')!.textContent = `${res.gibPerRequest.toFixed(2)} GiB`;
     document.getElementById('out-kv-batch')!.textContent = res.availGib <= 0 ? 'OOM (0)' : String(res.maxBatch);
     document.getElementById('out-kv-blocks')!.textContent = `${res.pagedBlocksPerReq} / req`;
-    document.getElementById('out-kv-roofline')!.textContent = `${res.decodeAiFlopsPerByte} (Mem-BW) vs ${res.prefillAiFlopsPerByte} (Compute)`;
+    document.getElementById('out-kv-roofline')!.textContent = `${res.decodeAiFlopsPerByte} vs ${res.prefillAiFlopsPerByte} FLOP/B`;
   }
 
-  ['kv-vram', 'kv-weights', 'kv-overhead', 'kv-layers', 'kv-heads', 'kv-dim', 'kv-ctx', 'kv-prec'].forEach((id) => {
+  ['kv-vram', 'kv-weights', 'kv-overhead', 'kv-layers', 'kv-heads', 'kv-dim', 'kv-ctx', 'kv-prec', 'kv-wprec'].forEach((id) => {
     const el = document.getElementById(id);
     el?.addEventListener('input', computeKVCache);
     el?.addEventListener('change', computeKVCache);
@@ -132,6 +141,7 @@ const kvFormulaHtml = renderMathHtml(
     (document.getElementById('kv-dim') as HTMLInputElement).value = '128';
     (document.getElementById('kv-ctx') as HTMLSelectElement).value = '8192';
     (document.getElementById('kv-prec') as HTMLSelectElement).value = '2';
+    (document.getElementById('kv-wprec') as HTMLSelectElement).value = '0.5';
     computeKVCache();
   });
 

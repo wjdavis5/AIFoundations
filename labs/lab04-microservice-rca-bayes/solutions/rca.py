@@ -50,6 +50,10 @@ def variable_elimination(
     evidence: Dict[str, int],
     elim_order: List[str],
 ) -> Dict[int, float]:
+    if query_var in evidence:
+        v = evidence[query_var]
+        return {0: 1.0 if v == 0 else 0.0, 1: 1.0 if v == 1 else 0.0}
+
     factors: List[Factor] = []
     for vars_, table in cpts:
         f = Factor(vars_, dict(table))
@@ -82,6 +86,8 @@ def variable_elimination(
     p0 = result.table[(0,)]
     p1 = result.table[(1,)]
     z = p0 + p1
+    if z <= 0.0:
+        raise ValueError("Evidence has zero joint probability.")
     return {0: p0 / z, 1: p1 / z}
 
 
@@ -120,6 +126,9 @@ class ParticleFilter:
         e_deg = self.emit_deg_spike if obs_spike == 1 else (1.0 - self.emit_deg_spike)
         weights = [e_deg if s == 1 else e_ok for s in self.particles]
         total_w = sum(weights)
+        if total_w <= 0.0:
+            weights = [1.0] * self.n
+            total_w = float(self.n)
         p_deg = sum(w for s, w in zip(self.particles, weights) if s == 1) / total_w
 
         # Systematic resampling for low variance

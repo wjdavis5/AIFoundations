@@ -66,7 +66,7 @@ export const WEEKS: WeekSummary[] = [
     topics: 'Linear algebra (norms, dot products, SVD/eigenvalues), multivariable calculus (Jacobians, chain rule), probability & KL divergence, numerical stability (log-sum-exp).',
     analogy: 'BLAS/SIMD tensor layouts, floating-point overflow/underflow guards, and telemetry distributions.',
     aima: 'Appendix A (p. 1023)',
-    deliverable: 'Lab 0: PyTorch & Appendix A Math Self-Check',
+    deliverable: 'Lab 0: Math, Stability & Jacobian Self-Check',
   },
   {
     id: 'w1',
@@ -89,7 +89,7 @@ export const WEEKS: WeekSummary[] = [
     title: 'Informed & Local Search',
     topics: 'A* optimality, admissible vs. consistent heuristics, IDA*; Hill Climbing, Simulated Annealing, Local Beam Search.',
     analogy: 'Latency-aware multi-region anycast routing, bin-packing heuristics, and load shedding.',
-    aima: 'Ch. 3.5–3.6 (p. 85), Ch. 4.1 (p. 110)',
+    aima: 'Ch. 3.5–3.6 (p. 84), Ch. 4.1 (p. 110)',
     deliverable: 'Lab 1 Released: Latency-Aware Net Router (A*)',
   },
   {
@@ -137,7 +137,7 @@ export const WEEKS: WeekSummary[] = [
     title: 'Model-Free Reinforcement Learning',
     topics: 'Monte Carlo, TD(0), Q-Learning, SARSA; epsilon-greedy, UCB1, and Thompson Sampling exploration.',
     analogy: 'Adaptive canary traffic routing & load-balancing without an explicit traffic model.',
-    aima: 'Ch. 22.1–22.4 (p. 789)',
+    aima: 'Ch. 22.1–22.3 (p. 789), Ch. 17.3 (p. 581)',
     deliverable: 'Lab 3 Released: RL Cluster Autoscaler',
   },
   {
@@ -149,7 +149,7 @@ export const WEEKS: WeekSummary[] = [
     title: 'Approximate RL, Games & Midterm',
     topics: 'Linear function approximation, DQN replay buffers & target nets, policy gradients; Multi-agent/game theory & Nash equilibria.',
     analogy: 'Continuous telemetry control loops, oscillation stability, and congestion/bidding games.',
-    aima: 'Ch. 22.5 (p. 808), Ch. 18 (sel.)',
+    aima: 'Ch. 22.4–22.5 (p. 803), Ch. 18.1–18.2 & 18.4 (p. 599)',
     deliverable: 'Problem Set 2 · Midterm Assessment',
   },
   {
@@ -173,7 +173,7 @@ export const WEEKS: WeekSummary[] = [
     title: 'Bayesian Networks II: Inference',
     topics: 'Exact inference (Variable Elimination, treewidth complexity); approximate inference (Likelihood Weighting, Gibbs Sampling/MCMC).',
     analogy: 'Automated root-cause analysis from partial or missing incident telemetry.',
-    aima: 'Ch. 13.3–13.4 (p. 425)',
+    aima: 'Ch. 13.3–13.4 (p. 427)',
     deliverable: 'Lab 4 Released: Microservice RCA Engine',
   },
   {
@@ -185,7 +185,7 @@ export const WEEKS: WeekSummary[] = [
     title: 'Temporal Models & Decision Theory',
     topics: 'Markov chains, HMMs, Forward-Backward, Viterbi, Kalman & Particle Filtering; Decision Networks & Value of Perfect Information.',
     analogy: 'Filtering noisy Prometheus metrics & pricing diagnostic trace probes.',
-    aima: 'Ch. 14 (p. 461), Ch. 16.5–16.6 (p. 545)',
+    aima: 'Ch. 14 (p. 461), Ch. 16.5–16.6 (p. 544)',
     deliverable: 'Problem Set 3 · Capstone Proposal',
   },
   {
@@ -197,7 +197,7 @@ export const WEEKS: WeekSummary[] = [
     title: 'Statistical ML Foundations',
     topics: 'ERM, MLE/MAP, Bias-Variance decomposition, Linear/Logistic Regression, Ridge/Lasso, Trees/GBDTs, EM/PCA, ROC/PR calibration.',
     analogy: 'Collinear telemetry regression, anomaly thresholding, and alert precision/recall tradeoffs.',
-    aima: 'Ch. 19 (p. 651), Ch. 20 (sel.)',
+    aima: 'Ch. 19 (p. 651), Ch. 20 (p. 721)',
     deliverable: 'Lab 4 Due',
   },
   {
@@ -222,7 +222,7 @@ export const WEEKS: WeekSummary[] = [
     topics: 'BPE tokenization, scaled dot-product attention, GQA, RoPE, KV-cache VRAM & roofline math, INT8/INT4 quantization, LoRA/DPO.',
     analogy: 'GPU VRAM capacity planning, PagedAttention, and prefill vs. decode latency SLAs.',
     aima: 'Ch. 24 (p. 856) + Vaswani et al.',
-    deliverable: 'Problem Set 4 · Capstone Check-In',
+    deliverable: 'Problem Sets 4 & 5 · Capstone Check-In',
   },
   {
     id: 'w14',
@@ -233,8 +233,8 @@ export const WEEKS: WeekSummary[] = [
     title: 'Logic, SAT/SMT, RAG & Agents',
     topics: 'Propositional SAT (DPLL/CDCL), FOL resolution, SMT policy checks; hybrid retrieval (BM25 + dense), sandboxed tool loops, deterministic evals.',
     analogy: 'OPA/IAM verification, runbook RAG, least-privilege RBAC, and CI/CD eval harnesses.',
-    aima: 'Ch. 7–9 (p. 208, 251) selected',
-    deliverable: 'Lab 5 Due',
+    aima: 'Ch. 7–9 (p. 208, 251, 280) selected',
+    deliverable: 'Lab 5 Due · Lab 6 Released',
   },
   {
     id: 'w15',
@@ -246,7 +246,7 @@ export const WEEKS: WeekSummary[] = [
     topics: 'Prompt injection threat models, data/concept drift, feedback loops, fairness, cost/latency SLAs, NIST AI RMF governance.',
     analogy: 'Production LLM guardrails, blast-radius circuit breakers, and immutable audit trails.',
     aima: 'Ch. 27–28 (p. 981, 1012)',
-    deliverable: 'Problem Set 5 · Capstone & Final Exam',
+    deliverable: 'Lab 6 Due · Problem Set 6 · Capstone & Final Exam',
   },
 ];
 
@@ -277,7 +277,7 @@ export const EXAMPLES: WorkedExample[] = [
     mod: 'Module 2 · MDPs',
     title: 'Example 2: MDP Value Iteration for Cluster Autoscaling',
     scenario:
-      'Two cluster states: \\(H\\) (Healthy) and \\(D\\) (Degraded), discount \\(\\gamma = 0.9\\). From \\(H\\): <code>Wait</code> gives \\(R=+10\\) with \\(P(H\\mid H)=0.8, P(D\\mid H)=0.2\\). From \\(D\\): <code>Wait</code> gives \\(R=-5\\) with \\(P(D\\mid D)=0.9, P(H\\mid D)=0.1\\); <code>ScaleUp</code> gives \\(R=-2\\) with \\(P(H\\mid D)=0.8, P(D\\mid D)=0.2\\).',
+      'Two cluster states: \\(H\\) (Healthy) and \\(D\\) (Degraded), discount \\(\\gamma = 0.9\\). From \\(H\\): <code>Wait</code> gives \\(R=+10\\) with \\(P(H\\mid H,\\text{Wait})=0.8, P(D\\mid H,\\text{Wait})=0.2\\). From \\(D\\): <code>Wait</code> gives \\(R=-5\\) with \\(P(D\\mid D,\\text{Wait})=0.9, P(H\\mid D,\\text{Wait})=0.1\\); <code>ScaleUp</code> gives \\(R=-2\\) with \\(P(H\\mid D,\\text{ScaleUp})=0.8, P(D\\mid D,\\text{ScaleUp})=0.2\\).',
     steps: [
       '<strong>Iteration 1 (from \\(V_0 = 0\\)):</strong> \\(V_1(H) = 10\\). At \\(D\\): \\(Q_1(D, \\text{Wait}) = -5\\), \\(Q_1(D, \\text{ScaleUp}) = -2 \\implies V_1(D) = -2\\).',
       '<strong>Iteration 2:</strong>\\[V_2(H) = 10 + 0.9(0.8\\cdot 10 + 0.2\\cdot(-2)) = 10 + 0.9(7.6) = 16.84\\]\\[Q_2(D, \\text{Wait}) = -5 + 0.9(0.1\\cdot 10 + 0.9\\cdot(-2)) = -5.72, \\quad Q_2(D, \\text{ScaleUp}) = -2 + 0.9(7.6) = 4.84 \\implies V_2(D) = 4.84\\]',
@@ -389,9 +389,9 @@ export const PSETS: ProblemItem[] = [
     label: 'P1.5',
     title: 'IDS vs. BFS Memory & Expansion Overhead',
     prompt:
-      'For a uniform unweighted state graph with branching factor \\(b=10\\) and shallowest goal depth \\(d=6\\), compare frontier space requirements of BFS vs. Iterative Deepening Search (IDS) and estimate the asymptotic node-expansion overhead factor \\((b / (b-1))^2\\).',
+      'For a uniform unweighted state graph (tree branching factor \\(b=10\\), shallowest goal depth \\(d=6\\)), compare frontier space requirements of BFS vs. Iterative Deepening Search (IDS), compute \\(N_{\\text{IDS}} / b^d\\), and compute the actual node-generation overhead ratio \\(N_{\\text{IDS}} / N_{\\text{BFS}}\\).',
     solution:
-      'BFS stores \\(O(b^d) = 10^6 = 1{,}000{,}000\\) frontier states, whereas IDS uses only \\(O(bd) = 60\\) stack states. The asymptotic expansion ratio is \\((10/9)^2 = 100/81 \\approx \\mathbf{1.2346\\times}\\) — roughly 23% extra expansions to save ~16,000&times; memory.',
+      'BFS stores \\(O(b^d) = 10^6 = 1{,}000{,}000\\) frontier states, whereas IDS uses only \\(O(bd) = 60\\) stack states. Relative to depth-\\(d\\) leaves alone, \\(N_{\\text{IDS}} / b^d \\approx (b/(b-1))^2 = (10/9)^2 \\approx 1.2346\\). However, BFS itself generates \\(N_{\\text{BFS}} = \\sum_{k=0}^{d} b^k \\approx b^d \\frac{b}{b-1}\\), so the actual overhead ratio is <strong>\\(N_{\\text{IDS}} / N_{\\text{BFS}} \\approx \\frac{b}{b-1} = \\frac{10}{9} \\approx 1.1111\\times\\)</strong> (~11% extra generated nodes; exact at \\(b=10, d=6\\): \\(1{,}234{,}567 / 1{,}111{,}111 = 1.1111\\times\\)) to save ~16,000&times; memory.',
   },
   {
     id: 'p1_6',
@@ -399,9 +399,9 @@ export const PSETS: ProblemItem[] = [
     label: 'P1.6',
     title: 'PDDL Action Schema & Delete Relaxation',
     prompt:
-      'Write a PDDL-style schema for <code>DrainAndUpgrade(node)</code> with predicates <code>Active(node)</code>, <code>HasPods(node)</code>, <code>Upgraded(node)</code>, and <code>Ready(node)</code>. Explain why delete relaxation yields an admissible heuristic \\(h^+(s)\\).',
+      'Write a PDDL-style schema for <code>UpgradeNode(node)</code> using positive fluents <code>Active(node)</code>, <code>Drained(node)</code>, <code>Upgraded(node)</code>, and <code>Ready(node)</code>. Explain why positive preconditions are required for delete-relaxation admissibility \\(h^+(s) \\le h^*(s)\\), and contrast \\(h^+\\) complexity with \\(h_{\\max}/h_{\\text{add}}\\).',
     solution:
-      '<strong>Preconditions:</strong> \\(\\text{Active}(\\text{node}) \\land \\neg \\text{HasPods}(\\text{node})\\).<br><strong>Add Effects:</strong> \\(\\text{Upgraded}(\\text{node}) \\land \\text{Ready}(\\text{node})\\). <strong>Delete Effects:</strong> \\(\\neg \\text{Active}(\\text{node})\\).<br>Dropping delete effects lets predicates only become true monotonically, meaning any valid real plan remains valid in the relaxed problem; hence relaxed optimal length satisfies \\(h^+(s) \\le h^*(s)\\).',
+      '<strong>Preconditions:</strong> \\(\\text{Active}(\\text{node}) \\land \\text{Drained}(\\text{node})\\).<br><strong>Add Effects:</strong> \\(\\text{Upgraded}(\\text{node}) \\land \\text{Ready}(\\text{node})\\). <strong>Delete Effects:</strong> \\(\\neg \\text{Active}(\\text{node})\\).<br>When all preconditions and goals are positive, dropping delete effects ensures fluents stay true monotonically, so every valid real plan remains valid in the relaxed problem and \\(h^+(s) \\le h^*(s)\\) (note: a negative precondition like \\(\\neg\\text{HasPods}\\) would fail because delete relaxation prevents clearing \\(\\text{HasPods}\\)). Exact \\(h^+(s)\\) is still NP-hard, so planners compute polynomial planning-graph bounds like admissible \\(h_{\\max}\\) or fast inadmissible \\(h_{\\text{add}}/h_{\\text{FF}}\\).',
   },
   {
     id: 'p1_7',
@@ -479,7 +479,7 @@ export const PSETS: ProblemItem[] = [
     label: 'P2.7',
     title: 'Retry Storm Nash Equilibrium & Price of Anarchy',
     prompt:
-      'Two tenants choose <code>Backoff</code> or <code>Spam</code> retries. Latency costs are: (Backoff, Backoff) = (-2, -2); (Spam, Backoff) = (-1, -5); (Backoff, Spam) = (-5, -1); (Spam, Spam) = (-4, -4). Find the pure Nash Equilibrium and Price of Anarchy (total Nash cost / optimal total cost).',
+      'Two tenants choose <code>Backoff</code> or <code>Spam</code> retries. Payoffs (negative latency costs) are: (Backoff, Backoff) = (-2, -2); (Spam, Backoff) = (-1, -5); (Backoff, Spam) = (-5, -1); (Spam, Spam) = (-4, -4). Find the pure Nash Equilibrium and Price of Anarchy (total Nash cost / optimal total cost).',
     solution:
       '<code>Spam</code> strictly dominates <code>Backoff</code> for both players (\\(-1 > -2\\) and \\(-4 > -5\\)), so <strong>(Spam, Spam)</strong> is the unique Nash equilibrium with combined cost \\(8\\) vs. social optimum (Backoff, Backoff) cost \\(4 \\implies\\) <strong>Price of Anarchy = 2.0</strong>.',
   },
@@ -529,9 +529,9 @@ export const PSETS: ProblemItem[] = [
     label: 'P3.5',
     title: 'Variable Elimination Ordering & Treewidth',
     prompt:
-      'A star-shaped service graph has hub \\(H\\) with edges \\(H \\to L_1, H \\to L_2, H \\to L_3, H \\to L_4\\) (all binary variables) and query \\(P(H)\\). Compare the maximum intermediate factor size under leaf-first vs. hub-first ordering.',
+      'A star-shaped service graph has hub \\(H\\) with edges \\(H \\to L_1, H \\to L_2, H \\to L_3, H \\to L_4\\) (all binary variables) and query \\(P(L_1)\\) over hidden variables \\(\\{H, L_2, L_3, L_4\\}\\). Compare the maximum intermediate factor size under leaf-first vs. hub-first elimination ordering, and distinguish induced width from graph treewidth.',
     solution:
-      'Eliminating leaves \\(L_1 \\dots L_4\\) first keeps every intermediate factor over at most 2 variables (<strong>\\(2^2 = 4\\) entries</strong>, treewidth 1). Eliminating hub \\(H\\) first joins all 5 variables into one giant factor of <strong>\\(2^5 = 32\\) entries</strong> (treewidth 4).',
+      'Eliminating hidden leaves \\((L_2, L_3, L_4, H)\\) first keeps every intermediate factor over at most 2 variables (<strong>\\(2^2 = 4\\) entries</strong>, induced width \\(w_\\pi = 1\\)). Eliminating hub \\(H\\) first joins all 5 variables \\(\\{H, L_1, L_2, L_3, L_4\\}\\) into one giant factor of <strong>\\(2^5 = 32\\) entries</strong> (induced width \\(w_\\pi = 4\\), even though the star graph itself has treewidth \\(w = 1\\)).',
   },
   {
     id: 'p3_6',
@@ -783,7 +783,7 @@ export const LABS: LabItem[] = [
     slug: 'lab01-net-router-astar',
     mod: 'Module 1',
     title: 'Latency-Aware Network Router (A*)',
-    aima: 'AIMA Ch. 3–4',
+    aima: 'AIMA Ch. 3',
     desc: 'Implement UCS and A* over a 500-node weighted datacenter WAN topology with geographic fiber speed-of-light heuristics; benchmark node expansions and latency.',
     cliCmd: 'uv run --with pytest pytest labs/lab01-net-router-astar',
     status: 'Live (Autograded)',
@@ -851,20 +851,20 @@ export const AIMA_MAP: AimaMapRow[] = [
   { ch: 'II. Ch. 4: Search in Complex Environments', page: 'p. 110', wk: 'Week 2', prio: 'Core (Sec 4.1 Local Search / Simulated Annealing)' },
   { ch: 'II. Ch. 5: Adversarial Search and Games', page: 'p. 146', wk: 'Week 4', prio: 'Core (Minimax, Alpha-Beta, MCTS)' },
   { ch: 'II. Ch. 6: Constraint Satisfaction Problems', page: 'p. 180', wk: 'Week 3', prio: 'Core (AC-3, MRV/LCV, Backtracking)' },
-  { ch: 'III. Ch. 7–9: Logical Agents, FOL & Inference', page: 'p. 208, 251', wk: 'Week 14', prio: 'Selected (SAT/DPLL/CDCL, Resolution & SMT bridges)' },
+  { ch: 'III. Ch. 7–9: Logical Agents, FOL & Inference', page: 'p. 208, 251, 280', wk: 'Week 14', prio: 'Selected (SAT/DPLL/CDCL, Resolution & SMT bridges)' },
   { ch: 'III. Ch. 11: Automated Planning', page: 'p. 344', wk: 'Week 3', prio: 'Selected (PDDL schemas & declarative reconciliation)' },
   { ch: 'IV. Ch. 12: Quantifying Uncertainty', page: 'p. 385', wk: 'Week 8', prio: 'Core (Bayes rule, joint distributions)' },
   { ch: 'IV. Ch. 13: Probabilistic Reasoning', page: 'p. 412', wk: 'Weeks 8–9', prio: 'Core (Bayes Nets, d-sep, Variable Elimination, MCMC)' },
   { ch: 'IV. Ch. 14: Probabilistic Reasoning over Time', page: 'p. 461', wk: 'Week 10', prio: 'Core (HMMs, Viterbi, Kalman & Particle Filtering)' },
   { ch: 'IV. Ch. 16: Making Simple Decisions', page: 'p. 528', wk: 'Weeks 4 & 10', prio: 'Core (Utility theory, Decision Networks, VPI)' },
   { ch: 'IV. Ch. 17: Making Complex Decisions', page: 'p. 562', wk: 'Week 5', prio: 'Core (MDPs, Bellman equations, Value/Policy Iteration)' },
-  { ch: 'IV. Ch. 18: Multiagent Decision Making', page: 'p. 600', wk: 'Week 7', prio: 'Selected (Nash equilibria, mechanism design, congestion)' },
-  { ch: 'V. Ch. 19–20: Learning from Examples & Prob. Models', page: 'p. 651, 720', wk: 'Week 11', prio: 'Core (Supervised ML, MLE/MAP, EM, regularization, CV)' },
+  { ch: 'IV. Ch. 18: Multiagent Decision Making', page: 'p. 599', wk: 'Week 7', prio: 'Selected (Nash equilibria, mechanism design, congestion)' },
+  { ch: 'V. Ch. 19–20: Learning from Examples & Prob. Models', page: 'p. 651, 721', wk: 'Week 11', prio: 'Core (Supervised ML, MLE/MAP, EM, regularization, CV)' },
   { ch: 'V. Ch. 21: Deep Learning', page: 'p. 750', wk: 'Week 12', prio: 'Core (Backprop, MLPs, CNNs/RNNs, regularization)' },
   { ch: 'V. Ch. 22: Reinforcement Learning', page: 'p. 789', wk: 'Weeks 6–7', prio: 'Core (TD, Q-Learning, Function Approx., Policy Gradients)' },
   { ch: 'VI. Ch. 24: Deep Learning for NLP', page: 'p. 856', wk: 'Week 13', prio: 'Core (Embeddings, Attention, Transformers + Vaswani)' },
   { ch: 'VII. Ch. 27–28: Philosophy, Ethics, Safety & Future', page: 'p. 981, 1012', wk: 'Week 15', prio: 'Core (Alignment, safety, societal impact)' },
-  { ch: 'Appendix A: Mathematical Background', page: 'p. 1023', wk: 'Week 0', prio: 'Math Refresher (Linear Algebra, Calculus & Probability)' },
+  { ch: 'Appendix A: Mathematical Background', page: 'p. 1023', wk: 'Week 0', prio: 'Math Refresher (Complexity, Linear Algebra & Probability)' },
 ];
 
 export const UNIVERSITY_BENCHMARKS: BenchmarkRow[] = [

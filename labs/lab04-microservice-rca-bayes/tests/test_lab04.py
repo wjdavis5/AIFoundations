@@ -16,6 +16,14 @@ def test_example3_exact_and_explaining_away() -> None:
     post_n1 = rca.variable_elimination(cpts, "D", {"A": 1, "N": 1}, ["T"])
     assert post_n1[1] < post_n0[1]
 
+    # Unconditional prior and d-separated collider without Alert observed
+    prior_d = rca.variable_elimination(cpts, "D", {}, ["N", "T", "A"])
+    assert math.isclose(prior_d[1], 0.10, abs_tol=1e-9)
+    indep_d = rca.variable_elimination(cpts, "D", {"N": 1}, ["T", "A"])
+    assert math.isclose(indep_d[1], 0.10, abs_tol=1e-9)
+    obs_d = rca.variable_elimination(cpts, "D", {"D": 1}, ["T", "N", "A"])
+    assert obs_d == {0: 0.0, 1: 1.0}
+
 
 def test_12_service_dag_order_invariance() -> None:
     nodes, cpts = microservice_12_dag()
@@ -35,7 +43,7 @@ def test_particle_filter_tracks_exact_hmm() -> None:
     pf = rca.ParticleFilter(n_particles=4000, seed=201)
     est = [pf.step(obs) for obs in obs_seq]
 
-    # Exact P3.2 value at t=2 (index 1) is ~0.8576
-    assert abs(exact[1] - 0.857556) < 1e-4
+    # Exact P3.2 rational posterior at t=2 (index 1) is 584/681 (~0.857562)
+    assert math.isclose(exact[1], 584.0 / 681.0, abs_tol=1e-9)
     mae = sum(abs(a - b) for a, b in zip(exact, est)) / len(exact)
     assert mae < 0.04

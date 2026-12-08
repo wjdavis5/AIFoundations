@@ -5,9 +5,9 @@ Graph = Dict[Hashable, List[Tuple[Hashable, float]]]
 
 
 def is_consistent(
-    graph: Graph, goal: Hashable, h: Callable[[Hashable], float]
+    graph: Graph, goal: Hashable, h: Callable[[Hashable], float], tol: float = 1e-9
 ) -> bool:
-    """Return True iff h(goal) == 0 and h(u) <= cost(u, v) + h(v) for all edges."""
+    """Return True iff h(goal) == 0, h >= 0 everywhere, and h(u) <= cost(u, v) + h(v)."""
     raise NotImplementedError("Implement is_consistent.")
 
 

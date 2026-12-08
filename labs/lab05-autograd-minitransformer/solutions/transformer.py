@@ -6,8 +6,10 @@ import numpy as np
 
 def _stable_softmax(x: np.ndarray) -> np.ndarray:
     m = np.max(x, axis=-1, keepdims=True)
-    e = np.exp(x - m)
-    return e / np.sum(e, axis=-1, keepdims=True)
+    m_safe = np.where(np.isfinite(m), m, 0.0)
+    e = np.exp(x - m_safe)
+    denom = np.sum(e, axis=-1, keepdims=True)
+    return np.where(denom > 0.0, e / np.where(denom > 0.0, denom, 1.0), 0.0)
 
 
 def causal_scaled_dot_product(
@@ -17,12 +19,11 @@ def causal_scaled_dot_product(
     t_q = q.shape[-2]
     t_k = k.shape[-2]
     scores = (q @ np.swapaxes(k, -2, -1)) / math.sqrt(d_k)
-    if t_q > 1:
-        # Query index i (representing global position offset + i) can attend to j <= offset + i
-        q_pos = np.arange(t_q)[:, None] + offset
-        k_pos = np.arange(t_k)[None, :]
-        mask = k_pos <= q_pos
-        scores = np.where(mask, scores, -1e9)
+    # Query index i (global position offset + i) can only attend to key positions j <= offset + i
+    q_pos = np.arange(t_q)[:, None] + offset
+    k_pos = np.arange(t_k)[None, :]
+    mask = k_pos <= q_pos
+    scores = np.where(mask, scores, -np.inf)
     weights = _stable_softmax(scores)
     return weights @ v
 

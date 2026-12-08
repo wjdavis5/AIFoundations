@@ -39,7 +39,7 @@ def build_wan_500(seed: int = 201) -> Tuple[Graph, Coords]:
         seen_edges.add((u, v))
         seen_edges.add((v, u))
         base = fiber_latency_ms(coords, u, v)
-        # Actual RTT latency includes routing hops + congestion >= physical lower bound
+        # Actual one-way propagation latency includes routing hops + congestion >= physical lower bound
         w_uv = round(base * rng.uniform(1.05, 1.85) + rng.uniform(0.1, 1.5), 4)
         w_vu = round(base * rng.uniform(1.05, 1.85) + rng.uniform(0.1, 1.5), 4)
         graph[u].append((v, w_uv))
