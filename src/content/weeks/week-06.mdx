@@ -9,50 +9,61 @@ analogy: "Adaptive canary traffic routing & load-balancing without an explicit t
 deliverable: "Lab 3 Released: RL Cluster Autoscaler"
 status: "Complete B.S. Lecture"
 objectives:
-  - "Contrast Monte Carlo (MC) and Temporal-Difference (TD) prediction across bias, variance, and Markov exploitation."
-  - "Derive on-policy SARSA vs. off-policy Q-Learning updates and explain Robbins-Monro convergence requirements."
-  - "Compare exploration strategies: epsilon-greedy, Optimistic Initialization, UCB1, and Thompson Sampling."
+  - "Contrast Monte Carlo (Ordinary vs. Weighted IS), TD(0) certainty-equivalence, n-step TD error reduction, and TD(lambda) forward-backward equivalence."
+  - "Derive on-policy SARSA, Expected SARSA, GLIE convergence conditions, Robbins-Monro step sizes, and Double Q-Learning maximization-bias removal."
+  - "Derive UCB1 from Hoeffding's Inequality, compute Beta-Bernoulli Thompson Sampling posteriors, formulate LinUCB, and apply RL evaluation hygiene."
 ---
 
 import Callout from '../../components/Callout.astro';
 import QuickCheck from '../../components/QuickCheck.astro';
 
 <Callout type="aima">
-  **Master:** AIMA 4th US Ed. **Ch. 22.1–22.3** (Passive RL, Active RL, TD learning, Q-Learning, SARSA, pp. 789–802) and **Ch. 17.3** (Multi-Armed Bandits &amp; Exploration, p. 581).
+  **Master:** AIMA 4th US Ed. **Ch. 22.1–22.3** (Passive RL, Active RL, MC, TD learning, SARSA, Q-Learning, pp. 789–802) and **Ch. 17.3** (Multi-Armed Bandits &amp; Gittins/UCB Exploration, p. 581).
 </Callout>
 
-## 1. From Known MDPs to Model-Free Learning
+## 1. Passive Learning: MC, TD(0) Certainty Equivalence &amp; TD($\lambda$) (Ch. 22.1–22.2)
 
-In production infrastructure, you rarely know exact arrival transition matrices $P(s' \mid s, a)$ upfront. Instead, the controller interacts with the cluster or simulator via experience tuples $(s_t, a_t, r_{t+1}, s_{t+1})$ and updates value estimates directly:
+Without knowing $P(s' \mid s, a)$, a controller estimates returns strictly from sampled transitions $(s_t, a_t, r_{t+1}, s_{t+1})$:
 
-- **Monte Carlo (MC):** Waits until episode end to compute full empirical return $G_t$, updating $V(s_t) \leftarrow V(s_t) + \alpha[G_t - V(s_t)]$ (**first-visit** MC is strictly unbiased; **every-visit** MC is asymptotically unbiased with lower variance). Both have high variance and fail in non-episodic (continuing) servers.
-- **TD(0) Bootstrapping:** Updates immediately after *one* step using the current estimate $V(s_{t+1})$:
+- **Monte Carlo (MC) &amp; Importance Sampling:** Evaluates complete episodic returns $G_t = \sum_{k=0}^{T-t-1} \gamma^k r_{t+k+1}$ via $V(s_t) \leftarrow V(s_t) + \alpha[G_t - V(s_t)]$ (zero bias for first-visit MC, high trajectory variance). Off-policy MC multiplies by cumulative **importance sampling ratio** $\rho_{t:T-1} = \prod_{k=t}^{T-1} \frac{\pi(a_k\mid s_k)}{b(a_k\mid s_k)}$: **Ordinary IS** ($\frac{1}{|J(s)|}\sum \rho G$, unbiased yet infinite variance) vs. **Weighted IS** ($\frac{\sum \rho G}{\sum \rho}$, biased asymptotically vanishing to 0 with dramatically lower variance).
+- **TD(0) Bootstrapping &amp; Batch Certainty Equivalence:** Updates every step using target $r_{t+1} + \gamma V(s_{t+1})$ ($\delta_t = r_{t+1} + \gamma V(s_{t+1}) - V(s_t)$). Crucially, on batch replay telemetry, MC minimizes empirical RMSE toward observed trajectories whereas **TD(0) converges to the Maximum-Likelihood Markov model certainty-equivalence value**!
+  *Classic 2-State Batch Proof ($\gamma=1$):* Observe 8 episodes: `A -> B` (`r=0`, `B` terminates with `0`) once (`1x`), `B -> term` (`r=1`) six times (`6x`), and `B -> term` (`r=0`) once (`1x`). What is $V(A)$? Every episode containing $B$ yields $V(B) = 6/8 = 0.75$. However, naive **MC** saw $A$ only in episode 1 (whose total return was $0$), forcing $V_{\text{MC}}(A) = \mathbf{0.00}$; **TD(0)** fits Markov dynamics $\hat{P}(B\mid A) = 1.0 \implies V_{\text{TD}}(A) = 0 + 1.0 \cdot V(B) = \mathbf{0.75}$!
+- **$n$-Step TD &amp; Eligibility Traces TD($\lambda$):** Truncated $n$-step return $G_t^{(n)} = r_{t+1} + \dots + \gamma^{n-1} r_{t+n} + \gamma^n V(s_{t+n})$ (with $G_t^{(n)} = G_t$ whenever $t+n \ge T$) satisfies the **error reduction property** $\max_s |\mathbb{E}_\pi[G_t^{(n)}\mid s] - V^\pi(s)| \le \gamma^n \|V - V^\pi\|_\infty$. Exponentially weighting all $n$-step returns gives $G_t^\lambda = (1-\lambda)\sum_{n=1}^{T-t-1} \lambda^{n-1} G_t^{(n)} + \lambda^{T-t-1} G_t$. Online backward **TD($\lambda$)** tracks traces $e_t(s) = \gamma\lambda e_{t-1}(s) + \mathbf{1}[s_t = s]$ (**accumulating**, or $\min(1, \dots)$ **replacing** traces) via $V(s) \leftarrow V(s) + \alpha \delta_t e_t(s)$.
 
-$$
-\delta_t = \underbrace{r_{t+1} + \gamma V(s_{t+1})}_{\text{TD target}} - V(s_t), \qquad V(s_t) \leftarrow V(s_t) + \alpha \delta_t
-$$
-
-TD(0) has **lower variance** and converges to the maximum-likelihood Markov model certainty-equivalent estimate rather than the raw empirical average.
+<Callout type="proof" title="Telescoping Proof: TD(lambda) Forward-Backward Equivalence + Worked Trace">
+  Grouping terms in $(1-\lambda)\sum_{n=1}^\infty \lambda^{n-1} G_t^{(n)} - V(s_t)$ telescopes cleanly by $\lambda^k$ weights on each successive TD error:
+  $$G_t^\lambda - V(s_t) = \sum_{k=t}^{T-1} (\gamma \lambda)^{k-t}\, \delta_k \qquad (\text{where } \delta_k = r_{k+1} + \gamma V(s_{k+1}) - V(s_k))$$
+  When accumulated offline or with small $\alpha$, multiplying future $\delta_k$ backward via $e_t(s) \propto (\gamma\lambda)^{k-t}$ updates $V(s_t)$ identically to the forward $\lambda$-return! *Numerical check:* Take $r=[1.0, 2.0]$, $V=[0.5, 1.0, 1.5]$, $\gamma=0.9, \lambda=0.95$: $G_0^{(1)} = 1 + 0.9(1.0) = 1.9$, $G_0^{(2)} = 1 + 0.9(2.0 + 0.9(1.5)) = 4.015$, so $G_0^\lambda = 0.05(1.9) + 0.95(4.015) = 3.90925 \implies G_0^\lambda - V(s_0) = \mathbf{3.40925}$, matching $\delta_0 + \gamma\lambda\delta_1 = 1.40 + 0.855(2.35) = \mathbf{3.40925}$ identically!
+</Callout>
 
 ---
 
-## 2. On-Policy SARSA vs. Off-Policy Q-Learning
+## 2. Model-Free Control: SARSA, Expected SARSA, Q-Learning &amp; Double Q (Ch. 22.3)
 
-Because estimating $V(s)$ alone isn't enough to choose actions without $P(s' \mid s, a)$, model-free control learns action-values $Q(s, a)$:
-
-| Method | Update Rule | Policy Role |
+| Algorithm | TD Target $y_t$ | Policy, GLIE &amp; Cliff-Safety Semantics |
 | :--- | :--- | :--- |
-| **SARSA** (On-policy) | $Q(s,a) \leftarrow Q(s,a) + \alpha\big[r + \gamma Q(s', a') - Q(s,a)\big]$ | Evaluates the active $\varepsilon$-greedy behavior policy (converges to $Q^*$ under GLIE where $\varepsilon_t \to 0$) |
-| **Q-Learning** (Off-policy) | $Q(s,a) \leftarrow Q(s,a) + \alpha\big[r + \gamma \max_{a'} Q(s', a') - Q(s,a)\big]$ | Learns $Q^*$ directly regardless of exploratory actions taken |
+| **SARSA** (On-policy) | $r_{t+1} + \gamma Q(s_{t+1}, a_{t+1})$ | Evaluates active exploratory $a_{t+1}$; learns **safe buffers** away from cliffs; requires **GLIE** to reach $Q^*$ |
+| **Q-Learning** (Off-policy) | $r_{t+1} + \gamma \max_{a'} Q(s_{t+1}, a')$ | Bellman optimality operator sampled online; converges to $Q^*$ even with fixed $\varepsilon \gt 0$ behavior! |
+| **Expected SARSA** | $r_{t+1} + \gamma \sum_{a'} \pi(a' \mid s_{t+1}) Q(s_{t+1}, a')$ | Eliminates $a_{t+1}$ sampling variance while preserving on-policy safety (reduces to Q-Learning when $\pi$ is greedy) |
 
-### Robbins-Monro Convergence Conditions
-Tabular Q-Learning is guaranteed to converge to $Q^*$ with probability 1 under bounded rewards ($\gamma \lt  1$) **if** every $(s, a)$ pair is visited infinitely often and the per-pair step-size schedule $\alpha_t(s, a)$ satisfies the stochastic approximation (**Robbins-Monro**) conditions:
+- **GLIE (Greedy in the Limit with Infinite Exploration):** On-policy SARSA converges to $Q^*$ iff **(1)** every state-action pair is visited infinitely often ($\lim_{t\to\infty} N_t(s,a) = \infty$) and **(2)** exploration vanishes ($\lim_{t\to\infty}\pi_t(a\mid s) = \mathbf{1}[a = \arg\max_{a'} Q_t(s,a')]$) — notice capping $\varepsilon_t \ge 0.02$ breaks GLIE for SARSA (pricing safety buffers) while Q-Learning still finds $Q^*$.
+- **Worked Numerical Comparison:** With $Q(s_1, a_1)=2.0$, $Q(s_2, a_1)=4.0$, $Q(s_2, a_2)=10.0$, transition $(s_1, a_1, r=0, s_2)$, $\alpha=0.5$, $\gamma=0.9$, and sampled action $a'=a_1$ under an **$\varepsilon$-greedy policy ($\varepsilon=0.2, |A|=2 \implies \pi(a_2)=0.9, \pi(a_1)=0.1$)**:
+  - **Q-Learning:** target $= 0 + 0.9\max(4, 10) = 9.0 \implies Q \leftarrow 2.0 + 0.5(7.0) = \mathbf{5.50}$.
+  - **SARSA:** target $= 0 + 0.9(4.0) = 3.6 \implies Q \leftarrow 2.0 + 0.5(1.6) = \mathbf{2.80}$.
+  - **Expected SARSA:** target $= 0 + 0.9(0.1(4.0) + 0.9(10.0)) = 8.46 \implies Q \leftarrow 2.0 + 0.5(6.46) = \mathbf{5.23}$.
+
+### Robbins-Monro Contraction &amp; Double Q-Learning ($Q_A \leftrightarrow Q_B$)
+Combining Bellman contraction (Week 5) with stochastic step sizes $\alpha_t(s,a)$, Q-Learning converges to $Q^*$ w.p. 1 iff every $(s,a)$ is visited infinitely often and **Robbins-Monro** conditions hold:
 
 $$
-\sum_{t : (s_t, a_t) = (s, a)} \alpha_t(s, a) = \infty \quad \text{(overcome initial bias)}, \qquad \sum_{t : (s_t, a_t) = (s, a)} \alpha_t(s, a)^2 \lt  \infty \quad \text{(variance vanishes)}
+\sum_{t : (s_t, a_t) = (s, a)} \alpha_t(s, a) = \infty \quad \text{(forget arbitrary init)}, \qquad \sum_{t : (s_t, a_t) = (s, a)} \alpha_t(s, a)^2 \lt \infty \quad \text{(variance vanishes)}
 $$
 
-For example, $\alpha_t(s, a) = 1 / N(s, a)$ satisfies both; a fixed constant $\alpha$ tracks non-stationary drift without strictly converging to zero variance.
+To cure **maximization bias** ($\mathbb{E}[\max_a X_a] \ge \max_a \mathbb{E}[X_a]$ when $Q$ estimates are noisy, such as a zero-mean noisy multi-branch terminal state inflating early target values upward), **Double Q-Learning** flips a $50/50$ coin each step between two independent tables:
+
+$$
+Q_A(s, a) \leftarrow Q_A(s, a) + \alpha\Big[r + \gamma Q_B\big(s', \arg\max_{a'} Q_A(s', a')\big) - Q_A(s, a)\Big] \quad (\text{or swap } A \leftrightarrow B)
+$$
 
 <div class="not-prose my-5">
   <svg viewBox="0 0 720 195" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="Cliff-walking safety contrast between SARSA safe margin and Q-Learning optimal cliff-edge policy">
@@ -77,12 +88,18 @@ For example, $\alpha_t(s, a) = 1 / N(s, a)$ satisfies both; a fixed constant $\a
 
 ---
 
-## 3. Multi-Armed Bandits &amp; Principled Exploration
+## 3. Multi-Armed Bandits, Hoeffding UCB1 &amp; Thompson Sampling (Ch. 17.3)
 
-In stateless adaptive traffic routing (choosing backend $i \in \{1, \dots, K\}$ per request), greedy exploitation gets stuck on whichever endpoint happened to look lucky on request 1:
-- **$\varepsilon$-greedy &amp; Optimistic Initialization:** Uniform random exploration with probability $\varepsilon$ (or initializing $Q_0 \gt  R_{\max}$ to force trying every backend initially).
-- **UCB1 (Upper Confidence Bound):** Pull each arm once ($N_i \ge 1$) for bounded rewards in $[0, 1]$, then select $\arg\max_i \left[\hat{\mu}_i + \sqrt{\frac{2 \ln t}{N_i}}\right]$, achieving $O(\ln T)$ cumulative regret—provably near-optimal!
-- **Thompson Sampling:** Samples $\theta_i \sim \text{Posterior}_i$ (e.g., $\text{Beta}(\alpha_i, \beta_i)$ for Bernoulli success/failure) and picks $\arg\max_i \theta_i$. Naturally handles delayed batch telemetry updates.
+Measuring cumulative regret $\mathcal{R}_T = \sum_{t=1}^T (\mu^* - \mu_{a_t})$ (where constant-$\varepsilon$ suffers linear $\Omega(T)$ regret while **Optimistic Init** $Q_0 \gt R_{\max}$ guarantees early sweeps):
+
+<Callout type="proof" title="Derivation: Hoeffding's Inequality to UCB1 + Worked UCB1 &amp; Thompson Beta Traces">
+  For rewards bounded in $[0, 1]$ (scale unbounded latencies to $[0,1]$ first!), **Hoeffding's Inequality** states $P(\mu_i - \hat{\mu}_{i,n} \ge u) \le e^{-2nu^2}$. Setting per-step failure budget $e^{-2N_i u^2} = t^{-4}$ (summable $\sum_t t^{-4} \lt \infty$) solves directly to confidence radius $u = \sqrt{\frac{2\ln t}{N_i}}$:
+  $$a_t = \arg\max_i \left[\hat{\mu}_i + \sqrt{\frac{2\ln t}{N_i}}\right] \qquad \big(O(\ln T)\text{ regret!}\big)$$
+  - **UCB1 Trace ($t=100, \ln 100 \approx 4.6052$):** Arm A ($\hat{\mu}_A=0.82, N_A=80$) gives $0.82 + 0.3393 = \mathbf{1.1593}$; Arm B ($\hat{\mu}_B=0.75, N_B=20$) gives $0.75 + 0.6786 = \mathbf{1.4286} \implies$ select Arm B.
+  - **Thompson Sampling (Beta-Bernoulli Conjugate):** Start from uniform prior $\text{Beta}(1, 1)$. Observing $k=8$ successes and $m=2$ failures updates exact posterior analytically to $\text{Beta}(1+8, 1+2) = \text{Beta}(9, 3)$ with posterior mean $\frac{9}{12} = \mathbf{0.7500}$ and variance $\frac{\alpha\beta}{(\alpha+\beta)^2(\alpha+\beta+1)} = \frac{27}{144 \times 13} \approx \mathbf{0.01442}$. For contextual features $x_t$, **LinUCB** solves online Ridge $\hat{\theta}_a = A_a^{-1} b_a$ ($A_a = D_a^\top D_a + I$) and maximizes $x_t^\top \hat{\theta}_a + \alpha \sqrt{x_t^\top A_a^{-1} x_t}$.
+</Callout>
+
+**RL Evaluation Hygiene ([HF Deep RL Units 2 &amp; 6](https://huggingface.co/learn/deep-rl-course/unit6/advantage-actor-critic)):** Report conservative multi-seed scores **$\mu_{\text{return}} - \sigma_{\text{return}}$** and freeze `VecNormalize` observation/reward statistics before production serving.
 
 ---
 
@@ -90,18 +107,19 @@ In stateless adaptive traffic routing (choosing backend $i \in \{1, \dots, K\}$ 
 
 | Model-Free RL Concept | Production Systems Analog |
 | :--- | :--- |
-| TD error $\delta_t$ | Real-time surprise signal between actual SLA outcome and expected cost |
-| SARSA vs. Q-Learning | Safe live online tuning (SARSA) vs. offline trace training (Q-Learning) |
-| UCB1 / Thompson Sampling | Adaptive multi-region canary routing &amp; shadow traffic allocation |
-| Constant $\alpha$ vs. decaying $\alpha_t$ | Adapting to diurnal load shifts vs. converging on stationary traffic |
+| TD($\lambda$) eligibility traces | Assigning outage credit cleanly across recent multi-step scaling calls |
+| SARSA / Expected SARSA vs. Q | On-policy safe live canary tuning vs. offline replay optimization |
+| UCB1 &amp; Thompson ($\text{Beta}/\text{LinUCB}$) | Adaptive multi-region traffic routing across noisy or delayed health metrics |
+| Robbins-Monro vs. Fixed $\alpha$ | Converging under stationary load vs. tracking diurnal regime shifts |
 
 ---
 
-## 5. Reference Python: Tabular Q-Learning Agent
+## 5. Reference Python: Q-Learning, SARSA, Expected SARSA, UCB1 &amp; Thompson
 
 ```python
-import random
 from collections import defaultdict
+import math
+import random
 from typing import Dict, List, Tuple
 
 class QLearningAgent:
@@ -111,61 +129,128 @@ class QLearningAgent:
         self.gamma = gamma
         self.eps = eps
         self.q: Dict[Tuple[object, str], float] = defaultdict(float)
+        self.counts: Dict[Tuple[object, str], int] = defaultdict(int)
 
-    def act(self, state, explore: bool = True) -> str:
-        if explore and random.random() < self.eps:
-            return random.choice(self.actions)
-        return max(self.actions, key=lambda a: self.q[(state, a)])
+    def act(self, state, explore: bool = True, rng: random.Random | None = None) -> str:
+        rgen = rng or random
+        if explore and rgen.random() < self.eps:
+            return rgen.choice(self.actions)
+        best_val = max(self.q[(state, a)] for a in self.actions)
+        tied = [a for a in self.actions if abs(self.q[(state, a)] - best_val) < 1e-12]
+        return rgen.choice(tied)  # Randomized tie-break avoids starvation at init!
 
     def update(self, s, a: str, r: float, s_next, done: bool) -> float:
         best_next = 0.0 if done else max(self.q[(s_next, ap)] for ap in self.actions)
         target = r + self.gamma * best_next
         td_error = target - self.q[(s, a)]
-        self.q[(s, a)] += self.alpha * td_error
+        self.counts[(s, a)] += 1
+        cur_alpha = self.alpha / (1.0 + 0.02 * self.counts[(s, a)])
+        self.q[(s, a)] += cur_alpha * td_error
         return td_error
+
+def td_control_step(
+    mode: str, q_cur: float, next_qs: List[float], r: float, alpha: float, gamma: float, eps: float = 0.2, sampled_idx: int = 0
+) -> float:
+    """Unified tabular SARSA / Q-Learning / Expected SARSA update on next state values."""
+    if mode == "q":
+        backup = max(next_qs)
+    elif mode == "sarsa":
+        backup = next_qs[sampled_idx]
+    elif mode == "expected_sarsa":
+        n = len(next_qs)
+        greedy = max(next_qs)
+        n_greedy = sum(1 for v in next_qs if abs(v - greedy) < 1e-12)
+        probs = [(eps / n) + ((1.0 - eps) / n_greedy if abs(v - greedy) < 1e-12 else 0.0) for v in next_qs]
+        backup = sum(p * v for p, v in zip(probs, next_qs))
+    else:
+        raise ValueError(f"Unknown mode {mode!r}")
+    return q_cur + alpha * (r + gamma * backup - q_cur)
+
+def ucb1_select(means: List[float], counts: List[int], total_steps: int) -> int:
+    for i, n in enumerate(counts):
+        if n == 0:
+            return i
+    t_log = math.log(max(total_steps, 1))
+    return max(range(len(means)), key=lambda i: means[i] + math.sqrt(2.0 * t_log / counts[i]))
+
+def thompson_bernoulli_select(alphas: List[float], betas: List[float], rng: random.Random) -> int:
+    draws = [rng.betavariate(a, b) for a, b in zip(alphas, betas)]
+    return max(range(len(draws)), key=lambda i: draws[i])
+
+if __name__ == "__main__":
+    assert abs(td_control_step("q", 2.0, [4.0, 10.0], 0.0, 0.5, 0.9) - 5.50) < 1e-12
+    assert abs(td_control_step("sarsa", 2.0, [4.0, 10.0], 0.0, 0.5, 0.9, sampled_idx=0) - 2.80) < 1e-12
+    assert abs(td_control_step("expected_sarsa", 2.0, [4.0, 10.0], 0.0, 0.5, 0.9, eps=0.2) - 5.23) < 1e-12
+    assert ucb1_select([0.82, 0.75], [80, 20], 100) == 1
 ```
 
 <Callout type="failure-mode" title="Production Failure Mode: Maximization Bias &amp; Non-Stationarity">
-  Standard Q-Learning uses $\max_{a'} Q(s', a')$ over noisy empirical estimates; by Jensen's inequality ($\mathbb{E}[\max_a X_a] \ge \max_a \mathbb{E}[X_a]$), random noise creates positive **maximization bias** toward erratic endpoints. **Double Q-Learning** decouples selection from evaluation using two independent tables ($Q_A, Q_B$): pick $a^* = \arg\max_a Q_A(s', a)$ and evaluate $r + \gamma Q_B(s', a^*)$. Worse, deploying $\varepsilon$-greedy directly on production traffic can route bursts into unhealthy pods unless gated behind hard circuit breakers.
+  Standard Q-Learning applies $\max_{a'} Q(s', a')$ to noisy sample averages; by Jensen's inequality, noisy zero-mean endpoints receive strictly positive target bias (**maximization bias**). Decouple selection and evaluation with **Double Q-Learning** ($Q_A \leftrightarrow Q_B$), keep $\varepsilon$-greedy probes gated by health circuit breakers, and freeze normalization stats before eval.
 </Callout>
 
 ## 6. Free Reference Resources
 
-- **UC Berkeley CS 188 — Lecture 12 &amp; 13: Reinforcement Learning:** [inst.eecs.berkeley.edu/~cs188](https://inst.eecs.berkeley.edu/~cs188/)
-- **Sutton &amp; Barto (2nd Ed.) — Ch. 2 (Bandits), Ch. 5 (MC), Ch. 6 (TD):** [incompleteideas.net/book/the-book-2nd.html](http://incompleteideas.net/book/the-book-2nd.html)
+- **UC Berkeley CS 188 — Lectures 12 &amp; 13: Reinforcement Learning:** [inst.eecs.berkeley.edu/~cs188](https://inst.eecs.berkeley.edu/~cs188/)
+- **HF Deep RL Course — Unit 2 (Q-Learning) &amp; Unit 6 (A2C / VecNormalize):** [huggingface.co/learn/deep-rl-course/unit2/q-learning](https://huggingface.co/learn/deep-rl-course/unit2/q-learning)
+- **Sutton &amp; Barto (2nd Ed.) — Ch. 2 (Bandits), Ch. 5 (MC), Ch. 6 (TD), Ch. 12 (Traces):** [incompleteideas.net/book/the-book-2nd.html](http://incompleteideas.net/book/the-book-2nd.html)
 
 <QuickCheck
   quizId="w6"
   questions={[
     {
-      prompt: String.raw`In SARSA vs. Q-Learning during live online exploration with constant \(\varepsilon = 0.1\), which algorithm automatically learns a safer buffer away from catastrophic states?`,
+      prompt: String.raw`During live online exploration with \(\varepsilon = 0.1\) near catastrophic penalty states, why does SARSA automatically keep a safer margin than Q-Learning?`,
       options: [
-        String.raw`Q-Learning, because its \(\max\) backup ignores exploratory penalties.`,
-        String.raw`SARSA, because its target \(Q(s', a')\) incorporates the actual exploratory actions \(a'\) chosen by the \(\varepsilon\)-greedy policy.`,
-        String.raw`Neither; both always learn identical policies.`,
+        String.raw`Because Q-Learning cannot evaluate states with negative rewards.`,
+        String.raw`Because SARSA's update target \(Q(s', a')\) incorporates the actual exploratory actions \(a'\) chosen under \(\varepsilon\)-greedy, pricing exploration risk directly into values.`,
+        String.raw`Because SARSA eliminates importance sampling ratios automatically.`,
+        String.raw`Because SARSA requires \(\gamma = 0\).`,
       ],
       answer: 1,
-      explanation: String.raw`SARSA is on-policy: if \(\varepsilon\)-greedy exploration occasionally slips near an outage cliff, SARSA prices that risk directly into \(Q(s, a)\).`,
+      explanation: String.raw`SARSA evaluates the active exploratory policy on-policy, whereas off-policy Q-Learning assumes strictly greedy future behavior.`,
     },
     {
-      prompt: String.raw`Why do Monte Carlo updates suffer zero bootstrapping bias compared to TD(0), yet often train slower in practice?`,
+      prompt: String.raw`Why does Expected SARSA often learn faster and more smoothly than standard SARSA while maintaining identical on-policy safety?`,
       options: [
-        String.raw`MC waits for full episode returns \(G_t\), which accumulate variance across every future stochastic transition.`,
-        String.raw`MC requires knowing the exact transition matrix \(P(s' \mid s,a)\).`,
-        String.raw`TD(0) uses a larger learning rate than MC.`,
+        String.raw`It doubles learning rate \(\alpha\) whenever \(r \gt 0\).`,
+        String.raw`It waits until episode termination like Monte Carlo.`,
+        String.raw`It eliminates single-action sampling variance at \(s'\) by weighting all next actions analytically by \(\pi(a' \mid s')\).`,
+        String.raw`It skips visiting states with more than 2 actions.`,
+      ],
+      answer: 2,
+      explanation: String.raw`Averaging \(\sum_{a'} \pi(a'\mid s')Q(s',a')\) deterministically removes random coin-flip noise in the bootstrap target.`,
+    },
+    {
+      prompt: String.raw`Why do UCB1 bandit confidence bounds tighten exploration inversely as \(\sqrt{2\ln t / N_i}\) (via Hoeffding's inequality)?`,
+      options: [
+        String.raw`So every poorly performing endpoint stops receiving traffic cleanly after a \(O(\ln T)\) number of draws rather than permanent \(\varepsilon\)-greedy linear waste.`,
+        String.raw`Because Hoeffding requires zero-mean Gaussian noise only.`,
+        String.raw`Because linear \(\Omega(T)\) regret is strictly smaller than logarithmic regret.`,
+        String.raw`To make rewards independent of time step \(t\).`,
       ],
       answer: 0,
-      explanation: String.raw`\(\mathbb{E}[G_t] = V^\pi(s_t)\) is unbiased, but summing many random steps inflates variance; TD(0) trades small initial bias for low-variance single-step updates.`,
+      explanation: String.raw`As pulls \(N_i\) accumulate, confidence intervals shrink as \(1/\sqrt{N_i}\), ensuring suboptimal arms receive at most \(O(\ln T / \Delta_i^2)\) exploration pulls.`,
     },
     {
-      prompt: String.raw`Why does UCB1 outperform fixed \(\varepsilon\)-greedy on multi-armed bandit canary routing?`,
+      prompt: String.raw`When transitioning from \(\text{TD}(0)\) toward Monte Carlo via \(\text{TD}(\lambda)\), what do setting \(\lambda = 0\) and \(\lambda = 1\) represent?`,
       options: [
-        String.raw`UCB1 stops checking all arms after 10 requests.`,
-        String.raw`UCB1 directs exploration toward uncertain arms via \(\sqrt{2\ln t / N_i}\) instead of wasting uniform random traffic on clearly poor backends.`,
-        String.raw`UCB1 assumes deterministic zero-variance latency.`,
+        String.raw`\(\lambda=0\) gives zero-bias MC returns; \(\lambda=1\) gives 1-step bootstrapping.`,
+        String.raw`Both values update only the initial state \(s_0\).`,
+        String.raw`\(\lambda=0\) enforces Double Q-Learning; \(\lambda=1\) runs LinUCB.`,
+        String.raw`\(\lambda=0\) gives single-step \(\text{TD}(0)\) bootstrapping, while \(\lambda=1\) equals full Monte Carlo error \(\sum_k \gamma^k \delta_{t+k} = G_t - V(s_t)\).`,
       ],
-      answer: 1,
-      explanation: String.raw`UCB1 scales exploration inversely with \(\sqrt{N_i}\), achieving logarithmic \(O(\ln T)\) regret vs. linear \(\Omega(T)\) regret for constant-\(\varepsilon\) greedy.`,
+      answer: 3,
+      explanation: String.raw`Under the forward-backward telescoping identity, \(\lambda\) dials smoothly between pure 1-step TD (\(\lambda=0\)) and full unbiased Monte Carlo updates (\(\lambda=1\)).`,
+    },
+    {
+      prompt: String.raw`In Thompson Sampling with uniform prior \(\text{Beta}(1, 1)\), after observing 8 HTTP 200 successes and 2 timeouts on Canary B, what is the updated posterior distribution?`,
+      options: [
+        String.raw`\(\text{Beta}(9, 3)\) with posterior mean \(0.75\).`,
+        String.raw`\(\text{Beta}(8, 2)\) with posterior mean \(0.80\).`,
+        String.raw`\(\text{Beta}(10, 10)\) with posterior mean \(0.50\).`,
+        String.raw`\(\text{Beta}(1, 9)\) with posterior mean \(0.10\).`,
+      ],
+      answer: 0,
+      explanation: String.raw`Conjugate Beta updating adds successes to \(\alpha\) and failures to \(\beta\): \(\alpha' = 1+8 = 9,\; \beta' = 1+2 = 3 \implies \mu = 9/(9+3) = 0.75\).`,
     },
   ]}
 />

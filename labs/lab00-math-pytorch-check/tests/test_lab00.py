@@ -35,6 +35,9 @@ def test_stable_softmax_batch_rows() -> None:
     nan_out = m.stable_softmax(np.array([np.nan, 1.0]))
     assert np.all(np.isnan(nan_out))
 
+    pos_inf_out = m.stable_softmax(np.array([np.inf, 1.0]))
+    assert np.allclose(pos_inf_out, [1.0, 0.0])
+
 
 def test_kl_divergence_gibbs_inequality() -> None:
     p = np.array([0.2, 0.5, 0.3])
@@ -54,6 +57,10 @@ def test_kl_divergence_gibbs_inequality() -> None:
         m.kl_divergence(np.array([0.5, 0.5]), np.array([1.0]))
     with pytest.raises(ValueError):
         m.kl_divergence(np.array([0.0, 0.0]), np.array([0.5, 0.5]))
+    with pytest.raises(ValueError):
+        m.kl_divergence(np.array([np.inf, 0.5]), np.array([0.5, 0.5]))
+    with pytest.raises(ValueError):
+        m.kl_divergence(np.array([0.5, 0.5]), np.array([np.inf, 0.5]))
 
 
 def test_ridge_handles_collinear_features() -> None:

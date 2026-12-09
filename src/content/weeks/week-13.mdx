@@ -9,64 +9,76 @@ analogy: "GPU VRAM capacity planning, PagedAttention, and prefill vs. decode lat
 deliverable: "Problem Sets 4 & 5 · Capstone Check-In"
 status: "Complete B.S. Lecture"
 objectives:
-  - "Derive Causal Scaled Dot-Product Attention and prove why 1/sqrt(d_k) prevents softmax saturation."
-  - "Explain BPE tokenization, RoPE positional encodings, Pre-LN Transformer blocks, and Grouped-Query Attention (GQA)."
-  - "Analyze post-training mechanics: Supervised Fine-Tuning (SFT), LoRA low-rank adapters, and Direct Preference Optimization (DPO)."
-  - "Compute exact KV-cache memory budgets, PagedAttention savings, INT8/INT4 quantization, and GPU Roofline arithmetic intensity."
+  - "Derive and hand-trace Causal Scaled Dot-Product Attention (1/sqrt(d_k) proof), RoPE relative rotations, GQA, FlashAttention & MoE routing."
+  - "Trace Byte-Pair Encoding (BPE) vs. WordPiece/Unigram tokenization and compute Chinchilla scaling laws."
+  - "Derive the full modern LLM post-training pipeline: SFT (packing & completion-only masking), LoRA/OLoRA/QLoRA, DPO/ORPO & DeepSeek-R1 GRPO."
+  - "Compute exact KV-cache bytes, PagedAttention fragmentation elimination, INT4/AWQ quantization, Speculative Decoding & Roofline AI."
 ---
 
 import Callout from '../../components/Callout.astro';
 import QuickCheck from '../../components/QuickCheck.astro';
 
 <Callout type="aima">
-  **Master:** AIMA 4th US Ed. **Ch. 24.4–24.6** (The Transformer Architecture &amp; Pretraining/Transfer Learning, pp. 868–878; note Ch. 25 starts p. 881) paired with **Vaswani et al. (2017)** *Attention Is All You Need*.
+  **Master:** AIMA 4th US Ed. **Ch. 24.4–24.6** (The Transformer Architecture &amp; Pretraining/Transfer Learning, pp. 868–878; note Ch. 25 starts p. 881) paired with **Vaswani et al. (2017)** *Attention Is All You Need* &amp; Hugging Face [LLM Course](https://huggingface.co/learn/llm-course).
 </Callout>
 
-## 1. Causal Scaled Dot-Product Attention &amp; GQA
+## 1. Causal Scaled Dot-Product Attention, RoPE, GQA &amp; MoE
 
-Given sequence length $T$ and queries $Q \in \mathbb{R}^{T \times d_k}$, keys $K \in \mathbb{R}^{T \times d_k}$, and values $V \in \mathbb{R}^{T \times d_v}$:
+Given sequence length $T$ and $Q, K \in \mathbb{R}^{T \times d_k},\; V \in \mathbb{R}^{T \times d_v}$:
 
 $$
 \text{Attention}(Q, K, V) = \text{softmax}\!\left(\frac{QK^\top}{\sqrt{d_k}} + M_{\text{causal}}\right)V
 $$
 
-where $(M_{\text{causal}})_{ij} = 0$ for $j \le i$ and $-\infty$ for $j \gt  i$, guaranteeing autoregressive token $i$ never peeks at future tokens.
+where $(M_{\text{causal}})_{ij} = 0$ for $j \le i$ and $-\infty$ for $j \gt i$.
 
 ### Proof: Why Scale by $1/\sqrt{d_k}$?
-Suppose vectors $q, k \in \mathbb{R}^{d_k}$ have **mutually independent** components $q_m, k_m$ with zero mean ($\mathbb{E}[q_m]=\mathbb{E}[k_m]=0$) and unit variance ($\text{Var}(q_m)=\text{Var}(k_m)=1$). Then their dot product $q^\top k = \sum_{m=1}^{d_k} q_m k_m$ has zero mean and variance:
+Assuming **mutually independent** components $q_m, k_m$ with zero mean ($\mathbb{E}[q_m]=\mathbb{E}[k_m]=0$) and unit variance ($\text{Var}(q_m)=\text{Var}(k_m)=1$), $q^\top k = \sum_{m=1}^{d_k} q_m k_m$ has zero mean and variance:
 
 $$
 \text{Var}(q^\top k) = \sum_{m=1}^{d_k} \text{Var}(q_m k_m) = \sum_{m=1}^{d_k} \mathbb{E}[q_m^2]\mathbb{E}[k_m^2] = d_k
 $$
 
-Dividing by $\sqrt{d_k}$ restores $\text{Var} = 1$. Without scaling, large $d_k$ pushes dot products into extreme tails where softmax turns near-one-hot and gradients vanish!
+Dividing by $\sqrt{d_k}$ restores unit variance; without it, large $d_k$ pushes dot products into saturated softmax tails where gradients vanish.
 
-### Multi-Head Attention (MHA), GQA &amp; Pre-LN Transformer Block
-Rather than one $d_{\text{model}}$-wide attention, splitting into $h$ heads of dimension $d_h = d_{\text{model}} / h$ lets each head specialize (syntax, long-range coreference, indentation). **GQA** shares $n_{\text{kv}} \lt  h$ Key/Value heads across query groups—slashing KV-cache VRAM by $h / n_{\text{kv}}$ (e.g., $4\times$ or $8\times$) with negligible accuracy loss! A modern **Pre-LN Transformer Block** places normalization before each residual sublayer so residual gradient norms flow unimpeded ($x' = x + \text{MHA}(\text{RMSNorm}(x))$, $y = x' + \text{SwiGLU}(\text{RMSNorm}(x'))$ where $\text{SwiGLU}(u) = (u W_1 \odot \text{SiLU}(u W_g)) W_2$). Note that naive dense softmax attention materializes an $O(T^2)$ score matrix in slow HBM; **FlashAttention** tiles $Q, K, V$ inside on-chip SRAM using an **online softmax** rescaling loop to compute exact attention in $O(T)$ HBM memory!
+<Callout type="systems" title="Exact Hand Trace: 2-Token Causal Attention">
+  Take $T=2, d_k=2$ ($\sqrt{d_k}=\sqrt{2}$), $Q = \begin{bmatrix} 1 &amp; 0 \\ 1 &amp; 1 \end{bmatrix}$, $K = \begin{bmatrix} 1 &amp; 0 \\ 0 &amp; 2 \end{bmatrix}$, $V = \begin{bmatrix} 10 &amp; 0 \\ 0 &amp; 20 \end{bmatrix}$:
+  1. Unmasked scores $QK^\top / \sqrt{2} = \begin{bmatrix} 1/\sqrt{2} &amp; 0 \\ 1/\sqrt{2} &amp; 2/\sqrt{2} \end{bmatrix}$.
+  2. Row 0 (`j <= 0` only): masked `[0.7071, -inf]` $\implies$ weights `[1.0, 0.0]` $\implies \text{Out}_0 = [10.0, 0.0]$.
+  3. Row 1 (`j <= 1`): logits `[0.707107, 1.414214]` $\implies \text{softmax} = [0.330238, 0.669762]$ $\implies \text{Out}_1 = 0.330238[10, 0] + 0.669762[0, 20] = \mathbf{[3.30238,\; 13.39523]}$.
+</Callout>
 
----
-
-## 2. Tokenization, RoPE &amp; Post-Training (SFT, LoRA, DPO)
-
-- **BPE Tokenization:** Initializes byte vocabulary and iteratively merges the most frequent adjacent pair up to $V \sim 32\text{k–}128\text{k}$ subwords—minimizing sequence length while avoiding unknown tokens (beware tokenization quirks splitting integers, whitespace, or JSON brackets).
-- **RoPE (Rotary Position Embeddings):** Applies a block-diagonal 2D rotation matrix $R_{\theta_i, m} = \begin{bmatrix} \cos m\theta_i & -\sin m\theta_i \\ \sin m\theta_i & \cos m\theta_i \end{bmatrix}$ ($\theta_i = 10000^{-2i/d_h}$) to query/key pairs so $(R_{\theta, m} q)^\top (R_{\theta, n} k) = q^\top R_{\theta, n-m} k$ depends purely on **relative offset** $(n - m)$ (with frequency scaling/YaRN extending context lengths).
-- **Supervised Fine-Tuning (SFT):** Trains on instruction-response pairs computing cross-entropy **exclusively over assistant response tokens** (masking system/user prompt token targets with `-100`).
-- **LoRA (Low-Rank Adaptation):** Freezes pretrained weight $W_0 \in \mathbb{R}^{d \times k}$ and trains a low-rank update $\Delta W = \frac{\alpha}{r} B A$ ($B \in \mathbb{R}^{d \times r}, A \in \mathbb{R}^{r \times k}, r \ll d$), shrinking trainable weights and optimizer states by $10\text{–}100\times$.
-- **DPO (Direct Preference Optimization):** Derives from KL-regularized RLHF ($\max_\pi \mathbb{E}[r(x,y)] - \beta D_{\mathrm{KL}}(\pi \,\|\, \pi_{\text{ref}})$), whose closed-form Gibbs solution gives implied reward $r(x,y) = \beta \ln\frac{\pi^*(y\mid x)}{\pi_{\text{ref}}(y\mid x)} + \beta \ln Z(x)$. Substituting $r$ into Bradley-Terry preference likelihood cancels the partition function $Z(x)$ cleanly:
-
-$$
-\mathcal{L}_{\text{DPO}}(\pi_\theta; \pi_{\text{ref}}) = -\mathbb{E}\!\left[\ln \sigma\!\left(\beta \ln\frac{\pi_\theta(y_w \mid x)}{\pi_{\text{ref}}(y_w \mid x)} - \beta \ln\frac{\pi_\theta(y_l \mid x)}{\pi_{\text{ref}}(y_l \mid x)}\right)\right]
-$$
+### Architectural Scaling Blocks
+- **Multi-Head, GQA &amp; FlashAttention:** Splitting $d_{\text{model}}$ into $h$ heads ($Q_i=XW_i^Q, K_i=XW_i^K, V_i=XW_i^V$, output $\operatorname{Concat}(\text{head}_1,\dots,\text{head}_h)W^O$, weight-tied input/LM embeddings where applicable; pretraining compute scales $\approx 6ND$ FLOPs) lets heads specialize. **GQA** shares $n_{\text{kv}} \lt h$ KV heads across groups, slashing KV memory by $h/n_{\text{kv}}$ ($4\text{–}8\times$). **Pre-LN Residual + SwiGLU** pairs $x' = x + \text{GQA}(\text{RMSNorm}(x))$ with MLP $y = x' + (u W_1 \odot \text{SiLU}(u W_g))W_2$. **FlashAttention** tiles $Q,K,V$ in SRAM via 3-line **online softmax** rescaling ($m_{\text{new}}=\max(m, \max(s_b)),\; \ell_{\text{new}}=e^{m-m_{\text{new}}}\ell + \sum e^{s_b-m_{\text{new}}},\; O_{\text{new}} = \text{rescale}(O) + e^{s_b-m_{\text{new}}}V_b$), avoiding $O(T^2)$ HBM materialization!
+- **RoPE (Rotary Position Embeddings):** Block-diagonal 2D rotations $R_{\theta_i, m}$ ($\theta_i = 10000^{-2i/d_h}$) encode **relative offset** cleanly: $(R_{\theta, m}q)^\top (R_{\theta, n}k) = q^\top R_{\theta, n-m}k$.
+- **Mixture of Experts (MoE) &amp; Chinchilla Laws:** Sparse Top-$k$ MoE routes each token to $k=2$ of $E$ experts using an **auxiliary load-balancing loss** ($L_{\text{aux}} = \alpha E \sum_{e=1}^E f_e P_e$) to prevent expert collapse—cutting active per-token FLOPs while still paying full HBM VRAM for all $E$ experts unless distributed via expert parallelism! Under **Chinchilla scaling**, compute-optimal pretraining balances size $N$ and dataset tokens $D$ at **$D \approx 20N$ tokens** ($20$ tokens per parameter; inference-heavy releases deliberately over-train smaller $8\text{B}$ models up to $15\text{T}$ tokens).
+- **Decoding / Sampling Controls:** Production endpoints adjust logit distributions via **Temperature** ($p_i \propto \exp(z_i/\tau)$), **Top-$k$**, and **Top-$p$ (Nucleus)** filtering (keeping the minimal token prefix whose cumulative mass exceeds $p$) plus repetition penalties (contrasting diverse open-ended sampling against deterministic **Beam Search** for exact sequence tasks).
 
 ---
 
-## 3. GPU Inference Systems: KV-Cache &amp; Roofline Math
+## 2. Tokenization &amp; Modern Post-Training (SFT, LoRA, DPO, GRPO)
 
-During autoregressive generation, past $K$ and $V$ tensors are cached so token $t$ avoids recomputing layers $1\dots L$ for tokens $1\dots t-1$. Total KV-cache bytes for batch $B$, context $S$, layers $L$, KV heads $n_{\text{kv}}$, head dim $d_h$, precision $b_{\text{kv}}$:
+### Subword Tokenization Trace ([HF LLM Ch. 6](https://huggingface.co/learn/llm-course/chapter6/5))
+Given word counts `{"low": 5, "lower": 2, "newest": 6, "widest": 3}` split into characters + end token `</w>`, adjacent pair counts sum to `('e','s'): 9`, `('s','t'): 9`, `('t','</w>'): 9`, `('l','o'): 7`, `('o','w'): 7` (note `n e w e s t` and `w i d e s t` total $6+3=9$). **BPE** greedily merges the most frequent pair (`e + s -> es`, then `es + t -> est`), **WordPiece** merges the pair maximizing likelihood score $\frac{\text{freq}(ab)}{\text{freq}(a)\text{freq}(b)}$, and **Unigram LM** prunes a large seed vocabulary top-down via EM!
+
+### Complete 4-Stage Post-Training Pipeline
+1. **Supervised Fine-Tuning (SFT) ([HF LLM Ch. 11.3](https://huggingface.co/learn/llm-course/chapter11/3) &amp; [Training Agents](https://huggingface.co/learn/training-agents-course/unit2/completion-only-loss)):** Formats multi-turn prompts via deterministic **Chat Templates** (e.g., ChatML with `add_generation_prompt=True`; [Smol Course Unit 1.2](https://huggingface.co/learn/smol-course/unit1/2) / [LLM Ch. 11.2](https://huggingface.co/learn/llm-course/chapter11/2)), masks system/user prompt tokens from cross-entropy using `assistant_only_loss=True` / label `-100`, and packs short dialogs into full $T$ sequences—requiring FlashAttention `position_ids`/document masks so packed examples never leak across boundaries.
+2. **LoRA, OLoRA &amp; QLoRA ([HF Smol Unit 1.3a](https://huggingface.co/learn/smol-course/unit1/3a) &amp; [HF LLM Ch. 11.4](https://huggingface.co/learn/llm-course/chapter11/4)):** Freezes pretrained $W_0$ and learns low-rank $\Delta W = \frac{\alpha}{r}BA$ ($r \ll d$; $B=0, A \sim \mathcal{N}(0, \sigma^2)$ or QR-orthogonalized **OLoRA**). Merge $W_{\text{prod}} = W_0 + \frac{\alpha}{r}BA$ for **zero serving latency**, or train **$70\text{B}$** on a single GPU via **QLoRA** (NF4 4-bit double-quantized weights + BF16 adapters).
+3. **Preference Alignment: RLHF vs. DPO vs. ORPO ([HF Smol Unit 2 DPO](https://huggingface.co/learn/smol-course/unit2/2)):** Full PPO-RLHF maximizes $\mathbb{E}[r(x,y)] - \beta D_{\mathrm{KL}}(\pi\,\|\,\pi_{\text{ref}})$ using 4 models in VRAM. **DPO** substitutes the closed-form Gibbs policy $r(x,y) = \beta\ln\frac{\pi^*(y\mid x)}{\pi_{\text{ref}}(y\mid x)} + \beta\ln Z(x)$ into Bradley-Terry loss—canceling $Z(x)$ cleanly (Watch out for **likelihood displacement**, where both $\pi_\theta(y_w\mid x)$ and $\pi_\theta(y_l\mid x)$ shrink if $\pi_{\text{ref}}$ mismatches!). Single-stage **ORPO** adds an explicit log-odds preference penalty $\ln(\text{odds}(y_w)/\text{odds}(y_l))$ directly atop SFT NLL without a reference model:
+   $$\mathcal{L}_{\text{DPO}}(\pi_\theta; \pi_{\text{ref}}) = -\mathbb{E}\!\left[\ln \sigma\!\left(\beta \ln\frac{\pi_\theta(y_w \mid x)}{\pi_{\text{ref}}(y_w \mid x)} - \beta \ln\frac{\pi_\theta(y_l \mid x)}{\pi_{\text{ref}}(y_l \mid x)}\right)\right]$$
+4. **Reasoning RL &amp; Verifiable Rewards: DeepSeek-R1 &amp; GRPO ([HF LLM Ch. 12.3b](https://huggingface.co/learn/llm-course/chapter12/3b)):** **GRPO** eliminates the heavy Critic network by sampling group $\{o_1, \dots, o_G\} \sim \pi_{\theta_{\text{old}}}$, scoring against deterministic unit tests/math verifiers, normalizing **group-relative advantages** $A_i = \frac{r_i - \text{mean}(r_{1:G})}{\text{std}(r_{1:G}) + \varepsilon}$ ($r=[1,0,1,0] \implies A = \mathbf{[+1, -1, +1, -1]}$), and maximizing PPO-clipped ratios minus $-\beta D_{\mathrm{KL}}(\pi_\theta\,\|\,\pi_{\text{ref}})$! Benchmark via **LightEval** ([HF LLM Ch. 11.5](https://huggingface.co/learn/llm-course/chapter11/5)).
+
+---
+
+## 3. GPU Inference Systems: KV-Cache, PagedAttention &amp; Roofline Math
+
+Total KV-cache bytes for batch $B$, context $S$, layers $L$, KV heads $n_{\text{kv}}$, head dim $d_h$, element precision $b_{\text{kv}}$:
 
 $$
 \text{KV Bytes} = 2 \cdot L \cdot n_{\text{kv}} \cdot d_h \cdot b_{\text{kv}} \cdot S \cdot B
 $$
+
+For a Llama-style 8B architecture ($L=32, n_{\text{kv}}=8, d_h=128$, FP16 KV $b_{\text{kv}}=2$): every token consumes $2 \cdot 32 \cdot 8 \cdot 128 \cdot 2 = 131{,}072\text{ B} = \mathbf{128\text{ KiB/token}}$, so an $S=8{,}192$-token request allocates **exactly $1.00\text{ GiB}$** of KV state (switching KV to FP8 cuts this in half to $0.50\text{ GiB}$)!
 
 <div class="not-prose my-5">
   <svg viewBox="0 0 720 185" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="GPU Roofline Model showing memory-bound decode versus compute-bound prefill">
@@ -91,10 +103,14 @@ $$
   </svg>
 </div>
 
-### Roofline Arithmetic Intensity ($\text{AI} = \text{FLOPs} / \text{Bytes}_{\text{HBM}}$) &amp; Quantization
-- **Prefill (Processing prompt of $T=2{,}048$ tokens):** Matrix-matrix `GEMM` reuses weights loaded in $b_w$ bytes across activation reads/writes in $b_a$ bytes ($\text{AI} = \frac{2Td}{b_w d + 2 b_a T} \gg \text{ridge}$, simplifying to $\frac{2Td}{b_w(2T + d)}$ when $b_a = b_w$) $\implies$ **Compute Bound**.
-- **Autoregressive Decode ($B=1$):** Generating 1 token loads *all* model weights ($b_w$ bytes/weight) + KV cache from HBM to run 1 multiply-add (**2 FLOPs**) per weight ($\text{AI}_{\text{decode}}(B) \approx 2B / b_w$, i.e., `1 FLOP/B` FP16, `4 FLOP/B` INT4 at $B=1$) $\implies$ **Memory-Bandwidth Bound**! Saturated compute throughput requires reaching **critical batch size** $B_{\text{crit}} \approx \frac{b_w}{2}\cdot \text{Ridge}$ via continuous batching + **PagedAttention**.
-- **Quantization (INT8 / INT4):** Affine/symmetric mapping $q = \text{clip}\big(\text{round}(x / s) + z, q_{\min}, q_{\max}\big)$ (with group-wise scales `g=128` and salient-channel protection like AWQ/SmoothQuant) cuts **weight HBM bytes by $\approx 4\times$ vs. FP16/BF16**, accelerating decode directly.
+### Roofline Arithmetic Intensity ($\text{AI}$), Quantization &amp; Speculative Decoding
+- **H100 SXM Ridge Point:** Peak BF16 Tensor Core ($989\text{ TFLOP/s}$) divided by HBM3 bandwidth ($3.35\text{ TB/s}$) yields $\text{Ridge} \approx \mathbf{295.2\text{ FLOP/B}}$.
+- **Prefill ($T=2{,}048, d=4{,}096, b_w=b_a=2$):** Matrix-matrix GEMM reuses weights across $T$ tokens: $\text{AI} = \frac{2Td}{b_w d + 2b_a T} = \frac{2(2048)(4096)}{2(4096) + 4(2048)} = \mathbf{1024\text{ FLOP/B}} \gg 295.2 \implies$ strictly **Compute Bound**.
+- **Decode ($B=1$):** Streaming weights + KV cache for 2 FLOPs/weight gives low AI ($\text{AI}_{\text{GEMV}} \approx 2B/b_w$: `1–4 FLOP/B`, while long-context **KV attention** itself is capped at $\text{AI}_{\text{attn}} \approx \frac{2\cdot (h/n_{\text{kv}})}{b_{\text{kv}}}$—explaining why **GQA + FP8 KV** unlocks long-context speed!). Four core systems techniques break this bottleneck ([HF LLM Ch. 2.8 Optimized Inference](https://huggingface.co/learn/llm-course/chapter2/8)):
+  1. **Continuous Batching + PagedAttention + Prefix Caching:** OS virtual-memory paging eliminates 60–80% internal fragmentation while **RadixAttention** reuses immutable system-prompt KV blocks across requests.
+  2. **INT4/AWQ Weight Quantization:** Cuts weight HBM traffic $4\times$ with group scales (`g=128`) protecting salient activation channels.
+  3. **Speculative Decoding:** Draft model $M_q$ emits $\gamma$ candidate tokens verified in parallel by $M_p$, accepting **$\mathbb{E}[\text{tokens}] = \frac{1 - \alpha^{\gamma+1}}{1-\alpha}$** per step ($\approx 3.36$ tokens when acceptance rate $\alpha=0.8, \gamma=4$) while preserving $p(x)$ **mathematically losslessly** via $\min(1, p/q)$ + residual resampling!
+  4. **Chunked Prefill:** Slices massive prompt prefills across decode iterations to prevent TTFT work from stalling active streaming users (TPOT tail protection).
 
 ---
 
@@ -102,94 +118,121 @@ $$
 
 | Transformer / Inference Concept | Production Capacity &amp; SRE Analog |
 | :--- | :--- |
-| GQA ($n_{\text{kv}} \ll h$) | Compressing per-connection state to fit $8\times$ higher request concurrency |
-| PagedAttention | OS virtual memory 4KB paging applied to non-contiguous GPU KV blocks |
-| Decode memory-bandwidth wall | Increasing continuous batch size $B$ until hitting HBM capacity or TTFT SLA |
-| INT4 weight quantization | Cutting weight HBM bytes transferred per decode token by $\approx 4\times$ vs. FP16/BF16 |
+| GQA ($n_{\text{kv}} \ll h$) &amp; FP8 KV | Slashing per-connection state $4\text{–}16\times$ to unlock high concurrency |
+| PagedAttention + Prefix Caching | OS page tables for KV blocks + zero-copy system-prompt sharing across requests |
+| Decode bandwidth wall | Combining continuous batching, INT4 weights &amp; speculative decoding |
+| LoRA / GRPO post-training | Swapping lightweight tenant adapters or reasoning policies without re-training base weights |
 
 ---
 
-## 5. Reference Python: Causal Multi-Head Attention with KV-Cache
+## 5. Reference Python: Causal MHA with KV Cache &amp; GRPO Advantage
 
 ```python
 import math
-import torch
-import torch.nn as nn
-import torch.nn.functional as F
+import numpy as np
 
-class CausalMHAWithKVCache(nn.Module):
-    def __init__(self, d_model: int, n_heads: int):
-        super().__init__()
-        assert d_model % n_heads == 0
-        self.n_heads = n_heads
-        self.d_head = d_model // n_heads
-        self.qkv = nn.Linear(d_model, 3 * d_model, bias=False)
-        self.proj = nn.Linear(d_model, d_model, bias=False)
+def causal_scaled_dot_product_attention(
+    Q: np.ndarray, K: np.ndarray, V: np.ndarray, kv_cache: tuple[np.ndarray, np.ndarray] | None = None
+) -> tuple[np.ndarray, tuple[np.ndarray, np.ndarray]]:
+    """NumPy Causal Scaled Dot-Product Attention supporting arbitrary leading batch/head dims & KV cache."""
+    if kv_cache is not None:
+        K = np.concatenate([kv_cache[0], K], axis=-2)
+        V = np.concatenate([kv_cache[1], V], axis=-2)
+    T, S = Q.shape[-2], K.shape[-2]
+    d_k = Q.shape[-1]
+    scores = (Q @ np.swapaxes(K, -2, -1)) / math.sqrt(d_k)
+    if T > 1:
+        mask = np.tril(np.ones((T, S), dtype=bool), k=S - T)
+        scores = np.where(mask, scores, -np.inf)
+    scores_max = np.max(scores, axis=-1, keepdims=True)
+    probs = np.exp(scores - np.where(np.isfinite(scores_max), scores_max, 0.0))
+    probs /= np.sum(probs, axis=-1, keepdims=True)
+    return probs @ V, (K, V)
 
-    def forward(self, x: torch.Tensor, kv_cache=None):
-        B, T, C = x.shape
-        q, k, v = self.qkv(x).chunk(3, dim=-1)
-        q = q.view(B, T, self.n_heads, self.d_head).transpose(1, 2)  # (B, H, T, d_h)
-        k = k.view(B, T, self.n_heads, self.d_head).transpose(1, 2)
-        v = v.view(B, T, self.n_heads, self.d_head).transpose(1, 2)
+def grpo_advantages(rewards: np.ndarray, eps: float = 1e-8) -> np.ndarray:
+    """Critic-free Group Relative Policy Optimization (GRPO) standardized advantages."""
+    return (rewards - np.mean(rewards)) / (np.std(rewards) + eps)
 
-        if kv_cache is not None:
-            k = torch.cat([kv_cache[0], k], dim=-2)
-            v = torch.cat([kv_cache[1], v], dim=-2)
-        next_cache = (k, v)
-
-        S = k.size(-2)
-        scores = (q @ k.transpose(-2, -1)) / math.sqrt(self.d_head)
-        if T > 1:
-            mask = torch.ones(T, S, device=x.device, dtype=torch.bool).tril(diagonal=S - T)
-            scores = scores.masked_fill(~mask, float("-inf"))
-        out = (F.softmax(scores, dim=-1) @ v).transpose(1, 2).contiguous().view(B, T, C)
-        return self.proj(out), next_cache
+if __name__ == "__main__":
+    Q = np.array([[1.0, 0.0], [1.0, 1.0]])
+    K = np.array([[1.0, 0.0], [0.0, 2.0]])
+    V = np.array([[10.0, 0.0], [0.0, 20.0]])
+    out_prefill, cache = causal_scaled_dot_product_attention(Q, K, V)
+    assert np.allclose(out_prefill[0], [10.0, 0.0])
+    # Single-token decode step equivalence using KV cache on token 0:
+    _, cache0 = causal_scaled_dot_product_attention(Q[:1], K[:1], V[:1])
+    out_step1, _ = causal_scaled_dot_product_attention(Q[1:2], K[1:2], V[1:2], kv_cache=cache0)
+    assert np.allclose(out_prefill[1], out_step1[0])
+    assert np.allclose(grpo_advantages(np.array([1.0, 0.0, 1.0, 0.0])), [1.0, -1.0, 1.0, -1.0], atol=1e-6)
 ```
 
-<Callout type="failure-mode" title="Production Failure Mode: Pre-Allocated KV OOM &amp; Decode Tail Latency">
-  Pre-allocating contiguous `max_seq_len` KV buffers per request wastes 60–80% of GPU VRAM on internal fragmentation when average responses are 500 tokens vs. 32k max context—forcing artificial batch caps and OOM crashes under traffic spikes. Combine **PagedAttention** block tables with **chunked prefill** so long-prompt prefill batches never stall concurrent streaming decode requests (protecting TPOT tail latency).
+<Callout type="failure-mode" title="Production Failure Mode: Packed Attention Leakage &amp; KV Fragmentation">
+  Three subtle engineering bugs break deployed transformers: (1) SFT sequence packing without reset `position_ids` and block-diagonal FlashAttention masks leaks context across concatenated training documents; (2) pre-allocating contiguous `max_seq_len` buffers wastes 60–80% of VRAM and causes OOM crashes under bursts (fixed by **PagedAttention**); (3) mixing long-prompt prefill batches directly into synchronous decode loops spikes inter-token TPOT latency unless chunked prefill or prefill/decode disaggregation is enforced.
 </Callout>
 
 ## 6. Free Reference Resources
 
 - **Vaswani et al. (2017) — Attention Is All You Need:** [arxiv.org/abs/1706.03762](https://arxiv.org/abs/1706.03762)
-- **Stanford CS224N — Transformers &amp; Self-Attention Lectures:** [web.stanford.edu/class/cs224n](https://web.stanford.edu/class/cs224n/)
 - **Kwon et al. (2023) — PagedAttention / vLLM Paper:** [arxiv.org/abs/2309.06180](https://arxiv.org/abs/2309.06180)
-- **Rafailov et al. (2023) — Direct Preference Optimization (DPO):** [arxiv.org/abs/2305.18290](https://arxiv.org/abs/2305.18290)
+- **Hugging Face LLM &amp; Smol Courses — Tokenizers, SFT, LoRA, DPO &amp; Open-R1 GRPO:** [LLM Ch. 6.5 (BPE)](https://huggingface.co/learn/llm-course/chapter6/5), [LLM Ch. 11.3 (SFT)](https://huggingface.co/learn/llm-course/chapter11/3), [Smol LoRA](https://huggingface.co/learn/smol-course/unit1/3a), [LLM Ch. 12.3b (GRPO)](https://huggingface.co/learn/llm-course/chapter12/3b)
 
 <QuickCheck
   quizId="w13"
   questions={[
     {
-      prompt: String.raw`For unit-variance query and key vectors in \(\mathbb{R}^{d_k}\), why does Attention divide \(QK^\top\) by \(\sqrt{d_k}\)?`,
+      prompt: String.raw`For independent zero-mean, unit-variance \(q, k \in \mathbb{R}^{d_k}\), why does Attention divide \(QK^\top\) by \(\sqrt{d_k}\)?`,
       options: [
-        String.raw`Because \(\text{Var}(q^\top k) = d_k\), so dividing by \(\sqrt{d_k}\) restores unit variance and keeps softmax out of near-zero-gradient saturation.`,
-        String.raw`Because dividing by \(\sqrt{d_k}\) removes the need for causal masking.`,
-        String.raw`Because \(Q\) and \(K\) have different sequence lengths.`,
-      ],
-      answer: 0,
-      explanation: String.raw`Without scaling, larger \(d_k\) blows up logit variance linearly with \(d_k\), saturating softmax into near-one-hot distributions with vanishing gradients.`,
-    },
-    {
-      prompt: String.raw`Why is single-request autoregressive LLM decoding (generating 1 token per step) memory-bandwidth bound rather than compute bound on modern GPUs?`,
-      options: [
-        String.raw`Each generated token loads billions of model weights and KV-cache bytes from HBM while doing only 1 multiply-add (2 FLOPs) per weight, yielding tiny arithmetic intensity.`,
-        String.raw`Softmax runs on the CPU during decoding.`,
-        String.raw`Tensor cores only support FP64.`,
-      ],
-      answer: 0,
-      explanation: String.raw`At batch size \(B=1\), arithmetic intensity is ~1–4 FLOPs/byte (1 FP16, 2 FP8, 4 INT4)—far below GPU ridge points (~150–300 FLOPs/byte)—leaving compute ALUs starved waiting on HBM.`,
-    },
-    {
-      prompt: String.raw`In Problem P5.1's architecture (\(L=32, n_{\text{kv}}=8, d_h=128\), FP16 KV = 2 B/val), switching from FP16 KV cache to FP8 (1 B/val) cuts KV cache per 8,192-token request from 1.00 GiB to:`,
-      options: [
-        String.raw`2.00 GiB`,
-        String.raw`0.50 GiB (doubling max batch concurrency inside fixed KV headroom)`,
-        String.raw`0.25 GiB`,
+        String.raw`Scaling by \(\sqrt{d_k}\) removes the need for causal masking.`,
+        String.raw`Because \(\text{Var}(q^\top k) = d_k\), so dividing by \(\sqrt{d_k}\) restores unit variance and keeps softmax gradients from vanishing.`,
+        String.raw`Because \(Q\) and \(K\) cannot have equal dimensions otherwise.`,
+        String.raw`Because it turns quadratic attention into linear complexity.`,
       ],
       answer: 1,
-      explanation: String.raw`Halving KV bytes per element halves bytes per token (128 KiB &rarr; 64 KiB) and per request (1.00 GiB &rarr; 0.50 GiB).`,
+      explanation: String.raw`Dot-product variance grows linearly with \(d_k\); dividing by \(\sqrt{d_k}\) stabilizes logit scale before softmax.`,
+    },
+    {
+      prompt: String.raw`Why is single-request (\(B=1\)) autoregressive decoding memory-bandwidth bound rather than Tensor-Core compute bound?`,
+      options: [
+        String.raw`Tensor cores do not support matrix-vector multiplies.`,
+        String.raw`Softmax executes exclusively on host CPU.`,
+        String.raw`Each step loads billions of weight and KV-cache bytes from HBM while executing only 2 FLOPs per weight, yielding arithmetic intensity \(\approx 1\text{–}4\text{ FLOP/B}\) far below GPU ridge points.`,
+        String.raw`BPE tokenizers block the GPU stream on every step.`,
+      ],
+      answer: 2,
+      explanation: String.raw`Single-token decoding lacks batch reuse across weights, leaving compute ALUs idle waiting on HBM reads.`,
+    },
+    {
+      prompt: String.raw`With \(L=32, n_{\text{kv}}=8, d_h=128\), switching KV-cache storage from FP16 (2 B/elem) to FP8 (1 B/elem) changes KV memory per 8,192-token request from \(1.00\text{ GiB}\) to:`,
+      options: [
+        String.raw`\(0.50\text{ GiB}\) (doubling maximum request concurrency inside fixed KV VRAM).`,
+        String.raw`\(2.00\text{ GiB}\).`,
+        String.raw`\(0.25\text{ GiB}\).`,
+        String.raw`\(1.00\text{ GiB}\) unchanged.`,
+      ],
+      answer: 0,
+      explanation: String.raw`Halving KV bytes per value halves KV per token (\(128\text{ KiB} \to 64\text{ KiB}\)) and per request (\(1.00\text{ GiB} \to 0.50\text{ GiB}\)).`,
+    },
+    {
+      prompt: String.raw`How does Group Relative Policy Optimization (GRPO) eliminate the separate Value/Critic network required by standard PPO?`,
+      options: [
+        String.raw`It ignores reward signals and trains via standard unsupervised next-token loss.`,
+        String.raw`It samples a group of \(G\) completions per prompt, verifies them, and normalizes rewards via \((r_i - \text{mean}(r)) / \text{std}(r)\) as the baseline advantage.`,
+        String.raw`It freezes the policy network and optimizes only positional RoPE frequencies.`,
+        String.raw`It computes exact Bradley-Terry log-odds using a human preference classifier at decode time.`,
+      ],
+      answer: 1,
+      explanation: String.raw`Using group-level empirical mean reward as a Monte Carlo baseline replaces the learned Critic model, saving massive VRAM during RL post-training.`,
+    },
+    {
+      prompt: String.raw`Why can Speculative Decoding accelerate generation using a small draft model \(M_q\) WITHOUT degrading output quality relative to large model \(M_p\)?`,
+      options: [
+        String.raw`Because draft models always achieve identical argmax predictions on every token.`,
+        String.raw`Because parallel verification only checks spelling.`,
+        String.raw`Draft tokens are stored in system RAM instead of GPU HBM.`,
+        String.raw`Modified rejection sampling accepts with \(\min(1, p/q)\) and resamples rejected tokens from normalized \(\max(0, p-q)\), matching \(M_p\)'s exact probability distribution.`,
+      ],
+      answer: 3,
+      explanation: String.raw`Mathematical unbiasedness of speculative rejection sampling guarantees zero distribution shift relative to decoding token-by-token from \(M_p\) alone.`,
     },
   ]}
 />

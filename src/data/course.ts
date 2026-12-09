@@ -78,7 +78,7 @@ export const WEEKS: WeekSummary[] = [
     topics: 'PEAS agent architecture, state-space formulation; BFS, DFS, Uniform-Cost Search (Dijkstra), Iterative Deepening, frontier complexity.',
     analogy: 'OSPF/BGP routing tables & microservice dependency graph traversal.',
     aima: 'Ch. 1–2 (p. 1, 36), Ch. 3.1–3.4 (p. 63)',
-    deliverable: 'Lab 0 Complete · Graph Traversal Benchmarks',
+    deliverable: 'Lab 0 Due (Math & Stability Check)',
   },
   {
     id: 'w2',
@@ -402,7 +402,7 @@ export const PSETS: ProblemItem[] = [
     prompt:
       'Write a PDDL-style schema for <code>UpgradeNode(node)</code> using positive fluents <code>Active(node)</code>, <code>Drained(node)</code>, <code>Upgraded(node)</code>, and <code>Ready(node)</code>. Explain why positive preconditions are required for delete-relaxation admissibility \\(h^+(s) \\le h^*(s)\\), and contrast \\(h^+\\) complexity with \\(h_{\\max}/h_{\\text{add}}\\).',
     solution:
-      '<strong>Preconditions:</strong> \\(\\text{Active}(\\text{node}) \\land \\text{Drained}(\\text{node})\\).<br><strong>Add Effects:</strong> \\(\\text{Upgraded}(\\text{node}) \\land \\text{Ready}(\\text{node})\\). <strong>Delete Effects:</strong> \\(\\neg \\text{Active}(\\text{node})\\).<br>When all preconditions and goals are positive, dropping delete effects ensures fluents stay true monotonically, so every valid real plan remains valid in the relaxed problem and \\(h^+(s) \\le h^*(s)\\) (note: a negative precondition like \\(\\neg\\text{HasPods}\\) would fail because delete relaxation prevents clearing \\(\\text{HasPods}\\)). Exact \\(h^+(s)\\) is still NP-hard, so planners compute polynomial planning-graph bounds like admissible \\(h_{\\max}\\) or fast inadmissible \\(h_{\\text{add}}/h_{\\text{FF}}\\).',
+      '<strong>Preconditions:</strong> \\(\\text{Active}(\\text{node}) \\land \\text{Drained}(\\text{node})\\).<br><strong>Add List:</strong> \\(\\{\\text{Upgraded}(\\text{node}),\\; \\text{Ready}(\\text{node})\\}\\). <strong>Delete List:</strong> \\(\\{\\text{Active}(\\text{node})\\}\\) (in PDDL effect syntax: \\(\\text{Upgraded}(\\text{node}) \\land \\text{Ready}(\\text{node}) \\land \\neg\\text{Active}(\\text{node})\\)).<br>When all preconditions and goals are positive, dropping delete effects ensures fluents stay true monotonically, so every valid real plan remains valid in the relaxed problem and \\(h^+(s) \\le h^*(s)\\) (note: a negative precondition like \\(\\neg\\text{HasPods}\\) would fail because delete relaxation prevents clearing \\(\\text{HasPods}\\)). Exact \\(h^+(s)\\) is still NP-hard, so planners compute polynomial planning-graph bounds like admissible \\(h_{\\max}\\) or fast inadmissible \\(h_{\\text{add}}/h_{\\text{FF}}\\).',
   },
   {
     id: 'p1_7',

@@ -4,56 +4,76 @@ week: 5
 module: 2
 moduleLabel: "Module 2 · MDPs & RL"
 title: "Markov Decision Processes (MDPs)"
-aima: "Ch. 17.1–17.2 (p. 562)"
+aima: "Ch. 17.1–17.2, 17.4 (p. 562)"
 analogy: "Stochastic cluster autoscaling & cloud spot vs. on-demand capacity planning."
 deliverable: "Lab 2 Due"
 status: "Complete B.S. Lecture"
 objectives:
-  - "Formalize sequential decision-making under uncertainty as an MDP tuple (S, A, P, R, gamma)."
-  - "Derive Bellman expectation and optimality equations and prove discounted return finiteness."
-  - "Prove contraction of the Bellman optimality operator T* and contrast Value Iteration vs. Policy Iteration."
+  - "Formalize sequential decision-making under uncertainty (discounted and average-reward MDPs), diagnose non-Markovian delays, and state the POMDP belief update."
+  - "Derive Bellman expectation/optimality equations and prove Banach gamma-contraction plus posterior value & greedy-policy stopping bounds."
+  - "Prove Policy Improvement Theorem, trace Value Iteration & exact 2x2 policy evaluation solves, and apply potential-based reward shaping."
 ---
 
 import Callout from '../../components/Callout.astro';
 import QuickCheck from '../../components/QuickCheck.astro';
 
 <Callout type="aima">
-  **Master:** AIMA 4th US Ed. **Ch. 17.1–17.2** (MDPs, Bellman equations, Value Iteration, Policy Iteration, pp. 562–580).
+  **Master:** AIMA 4th US Ed. **Ch. 17.1–17.2** (Sequential Decision Problems, Utilities over Time, Bellman Equations, Value Iteration, Policy Iteration, pp. 562–578) and **Ch. 17.4** (Partially Observable MDPs &amp; Belief States, p. 585+; Ch. 17.3 covers Bandits).
 </Callout>
 
-## 1. MDP Formulation &amp; Discounted Infinite Horizon
+## 1. MDP Formulation, Horizon Convergence &amp; POMDP Belief Bridge (Ch. 17.1, 17.4)
 
-A stationary **Markov Decision Process** models sequential control where transitions depend *only* on the current state and action: $(S, A, P(s' \mid s, a), R(s, a, s'), \gamma)$. Given a trajectory with bounded rewards $|R_t| \le R_{\max}$ and discount factor $0 \le \gamma \lt  1$, the discounted return converges unconditionally:
+A stationary **Markov Decision Process** models stochastic control via $(S, A, P, R, \gamma)$ where transition $P(s' \mid s, a)$ and expected immediate reward $R(s, a) = \sum_{s'} P(s'\mid s, a)R(s, a, s')$ depend **strictly** on $(s_t, a_t)$, independent of earlier history (**Markov property**). Under bounded step rewards $|R_t| \le R_{\max}$ and discount $0 \le \gamma \lt 1$ (whereas continuing non-discounted control problems analyze **average reward** $\lim_{T\to\infty}\frac{1}{T}\mathbb{E}[\sum_{t=1}^T R_t]$):
 
 $$
 G_t = \sum_{k=0}^{\infty} \gamma^k R_{t+k+1}, \qquad |G_t| \le \sum_{k=0}^{\infty} \gamma^k R_{\max} = \frac{R_{\max}}{1 - \gamma}
 $$
 
+**Engineering Reality — State Augmentation &amp; POMDPs:** Raw cluster CPU `%` violates Markov sufficiency when load ramps or new VMs take 45s to boot. Restore Markovity via **state augmentation** (history frame stacking + `warming_nodes` counters). If true state $s$ remains hidden behind noisy observations $e$, **Ch. 17.4** lifts the problem to a continuous-space **POMDP** belief MDP using Bayesian belief prediction+update:
+
+$$
+b'(s') = \eta\, O(e \mid s', a)\sum_{s \in S} P(s' \mid s, a)\, b(s)
+$$
+
 ---
 
-## 2. Bellman Equations &amp; Contraction Proof
+## 2. Bellman Equations, Contraction &amp; Stopping Bounds (Ch. 17.1–17.2)
 
-For a fixed policy $\pi(a \mid s)$, the **Bellman Expectation Equations** define linear consistency between a state and its one-step lookahead successors:
+For fixed policy $\pi(a \mid s)$, the **Bellman Expectation Equations** form a linear system $V^\pi = R^\pi + \gamma P^\pi V^\pi \implies V^\pi = (I - \gamma P^\pi)^{-1} R^\pi$ (always invertible for $0 \le \gamma \lt 1$ since row-stochastic $P^\pi$ has spectral radius $\rho(\gamma P^\pi) \le \gamma \lt 1$, solvable in $O(|S|^3)$ via Gaussian elimination):
 
 $$
 V^\pi(s) = \sum_{a \in A(s)} \pi(a \mid s) Q^\pi(s, a), \qquad Q^\pi(s, a) = \sum_{s'} P(s' \mid s, a)\big[R(s, a, s') + \gamma V^\pi(s')\big]
 $$
 
-For the optimal policy $\pi^*$, the non-linear **Bellman Optimality Equation** replaces the policy sum with $\max$:
+For an optimal policy $\pi^*$, the non-linear **Bellman Optimality Equations** take the greedy $\max_a$:
 
 $$
-V^*(s) = \max_{a \in A(s)} \sum_{s'} P(s' \mid s, a)\big[R(s, a, s') + \gamma V^*(s')\big] = (T^* V^*)(s)
+V^*(s) = \max_{a \in A(s)} \sum_{s'} P(s' \mid s, a)\big[R(s, a, s') + \gamma V^*(s')\big] = (T^* V^*)(s), \qquad Q^*(s, a) = \sum_{s'} P(s' \mid s, a)\big[R(s,a,s') + \gamma \max_{a'} Q^*(s', a')\big]
 $$
 
-<Callout type="proof" title="Proof: Bellman Operator T* Is a Gamma-Contraction">
-  Let $U, V \in \mathbb{R}^{|S|}$. Using $|\max_a f(a) - \max_a g(a)| \le \max_a |f(a) - g(a)|$:
-  $$|(T^* U)(s) - (T^* V)(s)| \le \max_a \gamma \sum_{s'} P(s' \mid s, a)|U(s') - V(s')| \le \gamma \|U - V\|_\infty$$
-  Taking the max over $s$ yields $\|T^* U - T^* V\|_\infty \le \gamma \|U - V\|_\infty$. By the **Banach Fixed-Point Theorem**, for $\gamma \in [0, 1)$, $V^*$ is unique and Value Iteration $V_{k+1} = T^* V_k$ converges exponentially: $\|V_k - V^*\|_\infty \le \gamma^k \|V_0 - V^*\|_\infty$.
+<Callout type="proof" title="Proof: Bellman Operator T* Is a Gamma-Contraction + Posterior Stopping Bounds">
+  Let $U, V \in \mathbb{R}^{|S|}$. Since $|\max_a f(a) - \max_a g(a)| \le \max_a |f(a) - g(a)|$ and $\sum_{s'} P(s' \mid s, a) = 1$:
+  $$|(T^* U)(s) - (T^* V)(s)| \le \max_a \gamma \sum_{s'} P(s' \mid s, a)|U(s') - V(s')| \le \gamma \|U - V\|_\infty \implies \|T^* U - T^* V\|_\infty \le \gamma \|U - V\|_\infty$$
+  By the **Banach Fixed-Point Theorem** ($0 \le \gamma \lt 1$), $V^*$ is unique and Value Iteration $V_{k+1} = T^* V_k$ satisfies $\|V_k - V^*\|_\infty \le \gamma^k \|V_0 - V^*\|_\infty$.
+
+  **Posterior Value &amp; Policy Stopping Bounds:** Let $\delta = \|V_{k+1} - V_k\|_\infty$. By triangle inequality and contraction:
+  $$\|V_k - V^*\|_\infty \le \|V_k - V_{k+1}\|_\infty + \|T^* V_k - T^* V^*\|_\infty \le \delta + \gamma\|V_k - V^*\|_\infty \implies \|V_k - V^*\|_\infty \le \frac{1}{1-\gamma}\delta$$
+  Applying $T^*$ once more yields $\|V_{k+1} - V^*\|_\infty = \|T^* V_k - T^* V^*\|_\infty \le \gamma\|V_k - V^*\|_\infty \le \frac{\gamma}{1-\gamma}\delta$. Finally, extracting greedy policy $\pi_k$ w.r.t. $V_k$ obeys $\|T^{\pi_k} V_k - T^{\pi_k} V^*\|_\infty \le \gamma \|V_k - V^*\|_\infty$ while $T^{\pi_k} V_k = T^* V_k$, giving policy loss $\|V^{\pi_k} - V^*\|_\infty \le \frac{2\gamma}{1-\gamma}\delta$ (so $\delta \lt \epsilon(1-\gamma)/\gamma \implies$ value error $\lt \epsilon$ and policy loss $\lt 2\epsilon$; greedy w.r.t. $V_{k+1}$ tightens to $\frac{2\gamma^2}{1-\gamma}\delta$!).
 </Callout>
+
+### Complete Worked Example (Example 2): 2-Step Value Iteration + Closed-Form Linear Solve
+Consider our 2-state Cluster Autoscaler (`H` Healthy, `D` Degraded) with $\gamma = 0.9$, $V_0 = (0, 0)$:
+- `H` (`Wait` only): $0.8 \to H, 0.2 \to D$, reward `+10`.
+- `D`: `Wait` ($0.1 \to H, 0.9 \to D$, reward `-5`) vs. `ScaleUp` ($0.8 \to H, 0.2 \to D$, reward `-2`).
+1. **Sweep $k=1$:** $V_1(H) = 10$, $Q_1(D,\text{Wait})=-5$, $Q_1(D,\text{ScaleUp})=-2 \implies V_1(D) = \mathbf{-2.0}$.
+2. **Sweep $k=2$:**
+   $$V_2(H) = 10 + 0.9\big(0.8(10) + 0.2(-2)\big) = \mathbf{16.84}, \qquad Q_2(D,\text{Wait}) = -5 + 0.9(0.1(10) + 0.9(-2)) = -5.72, \qquad Q_2(D,\text{ScaleUp}) = \mathbf{4.84} = V_2(D)$$
+   Notice $\delta = 6.84$ gives posterior bound $\frac{0.9}{0.1}(6.84) = \mathbf{61.56}$—matching exact error $78.40 - 16.84 = \mathbf{61.56}$!
+3. **Exact Linear Solve &amp; Fixed-Point Action Check:** Under `ScaleUp`, both rows use $(0.8, 0.2)$, so $V(D) = V(H) - 12$; solving $V(H) = 10 + 0.9(0.8V(H) + 0.2(V(H)-12)) \implies 0.1 V(H) = 7.84$ yields $V^*(H) = \mathbf{78.40}$, $V^*(D) = \mathbf{66.40}$. Check alternative `Wait` in state `D`: $Q^*(D, \text{Wait}) = -5 + 0.9(0.1(78.40) + 0.9(66.40)) = -5 + 60.84 = \mathbf{55.84} \lt 66.40$, confirming `ScaleUp` is strictly optimal!
 
 ---
 
-## 3. Value Iteration vs. Policy Iteration
+## 3. Value Iteration vs. Policy Iteration &amp; Reward Shaping (Ch. 17.2)
 
 <div class="not-prose my-5">
   <svg viewBox="0 0 720 175" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="Policy Iteration alternating policy evaluation and greedy policy improvement">
@@ -82,8 +102,8 @@ $$
   </svg>
 </div>
 
-- **Value Iteration &amp; Stopping Bound:** $O(|S|^2 |A|)$ per sweep; stopping when $\|V_{k+1} - V_k\|_\infty \lt  \epsilon(1-\gamma)/\gamma$ guarantees posterior value error $\|V_{k+1} - V^*\|_\infty \le \frac{\gamma}{1-\gamma}\|V_{k+1}-V_k\|_\infty \lt  \epsilon$ (and greedy policy loss $\|V^{\pi_{k+1}} - V^*\|_\infty \le \frac{2\gamma}{1-\gamma}\|V_{k+1}-V_k\|_\infty$).
-- **Policy Iteration:** Converges in astonishingly few outer steps (often $3\text{–}10$), though exact policy evaluation costs $O(|S|^3)$ via linear solve `(I - gamma * P_pi) V = R_pi` unless approximated by $k$ iterative evaluation sweeps (**Modified Policy Iteration**). Monotonic improvement holds by the **Policy Improvement Theorem**: since $V^\pi(s) \le Q^\pi(s, \pi'(s)) = (T^{\pi'} V^\pi)(s)$ and $T^{\pi'}$ is monotone, induction gives $V^\pi \le T^{\pi'} V^\pi \le (T^{\pi'})^2 V^\pi \le \dots \le V^{\pi'}$.
+- **Policy Improvement Theorem (Proof):** Let $\pi'(s) = \arg\max_a Q^\pi(s,a)$ (keeping $\pi'(s)=\pi(s)$ on ties to prevent infinite oscillation between equally good actions!). Then $Q^\pi(s, \pi'(s)) \ge V^\pi(s)$ everywhere, and expanding iteratively under monotonicity of $T^{\pi'}$ gives $V^\pi \le T^{\pi'}V^\pi \le \dots \le V^{\pi'}$. When $\pi' = \pi$, $V^\pi = T^* V^\pi$, proving exact global optimality **$V^\pi = V^*$** in typically **$3\text{–}10$ sweeps**! Large-state systems use **Modified Policy Iteration** ($k$ sweeps instead of $O(|S|^3)$ solves) or the **Linear Programming primal** $\min_V \sum_s \mu(s) V(s)$ s.t. $V(s) \ge Q(s, a)$.
+- **Potential-Based Reward Shaping (Ng et al. 1999):** Over arbitrary $(P, R)$ on $(S, A)$, additive reward shaping $F(s,a,s')$ preserves optimal policies **iff** $F(s,s') = \gamma\Phi(s') - \Phi(s)$ (enforcing $\Phi(s_{\text{term}}) = 0$ in episodic tasks so terminal bonuses don't leak across trajectories).
 
 ---
 
@@ -91,19 +111,22 @@ $$
 
 | MDP Component | Cluster Autoscaling Analog |
 | :--- | :--- |
-| State $s \in S$ | `(active_replicas, queue_depth_bucket, traffic_regime)` |
-| Transition $P(s' \mid s, a)$ | Stochastic request arrival spikes + cold-start warmup delay |
+| State $s \in S$ | `(active_replicas, queue_depth, cpu_delta, warming_nodes)` |
+| Transition $P(s' \mid s, a)$ | Stochastic request bursts + cold-start warmup dynamics |
 | Reward $R(s, a, s')$ | `-compute_cost(replicas) - sla_penalty(p99 > target) - churn_cost` |
-| Discount factor $\gamma \in [0, 1)$ | Horizon weighting: balancing short-term cloud spend vs. long-term stability |
+| Potential shaping $\gamma\Phi(s')-\Phi(s)$ | Safe dense latency hints keeping optimal cost/SLA tradeoff invariant |
 
 ---
 
-## 5. Reference Python: Value Iteration Solver
+## 5. Reference Python: Value Iteration &amp; Policy Iteration Solvers
 
 ```python
 from typing import Dict, List, Tuple
 
 Transitions = Dict[Tuple[str, str], List[Tuple[float, str, float]]]
+
+def _q_backup(V: Dict[str, float], transitions: Transitions, s: str, a: str, gamma: float) -> float:
+    return sum(prob * (r + gamma * V[s_next]) for prob, s_next, r in transitions[(s, a)])
 
 def value_iteration(
     states: List[str],
@@ -112,75 +135,145 @@ def value_iteration(
     gamma: float = 0.9,
     tol: float = 1e-8,
 ) -> Tuple[Dict[str, float], Dict[str, str]]:
+    if not (0.0 <= gamma < 1.0):
+        raise ValueError("Discount gamma must lie in [0, 1) for infinite-horizon contraction.")
     V = {s: 0.0 for s in states}
     stop_thresh = tol * (1.0 - gamma) / gamma if gamma > 0.0 else tol
     while True:
         delta = 0.0
         V_next = {}
         for s in states:
-            q_vals = [
-                sum(prob * (r + gamma * V[s_next]) for prob, s_next, r in transitions[(s, a)])
-                for a in actions_fn(s)
-            ]
-            V_next[s] = max(q_vals)
+            acts = list(actions_fn(s))
+            V_next[s] = 0.0 if not acts else max(_q_backup(V, transitions, s, a, gamma) for a in acts)
             delta = max(delta, abs(V_next[s] - V[s]))
         V = V_next
         if delta < stop_thresh:
             break
 
-    policy = {}
-    for s in states:
-        policy[s] = max(
-            actions_fn(s),
-            key=lambda a: sum(
-                prob * (r + gamma * V[s_next]) for prob, s_next, r in transitions[(s, a)]
-            ),
-        )
+    policy = {
+        s: ("" if not list(actions_fn(s)) else max(actions_fn(s), key=lambda a: _q_backup(V, transitions, s, a, gamma)))
+        for s in states
+    }
     return V, policy
+
+def policy_iteration(
+    states: List[str],
+    actions_fn,
+    transitions: Transitions,
+    gamma: float = 0.9,
+    eval_tol: float = 1e-9,
+) -> Tuple[Dict[str, float], Dict[str, str]]:
+    if not (0.0 <= gamma < 1.0):
+        raise ValueError("Discount gamma must lie in [0, 1).")
+    policy = {s: (actions_fn(s)[0] if actions_fn(s) else "") for s in states}
+    V = {s: 0.0 for s in states}
+    eval_stop = eval_tol * (1.0 - gamma) / gamma if gamma > 0.0 else eval_tol
+
+    while True:
+        while True:
+            delta = 0.0
+            for s in states:
+                v_new = 0.0 if policy[s] == "" else _q_backup(V, transitions, s, policy[s], gamma)
+                delta = max(delta, abs(v_new - V[s]))
+                V[s] = v_new
+            if delta < eval_stop:
+                break
+
+        stable = True
+        for s in states:
+            acts = list(actions_fn(s))
+            if not acts:
+                continue
+            cur_q = _q_backup(V, transitions, s, policy[s], gamma)
+            best_a = max(acts, key=lambda a: _q_backup(V, transitions, s, a, gamma))
+            best_q = _q_backup(V, transitions, s, best_a, gamma)
+            if best_a != policy[s] and best_q > cur_q + 1e-12:
+                policy[s] = best_a
+                stable = False
+        if stable:
+            break
+    return V, policy
+
+if __name__ == "__main__":
+    acts = {"H": ["Wait"], "D": ["Wait", "ScaleUp"]}
+    trans: Transitions = {
+        ("H", "Wait"): [(0.8, "H", 10.0), (0.2, "D", 10.0)],
+        ("D", "Wait"): [(0.1, "H", -5.0), (0.9, "D", -5.0)],
+        ("D", "ScaleUp"): [(0.8, "H", -2.0), (0.2, "D", -2.0)],
+    }
+    v_vi, p_vi = value_iteration(["H", "D"], lambda s: acts[s], trans, gamma=0.9)
+    v_pi, p_pi = policy_iteration(["H", "D"], lambda s: acts[s], trans, gamma=0.9)
+    assert abs(v_vi["H"] - 78.4) < 1e-6 and abs(v_vi["D"] - 66.4) < 1e-6
+    assert abs(v_pi["H"] - 78.4) < 1e-6 and p_vi == p_pi == {"H": "Wait", "D": "ScaleUp"}
 ```
 
 <Callout type="failure-mode" title="Production Failure Mode: Missing Hysteresis &amp; Autoscaler Thrashing">
-  If an MDP reward function omits a scaling transition cost (cold-start latency or pod churn penalty), the optimal policy sits right on a razor edge—scaling up on one noisy CPU burst and immediately scaling back down the next tick (**oscillation/thrashing**). Modeling `(prev_replicas, current_load)` in the state or adding an explicit action-change penalty induces clean hysteresis naturally.
+  Omitting pod churn / cold-start warmup costs from reward $R(s,a,s')$ makes optimal policies oscillate rapidly along load boundaries. Model `(prev_replicas, load_delta, warming_nodes)` in $s$ and penalize scaling churn explicitly.
 </Callout>
 
 ## 6. Free Reference Resources
 
 - **UC Berkeley CS 188 — Lectures 10–11: MDPs I &amp; II:** [inst.eecs.berkeley.edu/~cs188](https://inst.eecs.berkeley.edu/~cs188/)
-- **Sutton &amp; Barto (2nd Ed., Free Online) — Ch. 3–4: Finite MDPs &amp; Dynamic Programming:** [incompleteideas.net/book/the-book-2nd.html](http://incompleteideas.net/book/the-book-2nd.html)
-- **David Silver (UCL / DeepMind) — Lecture 2: Markov Decision Processes:** Classic lecture slides &amp; videos.
+- **HF Deep RL Course — Unit 2: Bellman Equation Mechanics:** [huggingface.co/learn/deep-rl-course/unit2/bellman-equation](https://huggingface.co/learn/deep-rl-course/unit2/bellman-equation)
+- **Sutton &amp; Barto (2nd Ed.) — Ch. 3–4: Finite MDPs &amp; Dynamic Programming:** [incompleteideas.net/book/the-book-2nd.html](http://incompleteideas.net/book/the-book-2nd.html)
 
 <QuickCheck
   quizId="w5"
   questions={[
     {
-      prompt: String.raw`In the Bellman contraction proof \(\|T^* U - T^* V\|_\infty \le \gamma \|U - V\|_\infty\), what breaks if \(\gamma = 1\) in an infinite-horizon cyclic MDP with positive rewards?`,
+      prompt: String.raw`In the Bellman contraction proof \(\|T^* U - T^* V\|_\infty \le \gamma \|U - V\|_\infty\), what breaks if \(\gamma = 1\) on a continuing cyclic MDP with strictly positive rewards?`,
       options: [
-        String.raw`Returns \(G_t\) diverge to \(+\infty\) and \(T^*\) is no longer a strict contraction.`,
-        String.raw`Policy Iteration becomes faster than Value Iteration.`,
-        String.raw`Transition probabilities stop summing to 1.`,
+        String.raw`Policy Evaluation becomes non-linear in \(V^\pi\).`,
+        String.raw`Transition rows stop summing to \(1.0\).`,
+        String.raw`Total return \(G_t\) diverges to \(+\infty\) and \(T^*\) loses strict contraction, eliminating unique finite fixed points.`,
+        String.raw`Value Iteration converges in exactly one sweep.`,
+      ],
+      answer: 2,
+      explanation: String.raw`Without \(\gamma \lt 1\) (or finite absorption into zero-reward states), discounted series diverge as demonstrated in Problem P2.1.`,
+    },
+    {
+      prompt: String.raw`When Policy Iteration finishes step \(k\) with greedy improved policy \(\pi' = \pi\), what is mathematically proven about \(\pi\)?`,
+      options: [
+        String.raw`\(\pi\) satisfies \(V^\pi = T^* V^\pi\) everywhere, proving \(\pi\) is globally optimal (\(V^\pi = V^*\)).`,
+        String.raw`\(\pi\) may still be trapped at a weak local maximum.`,
+        String.raw`Only Policy Iteration on tree graphs guarantees optimality upon stabilization.`,
+        String.raw`Another 100 iterations of Value Iteration are needed to escape plateaus.`,
       ],
       answer: 0,
-      explanation: String.raw`Without \(\gamma < 1\) (or guaranteed episodic termination into zero-cost absorbing states), infinite-horizon sums blow up as shown in Problem P2.1.`,
+      explanation: String.raw`If the greedy policy w.r.t. \(V^\pi\) reproduces \(\pi\), \(V^\pi\) satisfies the Bellman Optimality Equation, whose fixed point is unique by Banach contraction.`,
     },
     {
-      prompt: String.raw`Suppose you run Policy Iteration and in step \(k\), greedy improvement produces the exact same policy \(\pi' = \pi\). What can you conclude?`,
+      prompt: String.raw`If launching new Kubernetes replicas incurs a 45-second warmup delay before serving traffic, how must the state \(s\) keep the MDP Markov?`,
       options: [
-        String.raw`You may be stuck in a suboptimal local policy.`,
-        String.raw`\(\pi\) is guaranteed globally optimal (\(V^\pi = V^*\)) because \(V^\pi\) satisfies the Bellman Optimality Equation.`,
-        String.raw`You must run 100 more Value Iteration steps to check.`,
+        String.raw`Reset rewards to zero whenever a scaling call is dispatched.`,
+        String.raw`Include pending/warming node counts and recent telemetry deltas directly inside \(s\) and transition rules \(P(s' \mid s, a)\).`,
+        String.raw`Drop discounting (\(\gamma = 1\)) until nodes finish booting.`,
+        String.raw`Switch Value Iteration to greedy breadth-first search.`,
       ],
       answer: 1,
-      explanation: String.raw`When \(\pi'(s) = \arg\max_a Q^\pi(s, a) = \pi(s)\) everywhere, \(V^\pi(s) = \max_a Q^\pi(s,a)\), which is precisely the unique Bellman optimality fixed point \(V^*\).`,
+      explanation: String.raw`Hidden future pipelines violate the Markov assumption unless pending capacity and queue trajectories are explicitly encoded in \(s_t\).`,
     },
     {
-      prompt: String.raw`If a cluster autoscaler takes 45 seconds for a new node to boot, how must an MDP model that delay cleanly?`,
+      prompt: String.raw`Termination criterion \(\|V_{k+1} - V_k\|_\infty = \delta\) in Value Iteration guarantees posterior error \(\|V_{k+1} - V^*\|_\infty \lt \epsilon\) whenever:`,
       options: [
-        String.raw`Ignore the delay and pretend replicas appear instantaneously.`,
-        String.raw`Include pending/warming capacity in the state representation \(s\) (and transitions) so the Markov property holds.`,
-        String.raw`Set \(\gamma = 0\).`,
+        String.raw`\(\delta \lt \epsilon \cdot \gamma\)`,
+        String.raw`\(\delta \lt \epsilon / |S|\)`,
+        String.raw`\(\delta \lt \epsilon^2\)`,
+        String.raw`\(\delta \lt \epsilon(1 - \gamma)/\gamma\) (since posterior error is bounded by \(\frac{\gamma}{1-\gamma}\delta\))`,
+      ],
+      answer: 3,
+      explanation: String.raw`When \(\gamma = 0.99\), \(\gamma/(1-\gamma) = 99\); raw differences \(\delta\) underestimate residual error by nearly two orders of magnitude.`,
+    },
+    {
+      prompt: String.raw`Which reward modification \(F(s, a, s')\) is guaranteed NEVER to alter the optimal policy set over arbitrary MDP transitions \((P, R)\)?`,
+      options: [
+        String.raw`Doubling positive rewards whenever CPU utilization stays below 50%.`,
+        String.raw`Adding potential-based shaping \(F(s, s') = \gamma \Phi(s') - \Phi(s)\) with bounded potential \(\Phi\) (\(\Phi(s_{\text{term}})=0\)).`,
+        String.raw`Adding a constant bonus \(+c\) on every infinite-horizon step.`,
+        String.raw`Scaling Q-values by \(s^2\) inside the Bellman backup.`,
       ],
       answer: 1,
-      explanation: String.raw`Delayed effects violate the Markov property unless the pending pipeline is explicitly encoded into the state vector \(s\).`,
+      explanation: String.raw`Ng et al. (1999) proved potential differences telescope along every discounted trajectory, leaving relative action preferences invariant iff \(F\) is potential-based.`,
     },
   ]}
 />

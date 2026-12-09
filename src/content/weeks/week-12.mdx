@@ -9,33 +9,37 @@ analogy: "Differentiable compute DAGs, vectorized BLAS/GPU kernels, and activati
 deliverable: "Lab 5 Released: Autograd & Mini-Transformer"
 status: "Complete B.S. Lecture"
 objectives:
-  - "Derive reverse-mode automatic differentiation (VJP accumulation) over a computational DAG."
-  - "Explain why reverse-mode AD computes gradients wrt millions of weights in a single backward pass."
-  - "Compare SGD, Momentum, Adam, and AdamW (decoupled weight decay) and derive Xavier/Kaiming initialization."
-  - "Contrast LayerNorm vs. BatchNorm, residual highways, and activation memory vs. gradient checkpointing."
+  - "Derive and hand-trace reverse-mode automatic differentiation (scalar fan-out & batched matrix VJPs) over computational DAGs."
+  - "Derive LeCun/Xavier/Kaiming initialization variances, Residual gradient highways, BatchNorm vs. LayerNorm/RMSNorm, CNNs/MobileNets & BPTT."
+  - "Compare Vision Transformers (ViT), CLIP InfoNCE contrastive loss, CTC speech alignment, 3D Gaussian Splatting, and PTQ/QAT/Distillation."
+  - "Compute 16 bytes/parameter AdamW training VRAM, activation HBM, gradient checkpointing FLOP tradeoffs, and ZeRO/FSDP + DDP/TP/PP sharding."
 ---
 
 import Callout from '../../components/Callout.astro';
 import QuickCheck from '../../components/QuickCheck.astro';
 
 <Callout type="aima">
-  **Master:** AIMA 4th US Ed. **Ch. 21.1–21.6** (Feedforward networks, Computation Graphs, CNNs [21.3], Learning/Regularization [21.4–21.5], and RNNs [21.6], pp. 750–775; full Ch. 21 including **21.7–21.8** Unsupervised/Transfer Learning &amp; Applications spans pp. 750–788).
+  **Master:** AIMA 4th US Ed. **Ch. 21.1–21.8** (Feedforward networks, Computation Graphs, CNNs [21.3], Learning/Regularization [21.4–21.5], RNNs [21.6], Unsupervised/Transfer Learning [21.7], and Applications [21.8], pp. 750–788).
 </Callout>
 
-## 1. Computation Graphs &amp; Reverse-Mode Autograd
+## 1. Computation Graphs &amp; Reverse-Mode Autograd (VJPs)
 
-Every neural network is a **Directed Acyclic Graph (DAG)** of differentiable primitives (`matmul`, `+`, `exp`, `ReLU`, `LayerNorm`) terminating in a scalar loss $L \in \mathbb{R}$.
-
-- **Forward-mode AD** propagates tangent derivatives $\frac{\partial u}{\partial x_i}$ from *one* input forward—costing $O(P)$ forward passes for $P$ parameters!
-- **Reverse-mode AD (Backpropagation)** evaluates the graph forward once, caches intermediate activations, and walks reverse topological order accumulating adjoints $\bar{u} \equiv \frac{\partial L}{\partial u}$:
+Every neural network is a **Directed Acyclic Graph (DAG)** terminating in a scalar loss $L \in \mathbb{R}$. Whereas **Forward-mode AD** costs $O(P)$ sweeps to differentiate $P$ weights, **Reverse-mode AD** caches intermediate activations once forward and propagates scalar-loss adjoints $\bar{u} \equiv \frac{\partial L}{\partial u}$ in reverse topological order—computing $\nabla_\theta L$ across $10^{11}$ parameters in **$O(1)$ backward passes**:
 
 $$
-\bar{u} = \sum_{v \in \text{Children}(u)} \left(\frac{\partial v}{\partial u}\right)^\top \bar{v}
+\bar{u} = \sum_{v \in \text{Consumers}(u)} \left(\frac{\partial v}{\partial u}\right)^\top \bar{v}
 $$
 
-Because deep models map $P \sim 10^8\text{–}10^{11}$ parameters to **one** scalar loss $L$, reverse-mode computes *all* parameter gradients $\nabla_\theta L$ in **$O(1)$ backward sweeps** ($\approx 2\times$ forward FLOPs). Essential batched tensor VJPs given upstream adjoint $\bar{Z} = \frac{\partial L}{\partial Z}$:
-- **Linear** ($Z = XW + \mathbf{1}b^\top$): $\bar{X} = \bar{Z}W^\top$, $\quad \bar{W} = X^\top \bar{Z}$, $\quad \bar{b} = \sum_{i=1}^n \bar{Z}_i$.
-- **ReLU / GELU:** $\bar{x} = \bar{y} \odot \mathbf{1}[x \gt  0]$ (ReLU); fused **Softmax + Cross-Entropy** ($\mathcal{L} = -\frac{1}{n}\sum \ln \hat{y}_{i, c_i}$): $\bar{Z} = \frac{1}{n}(\hat{Y} - Y)$.
+Essential vectorized **Vector-Jacobian Products (VJPs)** given upstream gradient $\bar{Z} = \frac{\partial L}{\partial Z}$:
+- **Linear** ($Z = XW + \mathbf{1}b^\top$): $\bar{X} = \bar{Z}W^\top$, $\quad \bar{W} = X^\top \bar{Z}$, $\quad \bar{b} = \bar{Z}^\top \mathbf{1} = \sum_{i=1}^n \bar{Z}_{i,:}^\top$.
+- **Elementwise Activation** ($y = \phi(z)$): $\bar{z} = \bar{y} \odot \phi'(z)$ (ReLU: $\mathbf{1}[z \gt 0]$).
+- **Fused LogSumExp / Softmax + Cross-Entropy** (with $\hat{Y} = \text{softmax}(Z)$ row-wise, $Y$ one-hot targets, $\mathcal{L} = -\frac{1}{n}\sum_{i,k} Y_{ik}\ln \hat{Y}_{ik}$): $\bar{Z} = \frac{1}{n}(\hat{Y} - Y)$ directly without forming $C \times C$ softmax Jacobians.
+
+<Callout type="systems" title="Exact Hand Trace: Fan-Out Accumulation &amp; Batched Matrix VJP">
+  1. **Scalar Fan-Out DAG ($f(x, w) = x \cdot w + x$ at $x=3, w=2$):** Forward computes $u_1 = x \cdot w = 6$, $u_2 = u_1 + x = 9$. Initialize $\bar{u}_2 = 1.0$. Walking backward through $+$: $\bar{u}_1 \mathrel{+}= 1.0$, $\bar{x} \mathrel{+}= 1.0$. Walking backward through $\times$: $\bar{w} \mathrel{+}= x \cdot \bar{u}_1 = 3.0$, $\bar{x} \mathrel{+}= w \cdot \bar{u}_1 = 2.0$. Final gradients: $\bar{w} = 3.0$, $\bar{x} = 1.0 + 2.0 = \mathbf{3.0} = w+1$!
+  2. **Batched Matrix VJP ($Z = XW$):** Let $X = \begin{bmatrix} 2 &amp; -1 \end{bmatrix}$, $W = \begin{bmatrix} 1 &amp; 3 \\ 0 &amp; 4 \end{bmatrix} \implies Z = \begin{bmatrix} 2 &amp; 2 \end{bmatrix}$. Given $\bar{Z} = \begin{bmatrix} 0.5 &amp; -1.0 \end{bmatrix}$:
+     $$\bar{W} = X^\top \bar{Z} = \begin{bmatrix} 2 \\ -1 \end{bmatrix}\begin{bmatrix} 0.5 &amp; -1.0 \end{bmatrix} = \begin{bmatrix} 1.0 &amp; -2.0 \\ -0.5 &amp; 1.0 \end{bmatrix}, \qquad \bar{X} = \bar{Z} W^\top = \begin{bmatrix} 0.5 &amp; -1.0 \end{bmatrix}\begin{bmatrix} 1 &amp; 0 \\ 3 &amp; 4 \end{bmatrix} = \begin{bmatrix} -2.5 &amp; -4.0 \end{bmatrix}$$
+</Callout>
 
 <div class="not-prose my-5">
   <svg viewBox="0 0 720 180" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="Computation DAG forward activations cached for reverse-mode gradient accumulation">
@@ -78,34 +82,30 @@ Because deep models map $P \sim 10^8\text{–}10^{11}$ parameters to **one** sca
 
 ---
 
-## 2. Gradient Flow, Normalization, CNNs &amp; Sequence Backbones
+## 2. Gradient Flow, Classical Backbones &amp; Multimodal Encoders
 
-Multiplying $D$ layer Jacobians across depth causes variance to explode or vanish exponentially unless each block preserves signal scale:
-1. **LeCun, Xavier/Glorot &amp; Kaiming Initialization:** For linear layer $z_i = \sum_{j=1}^{n_{\text{in}}} W_{ij} x_j$ with zero-mean $W$ independent of $x$, $\text{Var}(z_i) = n_{\text{in}}\text{Var}(W_{ij})\mathbb{E}[x_j^2]$:
-   - **LeCun** ($\text{Var}(W) = \frac{1}{n_{\text{in}}}$) preserves forward variance when $\mathbb{E}[x_j]=0$.
-   - **Xavier / Glorot** ($\text{Var}(W) = \frac{2}{n_{\text{in}} + n_{\text{out}}}$) balances forward and backward Jacobian variance for linear/$\tanh$ activations.
-   - **Kaiming / He** ($\text{Var}(W) = \frac{2}{n_{\text{in}}}$) compensates for ReLU killing half the pre-activation distribution ($\mathbb{E}[\text{ReLU}(z_{\text{prev}})^2] = \frac{1}{2}\text{Var}(z_{\text{prev}})$).
-2. **Residual Connections ($y = x + F(x)$):** Differentiating yields $\frac{\partial y}{\partial x} = I + \frac{\partial F}{\partial x}$, giving gradients a direct identity highway back to early layers!
-3. **BatchNorm vs. LayerNorm / RMSNorm:** **BatchNorm** normalizes each channel across the mini-batch ($\mu_B, \sigma_B^2$, using EMA running stats during `model.eval()`, failing silently on small micro-batches or train/eval drift). **LayerNorm** ($\frac{x - \mu}{\sqrt{\sigma^2 + \varepsilon}}\gamma + \beta$ across hidden dimension $d$) and **RMSNorm** ($\frac{x}{\text{RMS}(x)}\gamma$, dropping mean-centering) are strictly per-token and deterministic at any batch size.
-4. **CNNs &amp; RNNs (Ch. 21.3 &amp; 21.6):** **1D/2D Convolutions** enforce local receptive fields and weight sharing (translation equivariance for grid/telemetry streams), while **Recurrent Neural Networks** ($h_t = \tanh(W_{hh} h_{t-1} + W_{xh} x_t)$) backpropagate through time (**BPTT**) multiplying $\prod_{k} \frac{\partial h_k}{\partial h_{k-1}}$—causing vanishing/exploding gradients across long contexts even with **LSTM/GRU** gated highways, motivating parallelizable self-attention in Week 13.
+1. **Initialization &amp; Variance Preservation:** Since $z_i = \sum_{j=1}^{n_{\text{in}}} W_{ij}x_j$ satisfies $\text{Var}(z_i) = n_{\text{in}}\text{Var}(W)\mathbb{E}[x_j^2]$: **LeCun** sets $\text{Var}(W) = \frac{1}{n_{\text{in}}}$, **Xavier/Glorot** uses $\frac{2}{n_{\text{in}}+n_{\text{out}}}$ (balancing forward and backward passes), and **Kaiming/He** sets $\frac{2}{n_{\text{in}}}$ because ReLU zeroes half the symmetric activation distribution ($\mathbb{E}[\text{ReLU}(z)^2] = \frac{1}{2}\text{Var}(z)$).
+2. **Residual Connections ($y = x + F(x)$) &amp; Normalization:** Skip connections give gradient identity highway $\frac{\partial y}{\partial x} = I + \frac{\partial F}{\partial x}$ ([HF CV: ResNets](https://huggingface.co/learn/computer-vision-course/unit2/cnns/resnet)). **BatchNorm** computes channel-wise $(\mu_B, \sigma_B^2)$ across samples (switching to EMA stats in `eval()`); **LayerNorm** ($\frac{x - \mu}{\sqrt{\sigma^2+\varepsilon}}\gamma + \beta$) and **RMSNorm** ($\frac{x}{\sqrt{\frac{1}{d}\sum_i x_i^2 + \varepsilon}}\gamma$) normalize per-token across $d_{\text{model}}$, stabilizing Pre-LN residuals cleanly at any batch size.
+3. **CNNs &amp; Depthwise Separable Speedup:** Output spatial size obeys $\lfloor (H + 2P - K)/S \rfloor + 1$; standard $K \times K$ conv over $C_{\text{in}} \to C_{\text{out}}$ executes $K^2 C_{\text{in}} C_{\text{out}}$ MACs/pixel ($9 \cdot 256 \cdot 512 = 1{,}179{,}648$ when $K=3$). **Depthwise Separable Convolutions** factor spatial filtering ($K^2 C_{\text{in}} = 2{,}304$) from $1 \times 1$ pointwise channel mixing ($C_{\text{in}} C_{\text{out}} = 131{,}072$)—cutting compute by $\frac{1}{C_{\text{out}}} + \frac{1}{K^2} = \mathbf{0.11306}$ (**$8.84\times$ faster**!).
+4. **RNNs/LSTMs &amp; Speech/Vision/3D Encoders:** Classic RNN recurrence $h_t = \tanh(W_{hh}h_{t-1} + W_{xh}x_t + b)$ multiplies $\prod_k \operatorname{diag}(1 - h_k^2) W_{hh}$ during **BPTT**, vanishing or exploding unless gated via **LSTM** additive cell highways $c_t = f_t \odot c_{t-1} + i_t \odot \tilde{c}_t$ (before Transformers eliminated sequential bottlenecks). For speech, **CTC** ([HF Audio Ch. 3](https://huggingface.co/learn/audio-course/chapter3/ctc)) marginalizes over all valid frame alignments $\mathcal{B}^{-1}(y)$ inserting blanks $\epsilon$ via DP, while **Whisper** ([Seq2Seq](https://huggingface.co/learn/audio-course/chapter3/seq2seq)) uses Transformer encoder-decoder cross-attention over log-mel spectrograms. In vision &amp; 3D, **ViT** ([HF CV Unit 3](https://huggingface.co/learn/computer-vision-course/unit3/vision-transformers/vision-transformers-for-image-classification)) tokenizes $P \times P$ patches, **CLIP** ([HF CV Unit 4](https://huggingface.co/learn/computer-vision-course/unit4/multimodal-models/clip-and-relatives/clip)) optimizes symmetric **InfoNCE** contrastive loss with learnable inverse temperature $\tau = 1/T$:
+   $$\mathcal{L}_{\text{InfoNCE}} = -\frac{1}{2N}\sum_{i=1}^N \left[\ln\frac{\exp(\tau \tilde{u}_i^\top \tilde{v}_i)}{\sum_j \exp(\tau \tilde{u}_i^\top \tilde{v}_j)} + \ln\frac{\exp(\tau \tilde{u}_i^\top \tilde{v}_i)}{\sum_j \exp(\tau \tilde{u}_j^\top \tilde{v}_i)}\right]$$
+   and **3D Gaussian Splatting** ([HF 3D Course](https://huggingface.co/learn/ml-for-3d-course/unit3/what-is-it)) differentiates explicit covariances $\Sigma = RSS^\top R^\top$ via $\alpha$-blended splatting without volumetric ray-marching MLPs.
 
 ---
 
-## 3. Optimizers: SGD, Momentum, AdamW &amp; Training Memory
+## 3. Optimizers, Distributed Memory Scaling &amp; Model Compression
 
-Adaptive optimizers track exponentially weighted first moment $m_t$ (momentum) and **uncentered second raw moment** $v_t$ ($\approx \mathbb{E}[g_t^2]$, squared gradient magnitude):
-
-$$
-m_t = \beta_1 m_{t-1} + (1 - \beta_1) g_t, \qquad v_t = \beta_2 v_{t-1} + (1 - \beta_2) g_t^2
-$$
-
-With bias correction $\hat{m}_t = m_t / (1 - \beta_1^t),\; \hat{v}_t = v_t / (1 - \beta_2^t)$, **AdamW** *decouples* weight decay $\lambda \theta_{t-1}$ from the adaptive denominator $\sqrt{\hat{v}_t} + \varepsilon$:
+Classical **SGD + Momentum** ($\nu_t = \mu \nu_{t-1} + g_t$, $\theta_t = \theta_{t-1} - \eta \nu_t$) converges linearly at optimal step $\eta \lt 2/\lambda_{\max}(H)$ while ill-conditioned loss ravines ($\kappa = \lambda_{\max}/\lambda_{\min} \gg 1$) stall unless accelerated or conditioned per coordinate. **AdamW** tracks EMA $m_t = \beta_1 m_{t-1} + (1-\beta_1)g_t$ and second moment $v_t = \beta_2 v_{t-1} + (1-\beta_2)g_t^2$ ($\hat{m}_t = m_t/(1-\beta_1^t),\; \hat{v}_t = v_t/(1-\beta_2^t)$), decoupling weight decay $\lambda \theta_{t-1}$ outside the denominator (paired with warmup + cosine LR decay, gradient norm clipping, and inverted Dropout):
 
 $$
 \theta_t = \theta_{t-1} - \eta \left(\frac{\hat{m}_t}{\sqrt{\hat{v}_t} + \varepsilon} + \lambda \theta_{t-1}\right)
 $$
 
-Why decouple? Standard $L_2$ inside Adam gets shrunk by $\sqrt{\hat{v}_t}$ on parameters with large historical gradient magnitudes, failing to regularize high-gradient weights cleanly. In practice, pair **AdamW** with linear warmup + cosine LR decay, global gradient-norm clipping (`clip_grad_norm_` preventing step spikes), and budget **16 bytes/parameter** for mixed-precision AdamW model state ($2\text{B}$ `bf16` weights + $2\text{B}$ grads + $4\text{B}$ `fp32` master + $4\text{B}\, m_t + 4\text{B}\, v_t$) before even counting activation cache!
+<Callout type="systems" title="Distributed Training Budgets (ZeRO/FSDP, DDP/TP/PP) &amp; Model Optimization">
+  - **Mixed-Precision AdamW Footprint ($16\text{ bytes/parameter}$ static):** $2\text{B}$ `bf16` weights + $2\text{B}$ `bf16` grads + $4\text{B}$ `fp32` master weights + $4\text{B}\, m_t + 4\text{B}\, v_t$. For an $8\text{B}$-param model (`8e9`), static state consumes **$128\text{ GB}$** BEFORE storing layer activations (which scale linearly with $L \cdot B \cdot S \cdot d_{\text{model}}$, explaining why training uses $4\text{–}10\times$ inference VRAM!).
+  - **ZeRO, FSDP &amp; 3D Parallelism:** Plain **DDP** replicates all $16\text{ bytes/param}$ on every GPU (`128 GB` each). Across $N$ GPUs, **ZeRO-1** shards optimizer states (`fp32` master $+ m_t + v_t = 12\text{ bytes/param}$) leaving $4 + \frac{12}{N}\text{ bytes/param}$; **ZeRO-2** also shards `bf16` gradients leaving $2 + \frac{14}{N}\text{ bytes/param}$; and **ZeRO-3 / FSDP** shards `bf16` weights too, reaching $\frac{16}{N}\text{ bytes/param}$ ($16\text{ GB/GPU}$ static footprint for $8\text{B}$ params at $N=8$, plus transient all-gather buffers)! Scaling further pairs **Tensor Parallelism (TP)** (splitting dense GEMMs across high-speed NVLink intra-node) with **Pipeline Parallelism (PP)** (stage sharding inter-node) and **Activation Checkpointing** ($O(L) \to O(\sqrt{L})$ RAM for $\approx +33\%$ FLOPs).
+  - **Edge Optimization (PTQ, QAT &amp; Distillation):** ([HF CV Unit 9](https://huggingface.co/learn/computer-vision-course/unit9/intro_to_model_optimization)) Compress models via **PTQ**, **Quantization-Aware Training (QAT)** (propagating gradients through rounding `round(x/s)` via Straight-Through Estimator `STE` identity inside clip bounds), or **Knowledge Distillation** with temperature $T$: $\mathcal{L} = (1-\alpha)\mathcal{L}_{\text{CE}} + \alpha T^2 D_{\text{KL}}(\sigma(z_T/T)\,\|\,\sigma(z_S/T))$.
+</Callout>
 
 ---
 
@@ -113,14 +113,14 @@ Why decouple? Standard $L_2$ inside Adam gets shrunk by $\sqrt{\hat{v}_t}$ on pa
 
 | Deep Learning Concept | GPU / Compute Systems Analog |
 | :--- | :--- |
-| Reverse-mode `grad += ...` | Accumulation (never `=`) when a tensor fans out to multiple consumers |
-| Forward activation cache | Why training uses 4–10$\times$ more GPU VRAM than inference |
-| Gradient checkpointing | Trading ~33% extra total training FLOPs (1 extra forward pass per segment) to slash activation VRAM to $O(\sqrt{L})$ |
-| Mixed-precision (`bf16` + `fp32` master) | `bf16` exponent matches `fp32` range (preventing overflow without loss scaling) |
+| Reverse-mode `grad += ...` | Accumulation (never overwrite `=`) whenever a tensor fans out to skip connections or weight tying |
+| Forward activation cache | Why training takes $4\text{–}10\times$ more HBM than inference at identical batch size |
+| Gradient checkpointing | Trading ~33% extra FLOPs (one extra forward segment) to fit larger sequences inside HBM |
+| `16 bytes/param` + ZeRO-3 / FSDP | Sharding optimizer states ($12\text{B}$), grads ($2\text{B}$), and weights ($2\text{B}$) to $16/N$ bytes/param |
 
 ---
 
-## 5. Reference Python: Scalar Reverse-Mode Autograd Engine
+## 5. Reference Python: Scalar Reverse-Mode Autograd &amp; VJP Verification
 
 ```python
 from typing import Callable, Set, Tuple
@@ -177,17 +177,26 @@ class Value:
         self.grad = 1.0
         for node in reversed(topo):
             node._backward()
+
+if __name__ == "__main__":
+    x = Value(3.0)
+    w = Value(2.0)
+    out = x * w + x  # Fan-out on x: df/dx = w + 1 = 3.0, df/dw = x = 3.0
+    out.backward()
+    assert abs(out.data - 9.0) < 1e-12
+    assert abs(x.grad - 3.0) < 1e-12
+    assert abs(w.grad - 3.0) < 1e-12
 ```
 
-<Callout type="failure-mode" title="Production Failure Mode: Missing zero_grad() &amp; Fan-Out Overwrites">
-  In PyTorch and custom autograd engines, gradients accumulate (`+=`) intentionally so multi-branch DAGs (`y = x + F(x)`) sum both path derivatives cleanly—and micro-batch **gradient accumulation** works seamlessly across steps. Forgetting `optimizer.zero_grad(set_to_none=True)` leaks old gradients into the next batch; conversely, writing `=` instead of `+=` in custom backward kernels silently drops gradients on residual skip paths!
+<Callout type="failure-mode" title="Production Failure Mode: Missing zero_grad(), Fan-Out Overwrites &amp; Eval Drift">
+  Three bugs break production deep training: (1) forgetting `optimizer.zero_grad(set_to_none=True)` leaks old mini-batch gradients via `+=`; (2) writing `=` instead of `+=` in custom Triton/CUDA backward kernels silently drops residual skip-connection gradients; (3) forgetting `model.eval()` leaves BatchNorm using noisy mini-batch statistics or keeps Dropout active, destroying validation determinism.
 </Callout>
 
 ## 6. Free Reference Resources
 
 - **Andrej Karpathy — Micrograd &amp; Backprop Video Lecture:** [karpathy.ai](https://karpathy.ai/)
 - **Stanford CS231n — Backpropagation, Optimization &amp; Normalization Notes:** [cs231n.github.io](https://cs231n.github.io/)
-- **Loshchilov &amp; Hutter (2019) — Decoupled Weight Decay Regularization (AdamW):** [arxiv.org/abs/1711.05101](https://arxiv.org/abs/1711.05101)
+- **Hugging Face Vision, Audio &amp; 3D Courses — ViT, CLIP, CTC &amp; Model Optimization:** [Vision](https://huggingface.co/learn/computer-vision-course/unit4/multimodal-models/clip-and-relatives/clip), [Audio CTC](https://huggingface.co/learn/audio-course/chapter3/ctc), [3D Gaussian Splatting](https://huggingface.co/learn/ml-for-3d-course/unit3/what-is-it)
 
 <QuickCheck
   quizId="w12"
@@ -195,32 +204,57 @@ class Value:
     {
       prompt: String.raw`In reverse-mode autograd, why must backward hooks accumulate gradients with <code>+=</code> rather than assigning <code>=</code>?`,
       options: [
-        String.raw`Because a node \(u\) feeding multiple downstream branches (e.g., residual skip \(x + F(x)\)) receives additive gradient contributions from every outgoing path.`,
-        String.raw`Because <code>+=</code> prevents floating-point underflow.`,
-        String.raw`Only to double the learning rate automatically.`,
+        String.raw`Because <code>+=</code> prevents FP16 exponent overflow.`,
+        String.raw`Only to double the effective learning rate on skip connections.`,
+        String.raw`Because a node \(u\) feeding multiple downstream consumers (such as residual \(x + F(x)\) or shared weights) receives additive gradient contributions from every outgoing path.`,
+        String.raw`Because topological DFS visits leaf nodes first.`,
       ],
-      answer: 0,
-      explanation: String.raw`By the multivariable chain rule, \(\partial L/\partial u = \sum_{v \in \text{Children}(u)} (\partial v/\partial u)^\top \bar{v}\) sums over all fan-out edges.`,
+      answer: 2,
+      explanation: String.raw`By the multivariable chain rule, \(\partial L/\partial u = \sum_{v \in \text{Consumers}(u)} (\partial v/\partial u)^\top \bar{v}\) must sum contributions over all outgoing edges.`,
     },
     {
-      prompt: String.raw`Why does training an LLM consume dramatically more VRAM per token than running inference at the same batch size?`,
+      prompt: String.raw`Why does mixed-precision AdamW require at least \(16\text{ bytes/parameter}\) BEFORE even storing forward activations?`,
       options: [
-        String.raw`Weights must be duplicated twice on every layer.`,
-        String.raw`Reverse-mode AD caches intermediate forward activations across all layers until backward reaches them (plus optimizer states like AdamW \(m_t, v_t\)).`,
-        String.raw`Forward-mode AD runs concurrently.`,
+        String.raw`Weights are stored four times strictly for CPU pinning.`,
+        String.raw`Training stores \(2\text{B}\) bf16 weights + \(2\text{B}\) bf16 gradients + \(4\text{B}\) fp32 master weights + \(4\text{B}\) momentum \(m_t\) + \(4\text{B}\) second moment \(v_t\).`,
+        String.raw`FlashAttention copies weights across all sequence positions.`,
+        String.raw`LayerNorm duplicates every linear layer into RAM.`,
       ],
       answer: 1,
-      explanation: String.raw`Weights + AdamW optimizer states + cached layer activations dominate training VRAM; gradient checkpointing discards and recomputes activations to fit larger batches.`,
+      explanation: String.raw`Summing 2 + 2 + 4 + 4 + 4 yields 16 bytes per parameter (128 GB for an 8B model before activations), requiring ZeRO/FSDP sharding across multiple GPUs.`,
     },
     {
-      prompt: String.raw`Why does AdamW decouple weight decay from the adaptive gradient scaling \(\sqrt{\hat{v}_t}\)?`,
+      prompt: String.raw`Why does AdamW decouple weight decay \(\lambda \theta\) from the adaptive gradient denominator \(\sqrt{\hat{v}_t}\)?`,
       options: [
-        String.raw`In standard Adam with \(L_2\), parameters with large squared gradient scales get their effective weight decay shrunk by \(1/\sqrt{\hat{v}_t}\), weakening regularization.`,
+        String.raw`In coupled Adam+\(L_2\), weights with large historical gradients get effective regularization shrunk by \(1/\sqrt{\hat{v}_t}\), unevenly weakening weight decay.`,
+        String.raw`Decoupling drops bias correction factors completely.`,
         String.raw`AdamW removes momentum \(m_t\).`,
-        String.raw`Decoupling makes the loss non-differentiable.`,
+        String.raw`It ensures ReLU derivatives never hit zero.`,
       ],
       answer: 0,
-      explanation: String.raw`Applying \(-\eta \lambda \theta\) directly ensures uniform exponential shrinkage across all weights regardless of gradient scale.`,
+      explanation: String.raw`Subtracting \(\eta \lambda \theta_{t-1}\) outside the adaptive division ensures uniform multiplicative decay across all weights regardless of gradient scale.`,
+    },
+    {
+      prompt: String.raw`Why does Kaiming (He) initialization double weight variance to \(\frac{2}{n_{\text{in}}}\) compared to LeCun's \(\frac{1}{n_{\text{in}}}\) when using ReLU activations?`,
+      options: [
+        String.raw`Because ReLU doubles outgoing activation magnitudes.`,
+        String.raw`Because Kaiming assumes BatchNorm is removed.`,
+        String.raw`Because ReLU clamps all negative pre-activations to \(0\), cutting signal second moment \(\mathbb{E}[\text{ReLU}(z)^2]\) in half for symmetric inputs.`,
+        String.raw`Because backward pass multiplies activations by 2.`,
+      ],
+      answer: 2,
+      explanation: String.raw`Halving variance at each ReLU layer collapses deep signals exponentially unless weight variance doubles by 2 to restore unit variance gain per layer.`,
+    },
+    {
+      prompt: String.raw`How does Connectionist Temporal Classification (CTC) train speech recognition acoustic models without pre-aligned frame-by-frame transcripts?`,
+      options: [
+        String.raw`It discards silence frames before computing STFT.`,
+        String.raw`It marginalizes probability over all valid frame-to-character alignments (using an explicit blank symbol \(\epsilon\)) via dynamic programming.`,
+        String.raw`It forces every audio frame to emit exactly one distinct word.`,
+        String.raw`It freezes the acoustic encoder and tunes only the tokenizer.`,
+      ],
+      answer: 1,
+      explanation: String.raw`CTC collapses repeated symbols separated by blank tokens and efficiently sums likelihoods over all consistent alignments using forward-backward dynamic programming.`,
     },
   ]}
 />

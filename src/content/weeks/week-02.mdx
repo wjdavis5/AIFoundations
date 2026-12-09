@@ -9,60 +9,54 @@ analogy: "Latency-aware multi-region anycast routing, bin-packing heuristics, an
 deliverable: "Lab 1 Released: Latency-Aware Net Router (A*)"
 status: "Complete B.S. Lecture"
 objectives:
-  - "Prove A* optimality under admissibility (Tree Search) and consistency (Graph Search)."
-  - "Construct physically grounded heuristics via relaxed problems and analyze heuristic dominance."
-  - "Apply IDA*, Hill Climbing, Simulated Annealing, and Local Beam Search to high-dimensional optimization."
+  - "Prove A* optimality under admissibility (Tree Search) and consistency (Graph Search), and diagnose inconsistent-heuristic closed-set traps."
+  - "Synthesize admissible/consistent heuristics via relaxations, Disjoint PDBs, and directed ALT landmarks, and evaluate quality via effective branching factor b*."
+  - "Apply IDA*, RBFS/SMA*, Weighted A*, Simulated Annealing, Local Beam Search, Genetic Algorithms, and modern LLM test-time search (Best-of-N / DVTS)."
 ---
 
 import Callout from '../../components/Callout.astro';
 import QuickCheck from '../../components/QuickCheck.astro';
 
 <Callout type="aima">
-  **Master:** AIMA 4th US Ed. **Ch. 3.5–3.6** (Best-first, A*, heuristics, IDA*, pp. 84–109) and **Ch. 4.1** (Local Search: Hill Climbing, Simulated Annealing, Beam Search, pp. 110–118).
+  **Master:** AIMA 4th US Ed. **Ch. 3.5–3.6** (Greedy Best-First, A*, heuristic admissibility, consistency, dominance, $b^*$, IDA\*/RBFS/SMA\*, Weighted A\*, pp. 84–109) and **Ch. 4.1 &amp; 4.3–4.5** (Local Search, Simulated Annealing, Beam Search, Genetic Algorithms, AND-OR / Online LRTA\*, pp. 110–145).
 </Callout>
 
-## 1. A* Evaluation Function, Admissibility &amp; Consistency
+## 1. A\* Evaluation Function, Admissibility &amp; Consistency (Ch. 3.5)
 
-Uniform-Cost Search explores uniformly in every direction ($g(n)$ only). **A\*** prioritizes nodes by combining actual cost so far with a forward heuristic estimate:
-
-$$
-f(n) = g(n) + h(n)
-$$
-
-Two properties govern whether A\* is optimal:
-
-1. **Admissibility:** $0 \le h(n) \le h^*(n)$ for every state $n$, where $h^*(n)$ is the true optimal cost from $n$ to the nearest goal. Never overestimates!
-2. **Consistency (Monotonicity):** $h(n) \ge 0$ everywhere, $h(G) = 0$, and for every edge $(u, v)$ with cost $c(u, v)$:
+**A\*** orders its priority frontier by $f(n) = g(n) + h(n)$, balancing accumulated path cost $g(n)$ against heuristic estimate $h(n)$:
+1. **Admissibility:** $0 \le h(n) \le h^*(n)$ for every state $n$ ($h(G) = 0$): never overestimates true goal cost $h^*(n)$.
+2. **Consistency (Monotonicity):** $h(n) \ge 0$ everywhere, $h(G) = 0$, and for every directed edge $(u, v)$ with cost $c(u, v) \gt 0$:
 
 $$
 h(u) \le c(u, v) + h(v)
 $$
 
-### Theorem: Consistency Implies Admissibility &amp; Monotonic $f$
-1. **Consistency $\implies$ Admissibility** (by induction on shortest path length $k$ to $G$): Base $h(G)=0 \le 0$. If $(u, v)$ starts an optimal path, $h(u) \le c(u,v) + h(v) \le c(u,v) + h^*(v) = h^*(u)$.
-2. **Non-decreasing $f$:** Along any step $u \to v$,
-$$
-f(v) = g(v) + h(v) = g(u) + c(u, v) + h(v) \ge g(u) + h(u) = f(u)
-$$
-Because $f$-contours expand monotonically outward, the **first time A\* Graph Search pops any state $n$, it already has optimal $g(n)$** — no closed node ever needs re-opening.
+### Complete Proofs: Tree Search vs. Graph Search Optimality
+- **Consistency $\implies$ Admissibility (Backward Induction):** Base $h(G) = 0$. On optimal step $(u, v)$ along $u \to v \leadsto G$ where $h(v) \le h^*(v)$, $h(u) \le c(u,v) + h(v) \le c(u,v) + h^*(v) = h^*(u)$.
+- **Consistency $\implies$ Non-Decreasing $f$ Along Any Path:** For edge $(u, v)$, $f(v) = g(u) + c(u,v) + h(v) \ge g(u) + h(u) = f(u)$, identical to UCS with **non-negative reduced costs** $c_h(u,v) = c(u,v) + h(v) - h(u) \ge 0$!
+- **A\* Graph Search Optimality Proof (Consistent $h$, Without Re-Opening):** Suppose by contradiction a node $n$ is first popped with suboptimal cost $g(n) \gt g^*(n)$ (hence $f(n) = g(n) + h(n) \gt g^*(n) + h(n)$). On an optimal path $S \to \dots \to p \to \dots \to n$, either $n$ was already relaxed to $g^*(n)$ by its settled predecessor (`f* < f` pops first), or some first unsettled ancestor $p$ sits in the frontier with optimal $g(p) = g^*(p)$. By monotonicity of $f$ under consistency, $f(p) = g^*(p) + h(p) \le g^*(n) + h(n) \lt f(n)$, so $p$ would have popped *before* $n$—contradiction! Thus **every popped node** settles with $g(n) = g^*(n)$ on its first pop.
 
-<Callout type="proof" title="Proof: A* Tree Search Optimality under Admissibility">
-  Suppose A* is about to pop a suboptimal goal $G_2$ with $g(G_2) \gt  C^*$ (so $f(G_2) = g(G_2) + 0 \gt  C^*$). Because an optimal path $S \to \dots \to n \to \dots \to G^*$ exists and hasn't finished yet, some frontier node $n$ must lie on that optimal path. By admissibility, $f(n) = g^*(n) + h(n) \le g^*(n) + h^*(n) = C^* \lt  f(G_2)$. Thus $n$ would have been popped *before* $G_2$ — contradiction!
+<Callout type="proof" title="Proof: A* Tree Search Optimality &amp; P1.1 Inconsistent Counterexample">
+  Suppose A* Tree Search (no `closed` table) is about to pop suboptimal goal $G_2$ with $g(G_2) \gt C^*$. An optimal path $S \to \dots \to n \to \dots \to G^*$ has an unexpanded frontier ancestor $n$. By admissibility ($h(n) \le h^*(n)$), $f(n) = g^*(n) + h(n) \le g^*(n) + h^*(n) = C^* \lt f(G_2)$, so $n$ pops before $G_2$!
+
+  **Why Graph Search Breaks Without Consistency (P1.1):** With $(S,A)=1$, $(A,B)=1$, $(S,B)=3$, $(B,G)=10$ (optimum `12`) and admissible $h = [10, 11, 5, 0]$, edge $(A,B)$ violates consistency ($11 \gt 1 + 5$). Graph Search pops $B$ at $f=8 \lt f(A)=12$, locks $B$ in `closed` at $g=3$, and drops $S \to A \to B$ (`g=2`), returning **`13`**! (Without `closed`, inconsistent heuristics can trigger $O(2^N)$ re-expansions in the worst case unless BPMX/Pathmax or re-opening is handled.)
 </Callout>
 
 ---
 
-## 2. Heuristic Dominance &amp; Physical Lower Bounds
+## 2. Heuristic Design, Dominance, PDBs &amp; Physical Bounds (Ch. 3.6)
 
-If $h_2(n) \ge h_1(n)$ everywhere and both are consistent ($h_1 \le h_2 \le h^*$), **$h_2$ dominates $h_1$**: A\* Graph Search using $h_2$ expands a subset of the nodes expanded by $h_1$ (ignoring tie-breaks), yet remains optimal. If $h_1$ and $h_2$ are both consistent, $h_{\max}(n) = \max(h_1(n), h_2(n))$ is also consistent.
+If consistent $h_2(n) \ge h_1(n)$ everywhere ($h_1 \le h_2 \le h^*$), **$h_2$ dominates $h_1$**: every node expanded below $C^*$ obeys $g^*(n) + h_2(n) \lt C^* \implies g^*(n) + h_1(n) \lt C^*$, so $h_2$ expands a **subset** (at most the same states, ignoring $f = C^*$ ties) while staying optimal. Measure empirical heuristic quality via **Effective Branching Factor $b^*$**—solving $N + 1 = 1 + b^* + (b^*)^2 + \dots + (b^*)^d$ for a solution at depth $d$ requiring $N$ node expansions ($b^* \approx 1.05\text{–}1.2$ indicates near-direct routing).
 
-In datacenter WAN routing (Lab 1), geographic speed-of-light latency in fiber ($n_{\text{fiber}} \approx 1.47$, $v \approx 204{,}000\text{ km/s}$) yields a physically guaranteed lower bound:
-
-$$
-h_{\text{fiber}}(u) = \frac{d_{\text{great-circle}}(u, G)}{204\text{ km/ms}} \le h^*(u)
-$$
-
-Because no real packet travels faster than light in fiber, $h_{\text{fiber}}$ satisfies the triangle inequality and is automatically **consistent**.
+Four systematic heuristic design templates:
+1. **Problem Relaxation &amp; Physical Bounds (Lab 1):** Drop graph edges / walls for $L_1$ or physical fiber latency in silica ($v_{\text{fiber}} \approx 204\text{ km/ms}$):
+   $$h_{\text{fiber}}(u) = \frac{d_{\text{great-circle}}(u, G)}{204\text{ km/ms}} \le h^*(u)$$
+   automatically consistent by the spherical triangle inequality.
+2. **Maximum of Consistent Heuristics:** $\max_k h_k(n)$ is always consistent and dominates each $h_k$.
+3. **Disjoint Additive Pattern Databases (PDBs):** Project state variables onto **disjoint** subsets (where every real operator moves at most one subproblem's tokens/tiles) so exact PDB lookups can be **summed** admissibly: $\sum_i h_{\text{PDB}_i}(n) \le h^*(n)$.
+4. **Directed Landmarks (ALT):** On **directed** graphs (such as asymmetric WAN topologies), choose landmarks $z$ and precompute both forward $d(z, \cdot)$ and reverse $d(\cdot, z)$ distances for the tight consistent lower bound:
+   $$h_{\text{ALT}}(u) = \max_z \max\!\big(d(z, G) - d(z, u),\; d(u, z) - d(G, z)\big)$$
+   (Notice $|d(z, G) - d(z, u)|$ only holds symmetrically on *undirected* graphs!)
 
 <div class="not-prose my-5">
   <svg viewBox="0 0 720 175" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="UCS circular expansion versus A* directed ellipse toward target node">
@@ -90,16 +84,13 @@ Because no real packet travels faster than light in fiber, $h_{\text{fiber}}$ sa
 
 ---
 
-## 3. Memory-Bounded A*, Weighted A* &amp; Local Search
+## 3. Memory-Bounded, Weighted A\*, Local Search &amp; Non-Deterministic Agents
 
-- **IDA\* (Iterative Deepening A\*):** Replaces the $O(b^d)$ priority queue with depth-first search bounded by an $f$-threshold (`next_bound = min(f > bound)` whenever a branch exceeds `bound`), delivering optimal solutions for admissible $h$ in **$O(bd)$** space.
-- **Weighted A\*:** Scores $f_w(n) = g(n) + w \cdot h(n)$ ($w \gt  1$), trading strict optimality for dramatically fewer expansions while guaranteeing bounded suboptimality $g(G) \le w \cdot C^*$ for admissible $h$ (or consistent $h$ in Graph Search without re-opening).
-
-When only the final configuration matters (e.g., placing 10,000 services onto racks, tuning DB flags) and path history is irrelevant, memory-bounded **Local Search** scales past exponential graphs:
-
-- **Hill Climbing:** Moves greedily to best neighbor; stalls on **local optima**, **ridges**, and **plateaus**.
-- **Simulated Annealing:** For minimization, accepts worse moves with $\Delta = \text{cost}_{\text{next}} - \text{cost}_{\text{cur}} \gt  0$ at Boltzmann probability $p = \exp(-\Delta / T(t))$; a sufficiently slow cooling schedule ($T(t) \propto 1/\ln t$) converges in probability to the global optimum.
-- **Local Beam Search ($k$):** Tracks $k$ active states simultaneously rather than 1—crucially sharing best successors globally across the beam (unlike $k$ independent random restarts), with Stochastic Beam Search sampling successors probabilistically to avoid beam collapse.
+- **IDA\* (Iterative Deepening A\*), RBFS &amp; SMA\*:** IDA\* replaces depth limits with $f$-bounds (`next_bound = min(pruned f)`), optimal in $O(bd)$ RAM (note: distinct non-integer edge weights make IDA\* step by 1 node per iteration unless rounded or replaced by **RBFS** [$O(bd)$, backing up sibling $f$-values] or **SMA\*** [bounded-RAM heap dropping highest-$f$ leaves while backing up forgotten $f$]).
+- **Weighted A\* ($w$-Bounded Optimality):** Ordering by $f_w(n) = g(n) + w \cdot h(n)$ ($w \gt 1$) proves $g(G_2) \le g^*(n) + w \cdot h(n) \le w \cdot C^*$ cleanly in Tree Search or Graph Search **with re-opening** (for consistent $h$ *without* re-opening, Likhachev et al.'s **ARA\*** inductive invariant proves $g(G_2) \le w \cdot C^*$ still holds even though $f_w$ can drop along edges).
+- **Local Search (Ch. 4.1):** **Hill Climbing** + random restarts ($O(1/p)$ expected trials); **Simulated Annealing** accepting uphill $\Delta = E_{\text{next}} - E_{\text{cur}} \gt 0$ with $p = \exp(-\Delta / T)$ ($\Delta=4, T=2 \implies e^{-2} \approx 0.1353$; $T \propto 1/\ln t$ guarantees asymptotic global convergence); **Local/Stochastic Beam Search ($k$)**; and **Genetic Algorithms** combining population fitness selection, structured crossover (combining good schemata), and mutation.
+- **Beyond Deterministic Search (Ch. 4.3–4.5):** **AND-OR Trees** produce conditional contingency plans under nondeterministic actuators; **Online Search (`LRTA*`)** interleaves physical exploration steps with local Bellman updates $H(s) \leftarrow \min_a [c(s, a, s') + H(s')]$ to avoid dead-end traps in unknown graphs.
+- **LLM Test-Time Search &amp; Dense ANN ([HF Cookbook](https://huggingface.co/learn/cookbook/search_and_learn) &amp; [HF LLM Ch. 5.6](https://huggingface.co/learn/llm-course/chapter5/6)):** Test-time compute scales with **Best-of-N**, **PRM Beam Search**, and **Diverse Verifier Tree Search (DVTS)**, while **FAISS** IVF/HNSW indexes execute approximate geometric nearest-neighbor search in sub-10 ms.
 
 ---
 
@@ -107,18 +98,20 @@ When only the final configuration matters (e.g., placing 10,000 services onto ra
 
 | AI Search Concept | Production Systems Analog |
 | :--- | :--- |
-| Consistent heuristic $h_{\text{fiber}}$ | Geographic speed-of-light lower bound for BGP/anycast path pruning |
-| Weighted A\* ($f = g + w \cdot h, w \gt  1$) | Trading strict optimality for bounded $(w)$-suboptimal p99 solver latency |
-| IDA\* (Iterative Deepening A\*) | Memory-constrained embedded/kernel routing solvers using $f$-cutoffs |
-| Simulated Annealing | Rack-level bin-packing &amp; cluster shard rebalancing without full enumeration |
+| Consistent $h_{\text{fiber}}$ ($d/204$) &amp; directed ALT | Physical speed-of-light lower bound &amp; landmark latencies on asymmetric WANs |
+| Weighted A\* ($g + w \cdot h$) | Bounded-$w$ solver SLA trading small suboptimality for $10\times$ speed |
+| IDA\* / RBFS &amp; Test-Time Beam / DVTS | Memory-capped embedded pathfinding &amp; **LLM PRM verifier search** |
+| Simulated Annealing &amp; FAISS HNSW | Cluster shard balancing &amp; sub-10 ms vector retrieval |
 
 ---
 
-## 5. Reference Python: Consistent A\* Graph Search
+## 5. Reference Python: Consistent A\* Graph Search &amp; Simulated Annealing
 
 ```python
 import heapq
 from itertools import count
+import math
+import random
 from typing import Callable, Dict, Hashable, List, Tuple
 
 Graph = Dict[Hashable, List[Tuple[Hashable, float]]]
@@ -163,50 +156,111 @@ def astar_search(
                 heapq.heappush(pq, (ng + h(v), next(tie), ng, v))
 
     return float("inf"), [], expansions
+
+def simulated_annealing(
+    init_state,
+    energy_fn: Callable,
+    neighbor_fn: Callable,
+    steps: int = 2000,
+    t0: float = 5.0,
+    alpha: float = 0.995,
+    seed: int = 201,
+):
+    """Minimize energy_fn with exponential cooling schedule and best-so-far tracking."""
+    rng = random.Random(seed)
+    cur = init_state
+    cur_e = float(energy_fn(cur))
+    best, best_e = cur, cur_e
+    temp = t0
+
+    for _ in range(steps):
+        cand = neighbor_fn(cur, rng)
+        cand_e = float(energy_fn(cand))
+        delta = cand_e - cur_e
+        if delta <= 0.0 or (temp > 1e-12 and rng.random() < math.exp(-delta / temp)):
+            cur, cur_e = cand, cand_e
+            if cur_e < best_e:
+                best, best_e = cur, cur_e
+        temp *= alpha
+    return best, best_e
+
+if __name__ == "__main__":
+    g_p11 = {"S": [("A", 1), ("B", 3)], "A": [("B", 1)], "B": [("G", 10)], "G": []}
+    h_cons = {"S": 10.0, "A": 10.0, "B": 9.0, "G": 0.0}
+    c, p, _ = astar_search(g_p11, "S", "G", lambda s: h_cons[s])
+    assert c == 12.0 and p == ["S", "A", "B", "G"]
+    best_x, best_e = simulated_annealing(5.0, lambda x: (x - 2.0) ** 2, lambda x, r: x + r.uniform(-0.5, 0.5))
+    assert best_e < 0.05
 ```
 
 <Callout type="failure-mode" title="Production Failure Mode: Overestimating Heuristics &amp; Closed-Set Bugs">
-  Using empirical average link latency instead of a strict lower bound makes $h(n) \gt  h^*(n)$ (inadmissible), causing A\* to discard the optimal path immediately. Even if $h$ is admissible, an **inconsistent** heuristic (see Problem P1.1) tricks naive Graph Search into locking a suboptimal cost in `closed`. Either prove triangle-inequality consistency or remove `closed`-set skipping (both `if u in closed` and `if v in closed`), skip stale heap pops via `if g &gt; best_g[u]: continue`, and re-push states whenever `ng &lt; best_g[v]`.
+  Using empirical average latency instead of a strict lower bound makes $h(n) \gt h^*(n)$ (inadmissible), discarding optimal paths. Even when $h$ is admissible, an **inconsistent** heuristic (P1.1) tricks naive Graph Search into locking suboptimal costs in `closed`. Prove directed triangle consistency (using directed ALT on asymmetric topologies) OR omit `closed`-set skipping (`if g &gt; best_g[u]: continue`, re-push whenever `ng &lt; best_g[v]`).
 </Callout>
 
 ## 6. Free Reference Resources
 
 - **UC Berkeley CS 188 — Lecture 3: Informed Search (A\*):** [inst.eecs.berkeley.edu/~cs188](https://inst.eecs.berkeley.edu/~cs188/)
 - **Red Blob Games — Introduction to A\* (Interactive Visual Guide):** [redblobgames.com/pathfinding/a-star/introduction.html](https://www.redblobgames.com/pathfinding/a-star/introduction.html)
-- **Stanford CS221 — Dynamic Programming &amp; Uniform Cost / A\*:** [stanford-cs221.github.io](https://stanford-cs221.github.io/)
+- **HF Open-Source AI Cookbook — Scaling Test-Time Compute (Best-of-N / DVTS):** [huggingface.co/learn/cookbook/search_and_learn](https://huggingface.co/learn/cookbook/search_and_learn)
+- **HF LLM Course Ch. 5.6 — Semantic Vector Search with FAISS:** [huggingface.co/learn/llm-course/chapter5/6](https://huggingface.co/learn/llm-course/chapter5/6)
 
 <QuickCheck
   quizId="w2"
   questions={[
     {
-      prompt: String.raw`Which inequality defines a <em>consistent</em> heuristic \(h\) on every edge \((u, v)\) with cost \(c(u, v)\)?`,
+      prompt: String.raw`Which conditions define a <em>consistent</em> heuristic \(h\) on a graph with directed edge costs \(c(u, v) \gt 0\)?`,
       options: [
-        String.raw`\(h(u) \le h^*(u)\)`,
-        String.raw`\(h(u) \le c(u, v) + h(v)\) and \(h(G) = 0\)`,
-        String.raw`\(h(u) \ge c(u, v) + h(v)\)`,
+        String.raw`\(h(u) \le h^*(u)\) everywhere without any edge constraint`,
+        String.raw`\(h(u) \ge 0\), \(h(G) = 0\), and \(h(u) \le c(u, v) + h(v)\) across every edge \((u, v)\)`,
+        String.raw`\(h(u) \ge c(u, v) + h(v)\) for every outgoing edge`,
+        String.raw`\(h(u) = \text{average}(h^*(u))\) empirically across samples`,
       ],
       answer: 1,
-      explanation: String.raw`Consistency is the discrete triangle inequality: your heuristic estimate at \(u\) cannot drop by more than the step cost \(c(u, v)\) when moving to \(v\).`,
+      explanation: String.raw`Consistency enforces non-negativity, zero goal estimate, and the discrete triangle inequality so \(f(n)\) increases monotonically along any path.`,
     },
     {
-      prompt: String.raw`Why can A* Graph Search (which never re-opens closed nodes) return a suboptimal path when \(h\) is admissible but inconsistent?`,
+      prompt: String.raw`Why can A* Graph Search (which never re-opens closed nodes) return a suboptimal path when \(h\) is admissible yet inconsistent?`,
       options: [
-        String.raw`Because \(f(n)\) can drop along a path, causing a node to be popped and closed via a higher-\(g\) route before a cheaper route arrives.`,
+        String.raw`Because priority heaps reject non-integer edge latencies.`,
         String.raw`Because admissible heuristics always exceed \(h^*(n)\).`,
-        String.raw`Because priority queues cannot store floats.`,
+        String.raw`Because \(f(n)\) drops on an inconsistent edge, letting a higher-\(g\) route pop and lock an intermediate node in <code>closed</code> before a cheaper path arrives.`,
+        String.raw`Because DFS backpointers overwrite BFS levels.`,
+      ],
+      answer: 2,
+      explanation: String.raw`As demonstrated in Problem P1.1, non-monotonic \(f(n)\) lets an inferior prefix settle vertex \(B\) early in <code>closed</code>.`,
+    },
+    {
+      prompt: String.raw`On a <em>directed</em> WAN graph with asymmetric latency, which ALT landmark lower bound preserves admissibility?`,
+      options: [
+        String.raw`\(\max_z \max(d(z, G) - d(z, u),\; d(u, z) - d(G, z))\)`,
+        String.raw`\(\max_z (d(z, u) - d(z, G))\) only`,
+        String.raw`\(\max_z (d(z, u) + d(z, G))\)`,
+        String.raw`\(\min_z |d(z, G) - d(z, u)|\)`,
       ],
       answer: 0,
-      explanation: String.raw`See Problem P1.1: without consistency, \(f(n)\) is not monotonic, so an inferior path can pop and close an intermediate vertex early.`,
+      explanation: String.raw`On directed graphs, \(d(z,u) - d(z,G)\) can exceed \(d(u,G)\); only \(\max(d(z,G)-d(z,u),\; d(u,z)-d(G,z))\) obeys the directed triangle inequality.`,
     },
     {
-      prompt: String.raw`In Simulated Annealing, as temperature \(T \to 0^+\), the probability \(\exp(-\Delta / T)\) of accepting a worse configuration (\(\Delta > 0\)):`,
+      prompt: String.raw`Suppose consistent heuristics satisfy \(h_2(n) \ge h_1(n)\) for all states \(n\). How does A* Graph Search compare?`,
       options: [
-        String.raw`Approaches \(1\) (pure random walk).`,
-        String.raw`Approaches \(0\) (converges toward greedy local exploitation).`,
-        String.raw`Stays constant at \(0.5\).`,
+        String.raw`\(h_2\) loses optimality because larger heuristic guesses always overestimate.`,
+        String.raw`\(h_1\) expands strictly fewer nodes whenever \(h_1 > 0\).`,
+        String.raw`Both expand identically many nodes unless Weighted A* is active.`,
+        String.raw`\(h_2\) dominates \(h_1\), expanding a subset (at most the same set of states, ignoring \(f=C^*\) ties) while remaining optimal.`,
       ],
-      answer: 1,
-      explanation: String.raw`High \(T\) permits escaping local optima early; low \(T\) freezes the search into greedy local refinement.`,
+      answer: 3,
+      explanation: String.raw`Since \(h_2 \le h^*\), \(g^*(n)+h_2(n) \lt C^* \implies g^*(n)+h_1(n) \lt C^*\), so tighter consistent heuristics never expand strictly more nodes below \(C^*\).`,
+    },
+    {
+      prompt: String.raw`When does Weighted A* (\(f_w(n) = g(n) + w \cdot h(n)\), \(w \gt 1\)) guarantee returned solution cost \(g(G) \le w \cdot C^*\)?`,
+      options: [
+        String.raw`Whenever \(h\) is admissible (in Tree Search or re-opening Graph Search) or consistent (under no-reopen Graph Search via ARA* invariant).`,
+        String.raw`Only when \(h(n) = 0\) identically.`,
+        String.raw`Returned goal cost improves to \(C^* / w\).`,
+        String.raw`No finite suboptimality bound exists for any \(w > 1\).`,
+      ],
+      answer: 0,
+      explanation: String.raw`For any frontier node \(n\) on an optimal path settled at \(g^*(n)\), \(g(G_2) \le g^*(n) + w \cdot h^*(n) \le w \cdot C^*\); under consistent \(h\), Likhachev's ARA* invariant holds even without re-opening.`,
     },
   ]}
 />

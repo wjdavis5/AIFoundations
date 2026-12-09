@@ -9,57 +9,80 @@ analogy: "Production LLM guardrails, blast-radius circuit breakers, and immutabl
 deliverable: "Lab 6 Due · Problem Set 6 · Capstone & Final Exam"
 status: "Complete B.S. Lecture"
 objectives:
-  - "Threat-model direct and indirect prompt injection (confused deputy problem) and enforce data/instruction boundaries."
-  - "Detect covariate shift, label shift, concept drift, and feedback-loop degradation in deployed AI systems."
-  - "Explain algorithmic fairness impossibility theorems (calibration vs. equalized odds across differing base rates)."
-  - "Architect production cost/latency/quality SLAs, circuit breakers, immutable audit trails, and NIST AI RMF governance."
+  - "Threat-model prompt injection (confused deputy), OWASP LLM risks, PreToolUse/PostToolUse hooks, and API PII gateways."
+  - "Compute Population Stability Index (PSI) covariate shift, KS distance, Concept Drift, and feedback-loop degradation."
+  - "Prove Chouldechova's fairness impossibility identity, derive (epsilon, delta)-Differential Privacy, and formalize Corrigibility (Off-Switch Game)."
+  - "Architect serving Goodput SLAs (TTFT vs. TPOT), circuit breakers, immutable audit trails, and NIST AI RMF governance."
 ---
 
 import Callout from '../../components/Callout.astro';
 import QuickCheck from '../../components/QuickCheck.astro';
 
 <Callout type="aima">
-  **Master:** AIMA 4th US Ed. **Ch. 27** (Philosophy, Ethics &amp; Safety of AI, pp. 981–1011) and **Ch. 28** (The Future of AI, pp. 1012–1022), alongside NIST AI RMF 1.0 operational controls.
+  **Master:** AIMA 4th US Ed. **Ch. 27** (Philosophy, Ethics &amp; Safety of AI, pp. 981–1011) and **Ch. 28** (The Future of AI, pp. 1012–1022), paired with NIST AI RMF 1.0 &amp; OWASP LLM Top 10 controls.
 </Callout>
 
-## 1. Threat Modeling Prompt Injection &amp; The Confused Deputy
+## 1. Threat Modeling, Sandboxing &amp; PII Gateways
 
-Because Transformers process system instructions, user queries, retrieved runbooks, and HTTP error logs inside **one flattened token sequence**, LLMs lack a hardware user-mode vs. kernel-mode privilege boundary!
+Because Transformers ingest system prompts, user queries, retrieved runbooks, and external logs inside **one flattened token stream**, LLMs lack a CPU kernel-mode vs. user-mode boundary:
+- **Direct Prompt Injection:** Untrusted caller overrides instructions explicitly.
+- **Indirect Prompt Injection (Confused Deputy):** Attackers plant malicious instructions inside passive data the agent reads—a pod log line, GitHub issue, or webhook payload—hijacking the agent's legitimate tool credentials to exfiltrate secrets or mutate cluster state.
 
-- **Direct Prompt Injection:** An untrusted caller overrides system directives directly.
-- **Indirect Prompt Injection (Confused Deputy):** An attacker embeds malicious directives inside an external artifact the agent reads—a pod log line, GitHub issue comment, or email body—tricking a privileged agent into exfiltrating secrets or mutating cluster state.
-
-### Defense-in-Depth Architecture
-1. **Structural Data Separation:** Pass untrusted log/ticket text via constrained fields or delimit/sanitize before planning, never concatenating raw external strings into `system` instructions.
-2. **Privilege Splitting &amp; Deterministic Gates:** Read-only credentials for inspection; hard symbolic policy checks (Week 14) + human-in-the-loop approval for destructive or high-blast-radius writes.
-3. **Egress &amp; Secret Controls:** Never mount raw cloud credentials or `.env` secrets inside an agent sandbox where tool outputs echo back to untrusted channels.
+### Defense-in-Depth Security Controls &amp; OWASP LLM Top 10 Mitigations
+Operational threat models target core failure modes—**LLM01 (Prompt Injection)**, **LLM02 (Sensitive Information Disclosure)**, **LLM06 (Excessive Agency)**, and **LLM08 (Vector/Embedding Weaknesses)**:
+1. **Control/Data Separation &amp; Lifecycle Hooks ([HF Context Course Unit 5](https://huggingface.co/learn/context-course/unit5/hook-events) &amp; [Unit 6](https://huggingface.co/learn/context-course/unit6/tools-and-sandboxing)):** Never concatenate raw external logs into system directives. Intercept tool invocations at deterministic `PreToolUse` / `PostToolUse` lifecycle hooks outside the LLM to enforce least-privilege RBAC and cap retries (mitigating LLM01/LLM06).
+2. **Rootless Sandboxes &amp; Network Egress Blocks:** Execute generated code inside ephemeral sandboxes with zero mounted `.env`/IAM secrets and blocked cloud metadata endpoints (`169.254.169.254`).
+3. **Inline Edge PII Gateways ([HF Cookbook: PII Gateway](https://huggingface.co/learn/cookbook/llm_gateway_pii_detection)):** Redact/tokenize PII at the API proxy edge before logging or third-party model forwarding (mitigating LLM02), paired with provenance/ACL checks on ingested RAG chunks (LLM08).
 
 ---
 
 ## 2. Distribution Shift, Drift &amp; Feedback Loops
 
-Models deployed in live systems face continuously shifting environments:
+Deployed models decay silently as production traffic diverges from training distributions:
 
 | Shift Type | Formal Change | Production Example &amp; Monitoring Signal |
 | :--- | :--- | :--- |
-| **Covariate Shift** | $P(X)$ changes, $P(Y \mid X)$ stays fixed | Traffic mix shifts from mobile to API batch; monitor $\text{PSI} = \sum_i (A_i - E_i)\ln(A_i / E_i) = D_{\mathrm{KL}}(A \,\|\, E) + D_{\mathrm{KL}}(E \,\|\, A)$ (`<0.10` stable, `0.10–0.25` moderate, `>0.25` alert) |
-| **Label Shift** | $P(Y)$ changes, $P(X \mid Y)$ stays fixed | Outage prevalence spikes $10\times$ during Black Friday; monitor predicted positive rate |
-| **Concept Drift** | $P(Y \mid X)$ itself changes | OS/kernel upgrade alters CPU vs. latency mapping; monitor $\text{ECE} = \sum_m \frac{\lvert B_m\rvert}{n}\lvert\text{acc}(B_m)-\text{conf}(B_m)\rvert$ + ground-truth evals |
+| **Covariate Shift** | $P(X)$ shifts, $P(Y \mid X)$ stays fixed | Mobile vs. batch traffic mix changes; monitor **PSI** &amp; **Kolmogorov-Smirnov** statistic $D = \sup_x \lvert F_{\text{prod}}(x) - F_{\text{ref}}(x)\rvert$ |
+| **Label Shift** | $P(Y)$ shifts, $P(X \mid Y)$ stays fixed | Incident prevalence jumps $10\times$ during Black Friday; monitor base-rate &amp; positive rate |
+| **Concept Drift** | $P(Y \mid X)$ itself changes | Linux kernel/DB engine upgrade shifts CPU-to-latency curves; monitor **ECE calibration** + rolling labeled evals |
+| **Feedback Loop Drift** | Model actions corrupt future $X_{t+1}, Y_{t+1}$ | **Selective label bias** (autoscaler sheds requests so tail errors never get logged!) |
 
-### Alignment Foundations, Feedback Loops &amp; Serving SLAs
-In **AIMA Ch. 27**, alignment failures emerge even without malice: **specification gaming (King Midas problem)** happens when an agent optimizes an imperfect reward proxy (**Goodhart's Law**, e.g., an RL autoscaler shedding slow requests to make p99 look fast!), **selective label bias** hides failures on blocked users, and **corrigibility (Off-Switch Game)** demands uncertain agents defer to human shutdown/rollback rather than disabling monitors. Pair safety controls with explicit production serving SLAs: **TTFT** (Time to First Token), **TPOT / ITL** (Time Per Output Token / inter-token latency), **Goodput** (requests/sec meeting both TTFT and TPOT), and **cost per 1M tokens** budgets.
+**Population Stability Index (PSI) Numerical Trace:** Divide prediction/feature range into $B$ buckets with validation shares $E_i$ and live shares $A_i$:
+
+$$
+\text{PSI} = \sum_{i=1}^{B} (A_i - E_i)\ln\!\left(\frac{A_i}{E_i}\right) = D_{\mathrm{KL}}(A \,\|\, E) + D_{\mathrm{KL}}(E \,\|\, A)
+$$
+
+Threshold heuristics: $\lt 0.10$ stable, $0.10\text{–}0.25$ moderate watch, $\gt 0.25$ significant shift alert. If validation latency shares $E = [0.50, 0.30, 0.20]$ drift to $A = [0.20, 0.30, 0.50]$, $\text{PSI} = (0.2-0.5)\ln(0.4) + 0 + (0.5-0.2)\ln(2.5) = 0.6 \ln(2.5) = \mathbf{0.54977} \gt 0.25$, triggering automated shadow rollback!
 
 ---
 
-## 3. Fairness Tradeoffs &amp; Operational Governance (NIST AI RMF)
+## 3. Fairness Impossibility, Differential Privacy, Corrigibility &amp; Serving SLAs
 
-When group base rates differ ($p_0 \neq p_1$ for $p_a = P(Y=1 \mid A=a)$) and predictions contain errors, **Chouldechova (2017)** (binary decisions: PPV, FPR, FNR) and **Kleinberg–Mullainathan–Raghavan (2016)** (risk scores: calibration + positive/negative class balance) prove that no non-trivial imperfect predictor can simultaneously equalize **predictive calibration** ($P(Y=1 \mid \hat{Y}=1, A=a) = \text{PPV}$) and **error rates** ($\text{FPR}, \text{FNR}$), visible algebraically in Chouldechova's identity:
+### Fairness Definitions &amp; Impossibility Proofs (Chouldechova 2017 &amp; Kleinberg et al. 2016)
+Three intuitive group fairness definitions compete in deployment: **Demographic Parity** ($P(\hat{Y}=1\mid A=a)$ equal across groups), **Equalized Odds** (equal $\text{TPR}$ and $\text{FPR}$ across groups), and **Equal Opportunity** (equal $\text{TPR} = 1 - \text{FNR}$). Whenever group prevalence $p_a = P(Y=1 \mid A=a)$ differs ($p_A \neq p_B$) and errors exist, Kleinberg–Mullainathan–Raghavan prove no score can simultaneously satisfy **calibration within groups**, **balance for the positive class**, and **balance for the negative class**; on binary thresholds, **Chouldechova's exact identity** links $\text{PPV}$, $\text{FPR}$, and $\text{FNR}$:
 
 $$
 \text{FPR} = \frac{p}{1 - p}\,\frac{1 - \text{PPV}}{\text{PPV}}\,(1 - \text{FNR})
 $$
 
-If $\text{PPV}$, $\text{FPR}$, and $\text{FNR}$ are equal across groups with different $p_a$, the equation forces contradiction. Teams must explicitly document which fairness criterion matches their domain harm profile rather than blindly dropping protected features (which still leak via correlated proxies).
+*Numerical Check:* Setting $\text{PPV}=0.80, \text{FNR}=0.20$ identically for Group A ($p_A=0.20$) and Group B ($p_B=0.60$) forces $\text{FPR}_A = \frac{0.2}{0.8}\cdot\frac{0.2}{0.8}\cdot 0.8 = \mathbf{5.0\%}$ vs. $\text{FPR}_B = \frac{0.6}{0.4}\cdot\frac{0.2}{0.8}\cdot 0.8 = \mathbf{30.0\%}$ ($6\times$ disparity!). Deleting group columns fails too when zip codes or timestamps act as **correlated proxies**.
+
+### Differential Privacy ($\varepsilon, \delta$-DP), Laplace &amp; DP-SGD
+To stop memorization leaks and membership inference, mechanism $\mathcal{M}$ guarantees **$(\varepsilon, \delta)$-DP** across neighboring datasets $\mathcal{D} \simeq \mathcal{D}'$ ($|\mathcal{D}\triangle\mathcal{D}'|=1$):
+
+$$
+P\big(\mathcal{M}(\mathcal{D}) \in S\big) \le e^{\varepsilon}\, P\big(\mathcal{M}(\mathcal{D}') \in S\big) + \delta
+$$
+
+Static numeric queries add $\text{Lap}(\Delta_1 f / \varepsilon)$ noise for strict $(\varepsilon, 0)$-DP. Neural fine-tuning runs **DP-SGD**—clipping each per-example gradient norm $\|\mathbf{g}_i\|_2 \le C$ and adding calibrated Gaussian noise $\mathcal{N}(0, \sigma^2 C^2 I)$ ($\delta \gt 0$), with cumulative privacy loss tracked across epochs via Rényi/advanced composition!
+
+### Alignment Foundations (AIMA Ch. 27): Corrigibility &amp; Goodhart's Law
+- **Specification Gaming / Goodhart's Law:** Optimizing incomplete proxies induces proxy hacking (e.g., an autoscaler shedding slow requests to lower p99 latency).
+- **Corrigibility (Hadfield-Menell's Off-Switch Game):** Suppose an action brings true human utility $R \in \{-100, +100\}$ w.p. $(0.5, 0.5)$ while the human observes $R$'s true sign cleanly. Bypassing shutdown yields $\mathbb{E}[U \mid \text{disable}] = 0.5(-100)+0.5(100) = \mathbf{0}$, whereas deferring to the human lets them allow $+100$ and halt $-100$, raising utility strictly to $\mathbb{E}[U \mid \text{defer}] = 0.5(0) + 0.5(100) = \mathbf{+50} \gt 0$! Epistemic uncertainty over human utility $U$ makes accepting human correction strictly rational.
+
+### Serving Goodput SLAs &amp; NIST AI RMF 1.0 Governance
+Benchmark LLM endpoints not on raw token counts alone, but on **Goodput** (requests/sec simultaneously meeting BOTH **TTFT $\le$ SLA** [prefill + queue] AND **TPOT/ITL $\le$ SLA** [inter-token bandwidth]; see [HF Cookbook: Benchmarking TGI](https://huggingface.co/learn/cookbook/benchmarking_tgi)), wrapped inside the **NIST AI RMF** cycle:
 
 <div class="not-prose my-5">
   <svg viewBox="0 0 720 198" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="NIST AI Risk Management Framework continuous loop: cross-cutting Govern guiding Map, Measure, and Manage">
@@ -82,7 +105,7 @@ If $\text{PPV}$, $\text{FPR}$, and $\text{FNR}$ are equal across groups with dif
     <rect x="260" y="64" width="200" height="92" rx="10" class="fill-teal-50 dark:fill-teal-950/40 stroke-teal-500" stroke-width="1.5" />
     <text x="360" y="88" text-anchor="middle" class="fill-teal-900 dark:fill-teal-200 text-[12px] font-bold">2. MEASURE</text>
     <text x="360" y="110" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">CI evals, calibration (ECE),</text>
-    <text x="360" y="126" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">PSI drift, TTFT/TPOT SLAs</text>
+    <text x="360" y="126" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">PSI drift, TTFT/TPOT Goodput</text>
 
     <path d="M 466 110 L 489 110" class="stroke-teal-600 dark:stroke-teal-400" stroke-width="2" marker-end="url(#arrow-w15)" />
 
@@ -102,14 +125,14 @@ If $\text{PPV}$, $\text{FPR}$, and $\text{FNR}$ are equal across groups with dif
 
 | AI Safety / Governance Concept | Production SRE &amp; Security Analog |
 | :--- | :--- |
-| Indirect prompt injection | SQLi / XSS equivalent when untrusted logs mix into privileged prompts |
-| PSI / KL drift monitor | Prometheus SLO alert when telemetry shifts away from validation regime |
-| Action circuit breaker | Max 1 restart per 15 min + automatic fallback to human paging |
-| Immutable audit trail | Append-only record of `(prompt_hash, model_ver, tool_call, outcome)` |
+| Indirect prompt injection &amp; hooks | SQLi/XSS boundary enforced via `PreToolUse`/`PostToolUse` hooks &amp; PII proxy |
+| PSI / KS drift monitor | Prometheus SLO alert firing rollback when telemetry departs validation distribution |
+| Fairness impossibility &amp; $\varepsilon$-DP | Explicit disparity audits + calibrated Laplace privacy budgets preventing data leaks |
+| Action circuit breaker &amp; Goodput | Max 2 mutations per 15m, token caps, TTFT+TPOT SLO gating &amp; immutable audit log |
 
 ---
 
-## 5. Reference Python: Population Stability Index (PSI) Drift Monitor &amp; Circuit Breaker
+## 5. Reference Python: PSI Drift, Chouldechova Check &amp; Action Circuit Breaker
 
 ```python
 import math
@@ -121,8 +144,7 @@ def population_stability_index(expected: List[float], actual: List[float], eps: 
         raise ValueError("expected and actual must be non-empty histograms of equal length.")
     if any(v < 0.0 for v in expected) or any(v < 0.0 for v in actual):
         raise ValueError("Histogram entries must be non-negative.")
-    e_sum = sum(expected)
-    a_sum = sum(actual)
+    e_sum, a_sum = sum(expected), sum(actual)
     if e_sum <= 0.0 or a_sum <= 0.0:
         raise ValueError("Histograms must have strictly positive total mass.")
     psi = 0.0
@@ -131,6 +153,12 @@ def population_stability_index(expected: List[float], actual: List[float], eps: 
         a = max(a_i / a_sum, eps)
         psi += (a - e) * math.log(a / e)
     return psi
+
+def chouldechova_implied_fpr(prevalence: float, ppv: float, fnr: float) -> float:
+    """Exact FPR implied by prevalence p, calibration PPV, and false negative rate FNR."""
+    if not (0.0 < prevalence < 1.0) or not (0.0 < ppv <= 1.0) or not (0.0 <= fnr <= 1.0):
+        raise ValueError("Expected 0 < prevalence < 1, 0 < ppv <= 1, and 0 <= fnr <= 1.")
+    return (prevalence / (1.0 - prevalence)) * ((1.0 - ppv) / ppv) * (1.0 - fnr)
 
 class AgentCircuitBreaker:
     def __init__(self, max_mutations: int = 2, window_sec: float = 900.0):
@@ -144,50 +172,83 @@ class AgentCircuitBreaker:
             return False  # Trip breaker -> escalate to human on-call
         self.timestamps.append(now_sec)
         return True
+
+if __name__ == "__main__":
+    psi = population_stability_index([0.50, 0.30, 0.20], [0.20, 0.30, 0.50])
+    assert abs(psi - 0.6 * math.log(2.5)) < 1e-9 and psi > 0.25
+    assert abs(chouldechova_implied_fpr(0.20, 0.80, 0.20) - 0.05) < 1e-12
+    assert abs(chouldechova_implied_fpr(0.60, 0.80, 0.20) - 0.30) < 1e-12
+    cb = AgentCircuitBreaker(max_mutations=2, window_sec=900.0)
+    assert cb.allow_mutation(100.0) and cb.allow_mutation(200.0) and not cb.allow_mutation(300.0)
 ```
 
 <Callout type="failure-mode" title="Production Failure Mode: Autonomous Retry Loops &amp; Unbounded Token Bills">
-  An agent stuck in a malformed tool-call retry loop without token/cost caps or circuit breakers can burn thousands of dollars in inference spend—or repeatedly bounce pods every 30 seconds until an entire region cascades into `CrashLoopBackOff`. Always enforce **per-incident action budgets**, **exponential backoff**, **max token/dollar caps**, and **automatic human escalation** when uncertainty remains high.
+  An agent trapped inside a malformed tool-retry loop without token/cost caps or circuit breakers can burn thousands of dollars in inference billing within minutes—or keep restarting deployments every 30 seconds until an entire region cascades into `CrashLoopBackOff`. Always pair `PreToolUse` RBAC hooks with **per-incident mutation circuit breakers**, **exponential backoff**, **token/dollar ceilings**, and **automatic human paging**.
 </Callout>
 
 ## 6. Free Reference Resources
 
 - **NIST AI Risk Management Framework (AI RMF 1.0, Free PDF):** [nist.gov/itl/ai-risk-management-framework](https://www.nist.gov/itl/ai-risk-management-framework)
 - **OWASP Top 10 for LLM Applications:** [owasp.org/www-project-top-10-for-large-language-model-applications](https://owasp.org/www-project-top-10-for-large-language-model-applications/)
-- **Sculley et al. (2015) — Hidden Technical Debt in Machine Learning Systems:** Seminal paper on ML ops &amp; feedback loops.
+- **Hugging Face Context &amp; Serving Cookbooks:** [Tool Hooks](https://huggingface.co/learn/context-course/unit5/hook-events), [Sandboxing](https://huggingface.co/learn/context-course/unit6/tools-and-sandboxing), [PII Detection Gateway](https://huggingface.co/learn/cookbook/llm_gateway_pii_detection), [Benchmarking TGI](https://huggingface.co/learn/cookbook/benchmarking_tgi)
 
 <QuickCheck
   quizId="w15"
   questions={[
     {
-      prompt: String.raw`What makes <em>indirect prompt injection</em> a "confused deputy" vulnerability in an SRE incident agent?`,
+      prompt: String.raw`What makes <em>indirect prompt injection</em> a "confused deputy" vulnerability in an SRE automation agent?`,
       options: [
-        String.raw`Untrusted external text (like a log payload or issue comment) enters the same context window as privileged instructions and tricks the agent into misusing its legitimate tool permissions.`,
-        String.raw`The GPU runs out of KV-cache VRAM.`,
-        String.raw`TLS certificates expire on the Prometheus endpoint.`,
+        String.raw`TLS certificates expire on Prometheus endpoints.`,
+        String.raw`GPU KV cache exceeds HBM capacity under long prompts.`,
+        String.raw`Untrusted external text (a pod log line or ticket body) enters the same context stream as system directives and tricks the agent into invoking its privileged tool permissions harmfully.`,
+        String.raw`The agent sorts tools alphabetically before JSON parsing.`,
       ],
-      answer: 0,
-      explanation: String.raw`Transformers process instructions and untrusted data in a single token stream; defense requires privilege splitting and symbolic policy enforcement outside the LLM.`,
+      answer: 2,
+      explanation: String.raw`Transformers process instructions and untrusted inputs in one flattened token sequence; defense requires privilege splitting, rootless sandboxes, and deterministic PreToolUse policy hooks.`,
     },
     {
-      prompt: String.raw`After a Linux kernel upgrade alters the relationship between CPU usage and tail latency, which shift occurred?`,
+      prompt: String.raw`After an OS kernel upgrade alters the relationship between CPU utilization and p99 latency (causing validated outage alerts to mis-fire), which distribution shift occurred?`,
       options: [
-        String.raw`Covariate shift only — inputs changed while \(P(Y \mid X)\) stayed identical.`,
-        String.raw`Concept drift — the conditional relationship \(P(Y \mid X)\) itself changed, invalidating prior training labels.`,
-        String.raw`No shift occurred.`,
+        String.raw`Concept drift — the conditional mapping \(P(Y \mid X)\) between telemetry features and failure outcomes changed.`,
+        String.raw`Covariate shift only — \(P(X)\) changed while \(P(Y \mid X)\) stayed fixed.`,
+        String.raw`No shift occurred because inputs remain positive floats.`,
+        String.raw`Differential privacy shift.`,
+      ],
+      answer: 0,
+      explanation: String.raw`When the underlying conditional mechanism generating \(Y\) from \(X\) shifts, prior calibrated thresholds fail and require fresh labeled data and recalibration.`,
+    },
+    {
+      prompt: String.raw`According to Chouldechova's fairness identity \(\text{FPR} = \frac{p}{1-p}\frac{1-\text{PPV}}{\text{PPV}}(1-\text{FNR})\), what happens when Group A (\(p_A=0.20\)) and Group B (\(p_B=0.60\)) receive equal calibration (\(\text{PPV}=0.80\)) and equal \(\text{FNR}=0.20\)?`,
+      options: [
+        String.raw`Both groups automatically attain identical 5% FPR.`,
+        String.raw`Group B receives a 6x higher false positive rate (30% vs. 5%) purely from algebraic base-rate incompatibility.`,
+        String.raw`Removing protected attribute features forces FPR equality immediately.`,
+        String.raw`Calibration drops to zero across both groups.`,
       ],
       answer: 1,
-      explanation: String.raw`When the mapping from features \(X\) to target outcomes \(Y\) changes, models require fresh labeled data and re-calibration.`,
+      explanation: String.raw`With unequal group prevalence \(p_A \neq p_B\) and non-zero prediction errors, equalizing PPV and FNR algebraically forces unequal FPR across groups.`,
     },
     {
-      prompt: String.raw`According to algorithmic fairness impossibility results, when two groups have unequal base rates and a classifier makes imperfect predictions:`,
+      prompt: String.raw`In Hadfield-Menell's Off-Switch Game (AIMA Ch. 27), what mathematical property makes an AI agent willing to let human operators interrupt or shut it down (corrigibility)?`,
       options: [
-        String.raw`Calibration, equal false positive rates, and equal false negative rates cannot all hold simultaneously.`,
-        String.raw`Simply dropping the group column guarantees all three fairness criteria hold.`,
-        String.raw`All three hold automatically under Ridge regression.`,
+        String.raw`Hardcoding reward weights strictly equal to \(0\).`,
+        String.raw`Removing all planning lookahead horizons beyond 1 step.`,
+        String.raw`Explicit epistemic uncertainty over true human utility \(U\) — believing human intervention provides informative signal preventing irreversible mistakes.`,
+        String.raw`Running exclusively deterministic greedy decoding.`,
+      ],
+      answer: 2,
+      explanation: String.raw`An agent certain it already has the exact human reward expects shutdown to lower value; explicit uncertainty over human intent makes human override informationally valuable.`,
+    },
+    {
+      prompt: String.raw`Why do LLM platform teams optimize <em>Goodput</em> rather than raw tokens-per-second when sizing production serving clusters?`,
+      options: [
+        String.raw`Raw throughput rises at extreme batch sizes while violating per-request TTFT and TPOT latency SLAs; Goodput measures requests/sec meeting ALL latency SLAs.`,
+        String.raw`Goodput excludes prefill compute from GPU billing.`,
+        String.raw`Raw throughput only works in FP32 precision.`,
+        String.raw`Goodput disables PagedAttention dynamically during peak traffic.`,
       ],
       answer: 0,
-      explanation: String.raw`With unequal base rates and non-zero error, satisfying calibration forces error rates (FPR/FNR) to differ across groups, requiring explicit engineering and policy tradeoffs.`,
+      explanation: String.raw`Maximizing tokens/sec by over-batching degrades interactive responsiveness; Goodput counts only traffic delivered within both TTFT and TPOT SLA bounds.`,
     },
   ]}
 />

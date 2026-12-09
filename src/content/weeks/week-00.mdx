@@ -9,94 +9,131 @@ analogy: "BLAS/SIMD tensor layouts, floating-point overflow/underflow guards, an
 deliverable: "Lab 0: Math, Stability & Jacobian Self-Check"
 status: "Complete B.S. Lecture"
 objectives:
-  - "Review vector norms, Cauchy-Schwarz, positive semi-definiteness, eigenvalues/SVD, and matrix condition numbers."
-  - "Derive gradients, Jacobians, Hessians, and multivariable chain rule updates used in optimization and autograd."
-  - "Compute Bayes' rule, expectations, variance, Shannon entropy, cross-entropy, and KL divergence."
-  - "Prevent silent floating-point overflow, underflow, and catastrophic cancellation via log-space arithmetic and log-sum-exp."
+  - "Review asymptotics, induction, vector norms, Cauchy-Schwarz, Rank-Nullity, orthogonal projections, SVD/eigenvalues, and QR conditioning."
+  - "Derive gradients, Jacobians, VJPs, Hessians, convexity/Jensen's inequality, and Lagrange/KKT optimality conditions."
+  - "Compute probability rules, covariance algebra, Bayes' rule, Mutual Information, closed-form Gaussian KL divergence, and DSP/projective traces."
+  - "Prevent silent IEEE-754 overflow, gradual underflow, and catastrophic cancellation via log-space arithmetic, Welford variance, and log-sum-exp."
 ---
 
 import Callout from '../../components/Callout.astro';
 import QuickCheck from '../../components/QuickCheck.astro';
 
 <Callout type="aima">
-  **Master:** AIMA 4th US Ed. **Appendix A: Mathematical Background** (pp. 1023–1029; p. 1030 begins Appendix B) — Sections A.1 (Complexity &amp; $O(\cdot)$), A.2 (Vectors, Matrices, Linear Algebra), and A.3 (Probability Distributions). Because Appendix A omits matrix calculus, KL divergence, and IEEE-754 conditioning, this Week 0 bridge supplies those derivations explicitly.
+  **Master:** AIMA 4th US Ed. **Appendix A: Mathematical Background** (pp. 1023–1029; p. 1030 begins Appendix B) — Sections A.1 (Complexity &amp; $O(\cdot)$), A.2 (Vectors, Matrices, Linear Algebra), and A.3 (Probability Distributions). This bridge adds full B.S.-level discrete math, matrix calculus, optimization duality, information theory, DSP/projective transforms, and IEEE-754 conditioning required across Weeks 1–15.
 </Callout>
 
-## 1. Linear Algebra, Complexity &amp; Optimization
+## 1. Discrete Math, Asymptotics, Linear Algebra &amp; Conditioning
 
-Every modern AI workload—from Ridge regression on Prometheus telemetry to multi-head attention—executes sequences of inner products, projections, and low-rank decompositions across asymptotic bottlenecks we will encounter all semester ($O(b^d)$ search, $O(cd^3)$ AC-3, $O(nd^{w+1})$ Bayes Net inference, and $O(T^2 d)$ attention).
+### Asymptotics, Counting &amp; Structural Induction (AIMA App. A.1)
+AI algorithms balance discrete combinatorics against asymptotic scaling:
+- **Asymptotic Bounds:** $f(n) = O(g(n))$ means $\exists\, c \gt 0, n_0$ with $f(n) \le c g(n)$ for $n \ge n_0$ (upper bound); $\Omega(g)$ denotes a lower bound; $\Theta(g)$ holds when both hold. Master key growth regimes upfront: polynomial inference $O(cd^3)$ (AC-3) and $O(nd^{w+1})$ (bounded-treewidth Bayes Nets) vs. exponential search $O(b^d)$ and $O(T^2 d)$ dense self-attention.
+- **Combinatorics &amp; DAGs:** Counting unordered selections uses $\binom{n}{k} = \frac{n!}{k!(n-k)!}$ (subset parity, ensemble bagging), ordered permutations scale as $n!$, and **structural induction** on tree height or topological DAG order underpins optimality proofs for A\*, minimax alpha-beta, and reverse-mode backpropagation.
 
-### Norms, Inner Products &amp; Cauchy-Schwarz
-For vectors $x, y \in \mathbb{R}^d$ and $p \ge 1$:
+### Norms, Subspaces, Rank-Nullity &amp; Orthogonal Projections
+For $x, y \in \mathbb{R}^d$ and $p \ge 1$, the **$L_p$ norms**, Euclidean **inner product**, and **Cauchy-Schwarz inequality** ($|x^\top y| \le \|x\|_2 \|y\|_2$, equality iff $x, y$ are linearly dependent) are:
 
 $$
 \langle x, y \rangle = x^\top y = \sum_{i=1}^d x_i y_i = \|x\|_2 \|y\|_2 \cos\theta, \qquad \|x\|_p = \left(\sum_{i=1}^d |x_i|^p\right)^{1/p}, \qquad \|x\|_\infty = \max_i |x_i|
 $$
 
-By the **Cauchy-Schwarz inequality**, $|x^\top y| \le \|x\|_2 \|y\|_2$ with equality iff $x$ and $y$ are linearly dependent. For non-zero vectors ($x \neq 0, y \neq 0$), cosine similarity $\frac{x^\top y}{\|x\|_2 \|y\|_2}$ drives dense vector retrieval (RAG) because it normalizes out document length magnitude.
+Dividing by $\|x\|_2 \|y\|_2$ yields **cosine similarity** $\cos\theta \in [-1, 1]$ (an angular similarity score rather than a strict metric, as cosine distance $1 - \cos\theta$ violates the triangle inequality). For matrices $A \in \mathbb{R}^{m \times n}$, the **Frobenius norm** is $\|A\|_F = \sqrt{\operatorname{tr}(A^\top A)} = \sqrt{\sum_i \sigma_i^2}$ and the induced **spectral norm** is $\|A\|_2 = \sigma_{\max}(A)$.
 
-### Spectral Decomposition, Positive Semi-Definiteness &amp; Conditioning
-A symmetric matrix $A = A^\top \in \mathbb{R}^{d \times d}$ admits real orthogonal eigendecomposition $A = Q \Lambda Q^\top$ ($Q^\top Q = I$). $A$ is **positive semi-definite (PSD)** ($A \succeq 0$) iff $v^\top A v \ge 0$ for all $v \in \mathbb{R}^d$ (all $\lambda_i \ge 0$), and **strictly positive definite** ($A \succ 0$) iff $v^\top A v \gt  0$ for all $v \neq 0$ ($\lambda_i \gt  0$). Any Gram matrix $X^\top X$ is automatically PSD because $v^\top (X^\top X) v = \|Xv\|_2^2 \ge 0$.
+By the **Rank-Nullity Theorem**, any $A \in \mathbb{R}^{m \times n}$ satisfies $\operatorname{rank}(A) + \dim(\ker A) = n$: dependent columns create a non-trivial nullspace vector $v \neq 0$ with $Av = 0$. When $X \in \mathbb{R}^{n \times d}$ has linearly independent columns, the orthogonal projection of $y$ onto $\operatorname{col}(X)$ is $P y = X(X^\top X)^{-1} X^\top y$ ($P^2 = P = P^\top$).
 
-For any $M \in \mathbb{R}^{m \times n}$, the **Singular Value Decomposition (SVD)** factorizes $M = U \Sigma V^\top$ where $U \in \mathbb{R}^{m\times m}$ and $V \in \mathbb{R}^{n\times n}$ are orthogonal and $\Sigma \in \mathbb{R}^{m\times n}$ holds singular values $\sigma_1 \ge \sigma_2 \ge \dots \ge 0$. For invertible $A$ (or full-column-rank $X$ with $\kappa_2(X) = \sigma_{\max}(X)/\sigma_{\min}(X)$), the **spectral condition number** measures worst-case sensitivity to noise (with $\kappa_2 = \infty$ if $\sigma_{\min} = 0$):
+### Spectral Decomposition, SVD, QR &amp; Condition Numbers
+A real symmetric matrix $A = A^\top \in \mathbb{R}^{d \times d}$ diagonalizes orthogonally as $A = Q \Lambda Q^\top$ ($Q^\top Q = I$). It is **PSD** ($A \succeq 0$) iff $v^\top A v \ge 0$ ($\lambda_i \ge 0$) and **PD** ($A \succ 0$) iff $v^\top A v \gt 0$ for all $v \neq 0$ ($\lambda_i \gt 0$), bounded by the **Rayleigh quotient** $\lambda_{\min} \le \frac{v^\top A v}{v^\top v} \le \lambda_{\max}$. For any $X$, the uncentered **Gram matrix** $X^\top X$ is automatically PSD because $v^\top(X^\top X)v = \|Xv\|_2^2 \ge 0$ (centering $X$ and dividing by $n$ or $n-1$ yields the sample covariance).
+
+Every rectangular $M \in \mathbb{R}^{m \times n}$ has a **Singular Value Decomposition** $M = U \Sigma V^\top$ ($\sigma_1 \ge \sigma_2 \ge \dots \ge 0$), defining the Moore-Penrose pseudoinverse $M^+ = V \Sigma^+ U^\top$ and Eckart-Young optimal rank-$r$ approximation. For full-column-rank $X$:
 
 $$
-\kappa_2(A) = \frac{\sigma_{\max}(A)}{\sigma_{\min}(A)}, \qquad \kappa_2(X^\top X) = \kappa_2(X)^2
+\kappa_2(A) = \frac{\sigma_{\max}(A)}{\sigma_{\min}(A)}, \qquad \frac{\|\delta x\|_2}{\|x\|_2} \le \kappa_2(A)\frac{\|\delta b\|_2}{\|b\|_2}, \qquad \kappa_2(X^\top X) = \kappa_2(X)^2
 $$
 
-Because normal equations square the condition number ($\kappa_2(X^\top X) = \kappa_2(X)^2 \gg 10^6$ on collinear CPU % vs. load-average metrics), naive matrix inversion amplifies relative telemetry noise by up to $\kappa_2(X^\top X)$, and gradient descent zig-zags violently across narrow valleys. Adding $\lambda I$ (**Ridge regression**, $X^\top X + \lambda I$) shifts every eigenvalue $\mu_i \mapsto \mu_i + \lambda \ge \lambda \gt  0$, guaranteeing invertibility and bounding $\kappa_2$ (derivation below).
+### Worked Numerical Trace: Normal-Equation Conditioning vs. QR &amp; Ridge
+Suppose nearly collinear telemetry (`cpu_cores` and `2*cpu_cores + jitter`) forms:
+
+$$
+X = \begin{bmatrix} 1 &amp; 2.00 \\ 2 &amp; 4.01 \\ 3 &amp; 6.00 \end{bmatrix} \implies \sigma_1(X) \approx 8.3714,\quad \sigma_2(X) \approx 0.003777 \implies \kappa_2(X) \approx 2{,}216.1
+$$
+
+Forming normal equations squares sensitivity: $X^\top X$ has eigenvalues $\lambda_{\min} \approx 1.427 \times 10^{-5}$ and $\lambda_{\max} \approx 70.08$, blowing up $\kappa_2(X^\top X) = \kappa_2(X)^2 \approx 4{,}911{,}218$! Two standard cures exist:
+1. **QR / SVD Factorization (Unregularized Exact Least Squares):** Factoring $X = QR$ (`Q^T Q = I`, upper-triangular $R$) solves $Rw = Q^\top y$ at condition number $\kappa_2(R) = \kappa_2(X) \approx \mathbf{2{,}216.1}$—avoiding squaring altogether!
+2. **Ridge Regularization ($\lambda I$):** Adding $\lambda = 0.1$ shifts every eigenvalue to $\mu_i + 0.1$, cutting $\kappa_2(X^\top X + \lambda I)$ from **$4.91 \times 10^6$ down to $70.18 / 0.100014 \approx 701.7$** ($\sim 7{,}000\times$ improvement).
 
 ---
 
-## 2. Multivariable Calculus: Gradients, Jacobians &amp; Hessians
+## 2. Multivariable Calculus, Convexity &amp; Optimization Duality
 
-Let $f: \mathbb{R}^n \to \mathbb{R}$ be scalar-valued and $g: \mathbb{R}^n \to \mathbb{R}^m$ be vector-valued:
-- **Gradient** $\nabla_x f(x) \in \mathbb{R}^n$: column vector of partial derivatives $\left[\frac{\partial f}{\partial x_1}, \dots, \frac{\partial f}{\partial x_n}\right]^\top$, pointing in the direction of steepest ascent.
-- **Jacobian** $J_g(x) \in \mathbb{R}^{m \times n}$: $(J_g)_{ij} = \frac{\partial g_i}{\partial x_j}$.
-- **Hessian** $H_f(x) \in \mathbb{R}^{n \times n}$: $(H_f)_{ij} = \frac{\partial^2 f}{\partial x_i \partial x_j}$. If $H_f(x) \succ 0$ everywhere on a convex domain, $f$ is strictly convex and has **at most one** global minimum (existence additionally requires a stationary point $\nabla f(x^*) = 0$ or coercivity, e.g., strong convexity $H_f \succeq \mu I$ with $\mu \gt  0$ — notice $f(x) = e^x$ has $f''(x) \gt  0$ everywhere yet no finite minimizer).
+For $f: \mathbb{R}^n \to \mathbb{R}$ and $g: \mathbb{R}^n \to \mathbb{R}^m$, the **gradient** $\nabla_x f \in \mathbb{R}^n$, **Jacobian** $(J_g)_{ij} = \frac{\partial g_i}{\partial x_j} \in \mathbb{R}^{m\times n}$, and symmetric **Hessian** $(H_f)_{ij} = \frac{\partial^2 f}{\partial x_i \partial x_j}$ govern first- and second-order tangent approximations: $f(x+\delta) \approx f(x) + \nabla f(x)^\top \delta + \frac{1}{2}\delta^\top H_f(x)\delta$ (which sets the $2/\lambda_{\max}$ gradient descent step-size ceiling in Week 12).
 
-For a scalar loss $L = f(g(x))$ where $y = g(x) \in \mathbb{R}^m$, the **multivariable chain rule** states:
+### Convexity, Jensen's Inequality &amp; Lagrange / KKT Duality
+- **Convex Function &amp; Jensen:** A function $f$ on a convex set is convex iff $f(\theta x + (1-\theta)y) \le \theta f(x) + (1-\theta)y$ (twice-differentiable: $H_f(x) \succeq 0$ everywhere; $H_f(x) \succ 0$ implies at most one global minimum, achieved at $\nabla f(x^*) = 0$). By **Jensen's Inequality**, any convex $f$ satisfies $\mathbb{E}[f(T)] \ge f(\mathbb{E}[T])$ (strict if $f$ is strictly convex and $T$ is non-degenerate).
+- **Lagrangian &amp; KKT Conditions (used in SVMs, Week 11):** Minimizing $f(w)$ subject to $g_i(w) \le 0$ forms $\mathcal{L}(w, \alpha) = f(w) + \sum_i \alpha_i g_i(w)$ ($\alpha_i \ge 0$). At optimality, **KKT conditions** enforce stationarity ($\nabla_w \mathcal{L} = 0$), primal feasibility ($g_i \le 0$), dual feasibility ($\alpha_i \ge 0$), and **complementary slackness** ($\alpha_i g_i(w^*) = 0$: only active boundary constraints carry $\alpha_i \gt 0$!).
 
-$$
-\nabla_x L = J_g(x)^\top \nabla_y L
-$$
+### Multivariable Chain Rule &amp; Worked Matrix VJP
+Given $L = f(g(x))$, $\nabla_x L = J_g(x)^\top \nabla_y L$ (**Vector-Jacobian Product / VJP**). Take $x = [1, 2]^\top$, $W = \begin{bmatrix} 2 &amp; -1 \\ 0 &amp; 3 \end{bmatrix}$, $z = Wx$, $h = \text{ReLU}(z)$, and loss $L = \frac{1}{2}\|h\|_2^2$:
+1. **Forward:** $z = [0, 6]^\top$, $h = [0, 6]^\top$, $L = \frac{1}{2}(0^2 + 6^2) = \mathbf{18.0}$.
+2. **Reverse Adjoints:** $\bar{h} = h = [0, 6]^\top$. Under standard subgradient $\text{ReLU}'(0) = 0$ (and $\bar{h}_1=0$), $\bar{z} = [0, 6]^\top$.
+3. **Matrix VJPs:**
+   $$\nabla_x L = W^\top \bar{z} = \begin{bmatrix} 2 &amp; 0 \\ -1 &amp; 3 \end{bmatrix} \begin{bmatrix} 0 \\ 6 \end{bmatrix} = \begin{bmatrix} 0 \\ 18 \end{bmatrix}, \qquad \nabla_W L = \bar{z}\, x^\top = \begin{bmatrix} 0 \\ 6 \end{bmatrix} [1,\; 2] = \begin{bmatrix} 0 &amp; 0 \\ 6 &amp; 12 \end{bmatrix}$$
 
-This transpose-Jacobian product is the exact **Vector-Jacobian Product (VJP)** executed by PyTorch and JAX during reverse-mode backpropagation (Week 12). Using standard identities ($\nabla_w (a^\top w) = a$, $\nabla_w (w^\top A w) = 2 A w$ for symmetric $A$), minimizing the Ridge objective $J(w) = \|Xw - y\|_2^2 + \lambda\|w\|_2^2$ directly yields $\nabla_w J = 2 X^\top(Xw - y) + 2\lambda w = 0 \implies \hat{w} = (X^\top X + \lambda I)^{-1} X^\top y$.
+Check core matrix calculus identities ($\nabla_w(a^\top w) = a$, $\nabla_w(w^\top A w) = (A+A^\top)w$, $\nabla_X \operatorname{tr}(AX) = A^\top$, $\nabla_\Sigma \ln|\Sigma| = \Sigma^{-1}$ for $\Sigma \succ 0$) on Ridge: $\nabla_w(\|Xw-y\|_2^2 + \lambda\|w\|_2^2) = 2X^\top(Xw-y) + 2\lambda w = 0 \implies \hat{w} = (X^\top X + \lambda I)^{-1}X^\top y$.
 
 ---
 
-## 3. Probability, Multivariate Basics &amp; Information Theory
+## 3. Probability, Information Theory &amp; Multimodal Primitives
 
-For random variables $X, Y$ with $P(Y) \gt  0$ (replacing PMF $P(\cdot)$ by density $p(\cdot)$ in continuous spaces), the **product rule**, **marginalization**, and **Bayes' rule** factor joint beliefs across service graphs ($P(X_{1:n}) = \prod_{i=1}^n P(X_i \mid X_{\lt  i})$). A random vector $X \in \mathbb{R}^d$ with mean $\mu = \mathbb{E}[X]$ has PSD covariance matrix $\Sigma = \mathbb{E}[(X-\mu)(X-\mu)^\top] \succeq 0$ and multivariate Gaussian density $\mathcal{N}(\mu, \Sigma)$:
-
-$$
-P(X \mid Y) = \frac{P(Y \mid X) P(X)}{P(Y)}, \qquad \text{Var}(X) = \mathbb{E}\big[(X - \mathbb{E}[X])^2\big] = \mathbb{E}[X^2] - (\mathbb{E}[X])^2
-$$
-
-**Shannon Entropy**, **Cross-Entropy**, and **KL Divergence** (measured in **nats** with $\ln$, using convention $0\ln 0 = 0$; $D_{\mathrm{KL}} = +\infty$ if any $P(x) \gt  0$ where $Q(x) = 0$) connect information theory directly to ML loss functions:
+### Probability Axioms, Moments, Covariance Algebra &amp; Distributions (AIMA App. A.3)
+Kolmogorov probability rests on **Product Rule** ($P(X,Y) = P(X\mid Y)P(Y)$), **Marginalization / Total Probability** ($P(Y) = \sum_x P(Y\mid x)P(x)$), and **Bayes' Rule**:
 
 $$
-H(P) = -\sum_x P(x)\ln P(x), \qquad H(P, Q) = -\sum_x P(x)\ln Q(x) = H(P) + D_{\mathrm{KL}}(P \,\|\, Q)
+P(X \mid Y) = \frac{P(Y \mid X) P(X)}{P(Y)}, \qquad \text{Var}(X) = \mathbb{E}[X^2] - (\mathbb{E}[X])^2, \qquad \text{Cov}(AX) = A\,\Sigma_X A^\top
 $$
 
+Linear transformations map mean $\mathbb{E}[AX+b] = A\mu + b$ and covariance $A\Sigma_X A^\top$ cleanly. If $X \in \mathbb{R}^d$ has strictly positive-definite covariance $\Sigma \succ 0$, its Gaussian PDF is $\mathcal{N}(x \mid \mu, \Sigma) = (2\pi)^{-d/2}|\Sigma|^{-1/2}\exp\big(-\frac{1}{2}(x-\mu)^\top \Sigma^{-1}(x-\mu)\big)$. Keep canonical families ready: **Bernoulli / Binomial** (rollout pass counts, $\text{SE} = \sqrt{p(1-p)/n}$), **Categorical / Dirichlet** (CPT posteriors), **Poisson** (arrival bursts), and **Beta** (Thompson Sampling conjugates).
+
+### Entropy, Mutual Information, Cross-Entropy &amp; Gibbs' Inequality
+Measured in **nats** ($\ln$; convert to bits via dividing by $\ln 2$):
+
 $$
-D_{\mathrm{KL}}(P \,\|\, Q) = \sum_x P(x)\ln\frac{P(x)}{Q(x)} \ge 0
+H(P) = -\sum_x P(x)\ln P(x), \qquad H(P, Q) = H(P) + D_{\mathrm{KL}}(P \,\|\, Q), \qquad I(X; Y) = H(X) - H(X \mid Y) = D_{\mathrm{KL}}\big(P(X, Y) \,\|\, P(X)P(Y)\big) \ge 0
 $$
 
-**Gibbs' Inequality Proof (via Jensen's Inequality):** Since $-\ln t$ is strictly convex ($\mathbb{E}[f(T)] \ge f(\mathbb{E}[T])$), $D_{\mathrm{KL}}(P\,\|\,Q) = \sum_{x: P(x) \gt  0} P(x)\big(-\ln \frac{Q(x)}{P(x)}\big) \ge -\ln\big(\sum_{x: P(x) \gt  0} P(x)\frac{Q(x)}{P(x)}\big) = -\ln\big(\sum_{x: P(x) \gt  0} Q(x)\big) \ge -\ln 1 = 0$ (by monotonicity of $-\ln$), with equality iff $P(x) = Q(x)$ for all $x$. Note that KL divergence is **asymmetric**: $D_{\mathrm{KL}}(P\,\|\,Q) \neq D_{\mathrm{KL}}(Q\,\|\,P)$ in general.
+Note **Mutual Information** $I(X; Y)$ measures statistical dependence (powering Chow-Liu Bayes Net structure discovery in Week 8 and Decision Tree Information Gain in Week 11).
+
+**Gibbs' Inequality Proof (via Jensen):** Since $f(t) = -\ln t$ is strictly convex ($\mathbb{E}[f(T)] \ge f(\mathbb{E}[T])$):
+$$
+D_{\mathrm{KL}}(P\,\|\,Q) = \sum_{x: P(x) \gt 0} P(x)\left(-\ln\frac{Q(x)}{P(x)}\right) \ge -\ln\left(\sum_{x: P(x) \gt 0} Q(x)\right) \ge -\ln 1 = 0
+$$
+with equality iff $P = Q$. *Forward KL* $D_{\mathrm{KL}}(P\|Q)$ is **mode-covering**; *Reverse KL* $D_{\mathrm{KL}}(Q\|P)$ is **mode-seeking** (variational inference, Week 9).
+
+### Closed-Form Gaussian KL &amp; Reparameterization Trick
+For $q(z) = \mathcal{N}(\mu, \operatorname{diag}(\sigma^2))$ and prior $p(z) = \mathcal{N}(0, I)$:
+
+$$
+D_{\mathrm{KL}}\big(\mathcal{N}(\mu, \operatorname{diag}(\sigma^2)) \,\|\, \mathcal{N}(0, I)\big) = \frac{1}{2}\sum_{j=1}^d \left(\sigma_j^2 + \mu_j^2 - 1 - \ln \sigma_j^2\right)
+$$
+
+*Numerical check:* $\mu = [1.0, -0.5]^\top, \sigma = [0.5, 2.0]^\top \implies D_{\mathrm{KL}} = \frac{1}{2}[(0.25 + 1.0 - 1) + (4.0 + 0.25 - 1)] = \mathbf{1.7500\text{ nats}}$. Reparameterizing $z = \mu + \sigma \odot \varepsilon$ ($\varepsilon \sim \mathcal{N}(0, I)$) keeps stochastic sampling differentiable: $\frac{\partial z}{\partial \mu} = I$, $\frac{\partial z}{\partial \sigma} = \operatorname{diag}(\varepsilon)$.
+
+### Multimodal Primitives: Time-Frequency DSP &amp; Projective Geometry
+- **Audio DSP &amp; Nyquist Aliasing ([HF Audio Ch. 1](https://huggingface.co/learn/audio-course/chapter1/audio_data)):** Alias-free sampling of bandlimited signals requires **strictly** exceeding the Nyquist rate ($f_s \gt 2 f_{\max}$); at exact $f_s = 2f_{\max}$, $\sin(2\pi f_{\max} t)$ can sample identically at zeros. **Worked Alias Trace:** sampling a $f_{\text{sig}} = 6\text{ kHz}$ tone at $f_s = 8\text{ kHz}$ (Nyquist limit $4\text{ kHz}$) folds its apparent frequency down to $f_{\text{alias}} = |6 - 1 \cdot 8| = \mathbf{2\text{ kHz}}$. **STFT** ($X[m, k] = \sum_n x[n]w[n-mH]e^{-i2\pi kn/N}$) trades frequency resolution $\Delta f = f_s / N$ against time smear before compressing to log-mel filterbanks.
+- **3D Pinhole Projective Geometry ([HF CV Unit 8](https://huggingface.co/learn/computer-vision-course/unit8/terminologies/camera-models)):** Transform 3D world point $\mathbf{X}_w = [X, Y, Z, 1]^\top$ to camera frame using rigid transform $T = \begin{bmatrix} R &amp; t \\ 0^\top &amp; 1 \end{bmatrix} \in SE(3)$ ($R \in SO(3), t \in \mathbb{R}^3$, $3\times 4$ extrinsic $[R \mid t] = [I_3 \mid 0]T$) and intrinsics $K = \begin{bmatrix} f_x &amp; 0 &amp; c_x \\ 0 &amp; f_y &amp; c_y \\ 0 &amp; 0 &amp; 1 \end{bmatrix}$:
+  $$\lambda [u, v, 1]^\top = K [R \mid t] \mathbf{X}_w \qquad (\lambda = Z_{\text{cam}} = (R X_{\text{3D}} + t)_z \gt 0)$$
+  **Worked Camera Trace:** Let $f_x = f_y = 500, c_x = 320, c_y = 240$ and camera-frame point $X_{\text{cam}} = (1.0, 0.5, 2.0)$: $u = 500(1.0 / 2.0) + 320 = \mathbf{570}$, $v = 500(0.5 / 2.0) + 240 = \mathbf{365}$.
 
 ---
 
 ## 4. Numerical Stability: Log-Sum-Exp, Cancellation &amp; IEEE-754 Formats
 
-| Format | Bits (S / E / M) | Max Finite | Machine $\epsilon$ | AI Systems Usage |
-| :--- | :--- | :--- | :--- | :--- |
-| **`fp64`** | 1 / 11 / 52 | $1.80 \times 10^{308}$ | $2.22 \times 10^{-16}$ | Scientific reference checks &amp; accumulators |
-| **`fp32`** | 1 / 8 / 23 | $3.40 \times 10^{38}$ | $1.19 \times 10^{-7}$ | Optimizer master weights &amp; reductions |
-| **`bf16`** | 1 / 8 / 7 | $3.39 \times 10^{38}$ | $7.81 \times 10^{-3}$ | LLM pre-training/inference (**same exponent range as `fp32`**) |
-| **`fp16`** | 1 / 5 / 10 | $65{,}504$ | $9.77 \times 10^{-4}$ | Fast Tensor Core GEMMs (requires dynamic loss scaling) |
+| Format | Bits (S / E / M) | Max Finite | Normal Floor | Subnormal Floor | Machine $\epsilon$ | AI Systems Usage |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **`fp64`** | 1 / 11 / 52 | $1.80 \times 10^{308}$ | $2.23 \times 10^{-308}$ | $4.94 \times 10^{-324}$ | $2.22 \times 10^{-16}$ | Reference math &amp; finite-diff checks |
+| **`fp32`** | 1 / 8 / 23 | $3.40 \times 10^{38}$ | $1.18 \times 10^{-38}$ | $1.40 \times 10^{-45}$ | $1.19 \times 10^{-7}$ | AdamW master weights &amp; reductions |
+| **`bf16`** | 1 / 8 / 7 | $3.39 \times 10^{38}$ | $1.18 \times 10^{-38}$ | $9.18 \times 10^{-41}$ | $7.81 \times 10^{-3}$ | LLM GEMMs (**matches `fp32` range**) |
+| **`fp16`** | 1 / 5 / 10 | $65{,}504$ | $6.10 \times 10^{-5}$ | $5.96 \times 10^{-8}$ | $9.77 \times 10^{-4}$ | Tensor Cores (needs loss scaling) |
 
-Notice `float16` overflows **above $65{,}504$** ($e^{11.1} \approx 66{,}171$) while `float32` overflows past $3.4 \times 10^{38}$ ($e^{89}$). Equally dangerous is **catastrophic cancellation**: subtracting two nearly equal large floats destroys leading mantissa digits—for example, computing naive variance $\mathbb{E}[X^2] - (\mathbb{E}[X])^2$ on timestamps `1e4 + np.array([1.0, 2.0, 3.0])` in `float32` cancels the $10^8$ squared mean and returns **`-8.0`**, whereas centering $(X - \bar{X})$ (or Welford's pass) preserves exact variance (`0.6666667`). Similarly, use `np.log1p(x)` / `np.expm1(x)` near $x \approx 0$, and balance truncation $O(\varepsilon^2)$ against roundoff $O(\epsilon_{\text{mach}}/\varepsilon)$ when checking analytic gradients via optimal central finite-difference step $\varepsilon^* \sim \epsilon_{\text{mach}}^{1/3} \approx 6 \times 10^{-6}$ (in `float64`).
+Notice `fp16` overflows above **$65{,}504$** ($e^{11.1} \approx 66{,}171$) and enters gradual underflow below $6.10 \times 10^{-5}$ (flushing to `0.0` below $5.96 \times 10^{-8}$), whereas **`fp32`** enters subnormal gradual underflow below $1.18 \times 10^{-38}$ ($2^{-126}$) and flushes to `0.0` below $1.40 \times 10^{-45}$ ($2^{-149}$). Equally dangerous is **catastrophic cancellation**: naive variance $\mathbb{E}[X^2] - (\mathbb{E}[X])^2$ on `1e4 + np.array([1.0, 2.0, 3.0], dtype=np.float32)` returns **`-8.0`**, whereas **Welford's one-pass recurrence** yields exact **`0.6666667`**. Balance central-difference truncation $O(\varepsilon^2)$ vs roundoff $O(\epsilon_{\text{mach}}/\varepsilon)$ using step $\varepsilon^* \sim \epsilon_{\text{mach}}^{1/3} \approx 6 \times 10^{-6}$ in `fp64`.
 
 <div class="not-prose my-5">
   <svg viewBox="0 0 720 190" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="Naive exponential overflow versus log-sum-exp shifted stability diagram">
@@ -123,8 +160,6 @@ Notice `float16` overflows **above $65{,}504$** ($e^{11.1} \approx 66{,}171$) wh
   </svg>
 </div>
 
-Shifting logits by $m = \max_j z_j$ leaves ratios mathematically invariant because $e^m$ factors out:
-
 $$
 \ln \sum_{j=1}^K e^{z_j} = m + \ln \sum_{j=1}^K e^{z_j - m}, \qquad \text{softmax}(z)_i = \frac{e^{z_i - m}}{\sum_{j=1}^K e^{z_j - m}}
 $$
@@ -135,15 +170,14 @@ $$
 
 | Mathematical Abstraction | Production Systems Analog |
 | :--- | :--- |
-| Matrix multiply $AB$ ($O(MKN)$) | BLAS `gemm`, row-major stride cache-line tiling, Tensor Core utilization |
-| Condition number $\kappa(X^\top X)$ | Collinear metrics (CPU % vs. load avg) destabilizing regression |
-| Vector-Jacobian Product $J^\top v$ | Reverse-mode autograd graph traversal in PyTorch/XLA |
-| Log-sum-exp shift | Overflow-free attention scores &amp; HMM forward passes in `fp16`/`bf16` |
-| KL divergence $D_{\mathrm{KL}}(P \,\|\, Q)$ | Feature drift and output distribution monitoring in inference pipelines |
+| QR / Ridge vs. Normal Equations | Solving regression without squaring telemetry condition number $\kappa_2(X)^2$ |
+| Vector-Jacobian Product $J^\top v$ | Reverse-mode autograd accumulation in PyTorch/XLA |
+| Welford &amp; Log-sum-exp | Overflow/cancellation-free streaming LayerNorm, attention &amp; HMM filters |
+| Reparameterization &amp; Gaussian KL | Gradient flow through stochastic VAEs and Diffusion schedulers |
 
 ---
 
-## 6. Reference Python: Numerically Stable Primitives &amp; Finite-Difference Check
+## 6. Reference Python: Stability Primitives, Welford Variance &amp; Jacobian Check
 
 ```python
 import numpy as np
@@ -160,11 +194,31 @@ def stable_softmax(z: np.ndarray, axis: int | None = -1) -> np.ndarray:
     arr = np.asarray(z, dtype=np.float64)
     m = np.max(arr, axis=axis, keepdims=True)
     m_safe = np.where(np.isfinite(m), m, 0.0)
-    exp = np.exp(arr - m_safe)
+    pos_inf = np.isposinf(arr)
+    has_pos_inf = np.any(pos_inf, axis=axis, keepdims=True)
+    has_nan = np.any(np.isnan(arr), axis=axis, keepdims=True)
+    arr_sub = np.where(pos_inf | has_pos_inf, 0.0, arr - m_safe)
+    exp = np.where(has_pos_inf, np.where(pos_inf, 1.0, 0.0), np.exp(arr_sub))
+    exp = np.where(has_nan, np.nan, exp)
     denom = np.sum(exp, axis=axis, keepdims=True)
     zero_denom = denom == 0.0
     safe_denom = np.where(zero_denom, 1.0, denom)
     return np.where(zero_denom, 0.0, exp / safe_denom)
+
+def welford_variance(xs) -> tuple[float, float]:
+    """One-pass streaming mean and population variance free of E[X^2]-(E[X])^2 cancellation."""
+    n = 0
+    mean = 0.0
+    m2 = 0.0
+    for x in xs:
+        val = float(x)
+        n += 1
+        delta = val - mean
+        mean += delta / n
+        m2 += delta * (val - mean)
+    if n == 0:
+        raise ValueError("Input stream must be non-empty.")
+    return mean, m2 / n
 
 def finite_diff_jacobian(f, x: np.ndarray, eps: float = 1e-6) -> np.ndarray:
     """Central-difference Jacobian check preserving N-D input shape of x."""
@@ -180,52 +234,82 @@ def finite_diff_jacobian(f, x: np.ndarray, eps: float = 1e-6) -> np.ndarray:
         f_minus = np.asarray(f(x0 - step), dtype=np.float64).ravel()
         jac[:, j] = (f_plus - f_minus) / (2.0 * eps)
     return jac
+
+if __name__ == "__main__":
+    assert abs(float(logsumexp(np.array([100.0, 101.0]))) - (101.0 + np.log(1.0 + np.exp(-1.0)))) < 1e-12
+    assert np.allclose(stable_softmax(np.array([np.inf, 1.0])), [1.0, 0.0])
+    _, v = welford_variance([10001.0, 10002.0, 10003.0])
+    assert abs(v - 2.0 / 3.0) < 1e-12
 ```
 
 <Callout type="failure-mode" title="Production Failure Mode: Silent fp16 Overflow &amp; Underflow">
-  Multiplying 200 emission probabilities $p \approx 0.05$ in a long-running HMM log-trace gives $0.05^{200} \approx 10^{-260}$ (near `float64` underflow) and $0.0$ in `float32`. Likewise, raw attention dot products in `float16` overflow past $65{,}504$ unless scaled and shifted via `logsumexp`. Always accumulate long likelihood chains in **log-space** and verify analytic gradients against central finite differences (`eps = 1e-6`).
+  Multiplying 200 emission probabilities $p \approx 0.05$ in a long-running HMM log-trace gives $0.05^{200} \approx 6.2 \times 10^{-261}$ (near `float64` underflow) and $0.0$ in `float32`. Likewise, raw attention dot products in `float16` overflow past $65{,}504$ unless scaled and shifted via `logsumexp`, and `NaN` guards must test `denom == 0.0` explicitly rather than `denom &gt; 0.0`. Accumulate long likelihood chains in **log-space** and verify analytic gradients against central finite differences (`eps = 1e-6`).
 </Callout>
 
 ## 7. Free Reference Resources
 
 - **MIT OCW 18.06 — Linear Algebra (Gilbert Strang):** [ocw.mit.edu/courses/18-06-linear-algebra-spring-2010](https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010/)
-- **3Blue1Brown — Essence of Linear Algebra &amp; Calculus:** [3blue1brown.com](https://www.3blue1brown.com/)
-- **Stanford CS229 Linear Algebra &amp; Probability Review Notes:** [cs229.stanford.edu](https://cs229.stanford.edu/)
-- **What Every Computer Scientist Should Know About Floating-Point Arithmetic (Goldberg):** [docs.oracle.com IEEE-754 Reference](https://docs.oracle.com/cd/E19957-01/806-3568/ncg_goldberg.html)
 - **Mathematics for Machine Learning (Deisenroth, Faisal &amp; Ong — Free PDF):** [mml-book.github.io](https://mml-book.github.io/)
+- **HF Audio &amp; Vision Math Primitives:** [Audio Data (Nyquist/STFT)](https://huggingface.co/learn/audio-course/chapter1/audio_data) &amp; [Camera Models](https://huggingface.co/learn/computer-vision-course/unit8/terminologies/camera-models)
+- **Goldberg — What Every Computer Scientist Should Know About Floating-Point:** [docs.oracle.com IEEE-754 Reference](https://docs.oracle.com/cd/E19957-01/806-3568/ncg_goldberg.html)
 
 <QuickCheck
   quizId="w0"
   questions={[
     {
-      prompt: String.raw`For a non-zero data matrix \(X \in \mathbb{R}^{n \times d}\) with two linearly dependent feature columns, what happens to the Gram matrix \(X^\top X\)?`,
+      prompt: String.raw`For a tall feature matrix \(X \in \mathbb{R}^{n \times d}\) with condition number \(\kappa_2(X) = 1{,}000\), why do production solvers prefer QR factorization over explicitly forming normal equations \(X^\top X\)?`,
       options: [
-        String.raw`It remains strictly positive definite with \(\kappa = 1\).`,
-        String.raw`It has a zero eigenvalue (\(\lambda_{\min} = 0\)), making \(X^\top X\) singular and \((X^\top X)^{-1}\) undefined.`,
-        String.raw`Its trace becomes negative.`,
+        String.raw`Because QR drops the intercept column without changing predictions.`,
+        String.raw`Because normal equations force negative eigenvalues in \(X^\top X\).`,
+        String.raw`Because forming \(X^\top X\) squares the condition number to \(\kappa_2(X)^2 = 10^6\), amplifying rounding errors whereas QR solves at \(\kappa_2(R) = 1{,}000\).`,
+        String.raw`Because QR guarantees zero training error even when \(n \gt d\).`,
       ],
-      answer: 1,
-      explanation: String.raw`Linearly dependent columns imply a non-zero nullspace vector \(v \neq 0\) with \(Xv = 0\), so \(v^\top (X^\top X) v = \|Xv\|_2^2 = 0\), forcing \(\lambda_{\min} = 0\).`,
+      answer: 2,
+      explanation: String.raw`Matrix multiplication \(X^\top X\) squares singular values and thus squares \(\kappa_2\), whereas orthogonal Householder QR preserves \(\kappa_2(X)\).`,
     },
     {
-      prompt: String.raw`Why is minimizing cross-entropy \(H(P, Q_\theta)\) over training labels equivalent to minimizing KL divergence \(D_{\mathrm{KL}}(P \,\|\, Q_\theta)\)?`,
+      prompt: String.raw`For \(L = f(z)\) with \(z = Wx\), \(x = [1, 2]^\top\), and upstream adjoint \(\bar{z} = [0, 6]^\top\), what is the VJP gradient matrix \(\nabla_W L\)?`,
       options: [
-        String.raw`Because \(H(P)\) depends linearly on \(\theta\).`,
-        String.raw`Because \(H(P, Q_\theta) = H(P) + D_{\mathrm{KL}}(P \,\|\, Q_\theta)\) and the data entropy \(H(P)\) is constant with respect to \(\theta\).`,
-        String.raw`Because KL divergence is symmetric: \(D_{\mathrm{KL}}(P \,\|\, Q) = D_{\mathrm{KL}}(Q \,\|\, P)\).`,
+        String.raw`\(\begin{bmatrix} 0 &amp; 0 \\ 6 &amp; 12 \end{bmatrix}\)`,
+        String.raw`\(\begin{bmatrix} 0 &amp; 6 \\ 0 &amp; 12 \end{bmatrix}\)`,
+        String.raw`\(\begin{bmatrix} 2 &amp; 0 \\ 6 &amp; 12 \end{bmatrix}\)`,
+        String.raw`\(\begin{bmatrix} 0 &amp; 18 \\ 0 &amp; 0 \end{bmatrix}\)`,
       ],
-      answer: 1,
-      explanation: String.raw`Only \(D_{\mathrm{KL}}(P \,\|\, Q_\theta)\) depends on model parameters \(\theta\); \(H(P)\) is fixed by the empirical dataset distribution.`,
+      answer: 0,
+      explanation: String.raw`The outer product \(\bar{z}\,x^\top = [0, 6]^\top [1, 2] = [[0, 0], [6, 12]]\).`,
     },
     {
-      prompt: String.raw`Computing \(\ln(e^{100} + e^{101})\) naively in IEEE-754 float32 produces:`,
+      prompt: String.raw`Evaluating \(\text{softmax}([100.0, 101.0])\) naively in IEEE-754 float32 fails because:`,
       options: [
-        String.raw`101.3133`,
-        String.raw`inf (overflow because \(e^{89}\) exceeds float32 max \(\approx 3.4 \times 10^{38}\))`,
-        String.raw`0.0 (underflow)`,
+        String.raw`float32 has no representation for negative logits.`,
+        String.raw`\(\exp(100)\) and \(\exp(101)\) underflow below float32's subnormal floor \(1.40 \times 10^{-45}\).`,
+        String.raw`Softmax denominators must always be centered with Welford variance.`,
+        String.raw`Both exponentials overflow past float32 max (\(\approx 3.40 \times 10^{38}\)) to <code>+inf</code>, making <code>inf / inf = NaN</code>.`,
+      ],
+      answer: 3,
+      explanation: String.raw`Since \(\ln(3.4 \times 10^{38}) \approx 88.7\), logits above ~89 overflow float32 unless shifted by \(m = \max(z)\) via Log-Sum-Exp.`,
+    },
+    {
+      prompt: String.raw`What is the KL divergence \(D_{\mathrm{KL}}(\mathcal{N}(1.0, 0.5^2) \,\|\, \mathcal{N}(0, 1))\) using the closed-form univariate Gaussian identity \(\frac{1}{2}(\sigma^2 + \mu^2 - 1 - \ln \sigma^2)\)?`,
+      options: [
+        String.raw`\(0.125\text{ nats}\)`,
+        String.raw`\(\frac{1}{2}(0.25 + 1.0 - 1 - \ln 0.25) \approx 0.818\text{ nats}\)`,
+        String.raw`\(1.750\text{ nats}\)`,
+        String.raw`\(0.000\text{ nats}\)`,
       ],
       answer: 1,
-      explanation: String.raw`Both \(e^{100}\) and \(e^{101}\) exceed float32 max; shifting by \(m = 101\) computes \(101 + \ln(e^{-1} + e^0) \approx 101.3133\) safely.`,
+      explanation: String.raw`Plugging \(\mu=1.0, \sigma^2=0.25\) gives \(\frac{1}{2}(0.25 + 1.3863) \approx 0.818\text{ nats}\).`,
+    },
+    {
+      prompt: String.raw`In float32, computing naive sample variance \(\mathbb{E}[X^2] - (\mathbb{E}[X])^2\) on telemetry values \(10^4 + [1, 2, 3]\) returns <code>-8.0</code> instead of \(0.6667\) because:`,
+      options: [
+        String.raw`Squared values scale into \(10^8\), exceeding float32 precision for tiny \(O(1)\) spread (catastrophic cancellation).`,
+        String.raw`Mean subtraction flips the sign of positive variance in BLAS.`,
+        String.raw`Welford's recurrence underflows below \(1.18 \times 10^{-38}\).`,
+        String.raw`Catastrophic cancellation only occurs on negatively skewed distributions.`,
+      ],
+      answer: 0,
+      explanation: String.raw`With only 24 significand bits (~7 decimal digits), subtracting two imprecise \(O(10^8)\) sums loses unit variance bits completely unless centered or summed via Welford's one-pass recurrence.`,
     },
   ]}
 />

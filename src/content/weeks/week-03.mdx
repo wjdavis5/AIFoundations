@@ -9,45 +9,36 @@ analogy: "Kubernetes pod scheduling (affinity, taints, capacity) & Terraform/K8s
 deliverable: "Lab 1 Due · Problem Set 1"
 status: "Complete B.S. Lecture"
 objectives:
-  - "Formulate scheduling, bin-packing, and configuration problems as factored CSPs (X, D, C)."
-  - "Derive AC-3 arc consistency propagation and prove its O(c d^3) worst-case time complexity."
-  - "Combine Backtracking, Forward Checking, MRV, LCV, and tree-CSP topological ordering."
-  - "Connect Classical Planning (PDDL schemas, preconditions, effects, delete relaxation) to declarative IaC reconciliation."
+  - "Formulate scheduling and configuration as factored CSPs (X, D, C), explain k-consistency (1-node, 2-arc, 3-path), AllDifferent (Hall), and exploit Tree CSP / Cutset structure."
+  - "Derive AC-3 arc consistency propagation, prove O(c d^3) worst-case complexity, and contrast Forward Checking vs. MAC."
+  - "Combine Backtracking, MRV + unassigned-degree ties, LCV, and Min-Conflicts local search on cluster scheduling."
+  - "Construct positive-precondition Classical Planning (PDDL) schemas, GraphPlan mutex extraction, SATPlan CNF bounds, and Relaxed Planning Graph bounds (h+, h_max, h_add)."
 ---
 
 import Callout from '../../components/Callout.astro';
 import QuickCheck from '../../components/QuickCheck.astro';
 
 <Callout type="aima">
-  **Master:** AIMA 4th US Ed. **Ch. 6** (CSPs, AC-3, Backtracking heuristics, Tree CSPs, pp. 180–207). **Selected Reading:** **Ch. 11.1–11.3** (Classical Planning / PDDL &amp; Planning Heuristics, pp. 344–355).
+  **Master:** AIMA 4th US Ed. **Ch. 6** (CSPs, $k$-consistency, AC-3, Backtracking, FC/MAC, MRV/LCV, Min-Conflicts, Tree CSPs, pp. 180–207). **Selected Reading:** **Ch. 11.1–11.4** (Classical Planning / PDDL, Progression vs. Regression, GraphPlan, SATPlan &amp; Delete-Relaxation Heuristics, pp. 344–364).
 </Callout>
 
-## 1. Factored State Representation: CSPs
+## 1. Factored Representation, Consistency Hierarchy &amp; Constraint Graphs (Ch. 6.1–6.2)
 
-Unlike atomic search where states are opaque, a **Constraint Satisfaction Problem** factors each state into variables $X = \{X_1, \dots, X_n\}$, finite domains $D = \{D_1, \dots, D_n\}$, and constraints $C$ restricting valid value tuples. Because variable order is irrelevant, partial assignments commute—eliminating $n!$ redundant search paths immediately.
+Unlike atomic search states, a **Constraint Satisfaction Problem (CSP)** factors states into variables $X = \{X_1, \dots, X_n\}$, finite domains $D = \{D_1, \dots, D_n\}$, and constraints $C$:
+- **Unary constraints:** Single-variable restrictions (K8s `nodeSelector` or taint rules) pruned upfront via **node consistency (1-consistency)** in $O(nd)$.
+- **Binary &amp; Global constraints:** Pairwise $C_{ij}(X_i, X_j)$ form constraint graph edges (e.g., `P1 != P2`), while global invariants like `AllDifferent(X_1, ..., X_k)` check **Hall's Marriage Theorem** over value-bipartite matching (detecting 3 mutually distinct variables sharing only 2 nodes immediately where binary pairs cannot) or cumulative capacity sums $\sum_{\text{pod} \in N_j} \text{cpu}(\text{pod}) \le \text{Cap}(N_j)$.
+
+CSP branching is **commutative**: assigning *one* variable per depth collapses tree leaves from $n! \cdot d^n$ down to $d^n$. Extending pairwise **2-consistency (arc consistency)**, **3-consistency (path consistency)** demands any consistent pair $\{X_i, X_j\}$ extend cleanly to any third variable $X_k$; a graph is **strongly $k$-consistent** if it is $j$-consistent for all $j \le k$. Note that if a graph of $n$ variables is strongly $n$-consistent, search finishes backtrack-free—while Treewidth decomposition (bridging to Week 9 Bayes Nets) bounds general solving in $O(nd^{w+1})$.
 
 ---
 
-## 2. Inference Before Search: AC-3 Arc Consistency
+## 2. Constraint Propagation: AC-3, Forward Checking &amp; MAC (Ch. 6.2–6.3)
 
-A directed arc $(X_i, X_j)$ is **arc consistent** iff for every $x \in D_i$, there exists at least one $y \in D_j$ satisfying the binary constraint $C_{ij}(x, y)$.
-
-- **`REVISE(X_i, X_j)`**: deletes any $x \in D_i$ lacking support in $D_j$.
-- **Propagation loop**: Whenever $D_i$ shrinks, enqueue every neighbor arc $(X_k, X_i)$ ($k \neq j$) back onto the queue because losing $x$ might have broken support for some value in $D_k$.
+A directed arc $(X_i, X_j)$ is **arc consistent** iff for every $x \in D_i$, some $y \in D_j$ satisfies $C_{ij}(x, y)$. **`REVISE(X_i, X_j)`** removes unsupported $x \in D_i$; **AC-3** seeds a queue with all $2c$ directed arcs and, whenever $D_i$ loses values, checks emptiness (`return False`) and re-queues incoming arcs $(X_k, X_i)$ ($k \neq j$).
 
 <Callout type="proof" title="Proof: AC-3 Worst-Case Time Complexity O(c d^3)">
-  Let $c$ be the number of binary constraints ($2c$ directed arcs) and $d = \max_i |D_i|$ be the maximum domain size. Each time an arc $(X_k, X_i)$ is re-enqueued, the domain $D_i$ must have lost at least one value. Because $D_i$ starts with at most $d$ values, any arc $(X_k, X_i)$ enters the queue at most $d$ times. Each `REVISE` checks up to $d$ values in $D_k$ against up to $d$ values in $D_i$ in $O(d^2)$ time. Total worst-case work: $2c \cdot d \cdot O(d^2) = O(c d^3)$.
+  Let $c$ be the number of binary constraints ($2c$ directed arcs) and $d = \max_i |D_i|$. Each re-enqueue of $(X_k, X_i)$ requires at least one deletion from $D_i$, happening at most $d$ times per arc. Each `REVISE` compares $\le d$ values in $D_k$ against $\le d$ partners in $D_i$ in $O(d^2)$ checks: $2c \cdot d \cdot O(d^2) = O(c d^3)$.
 </Callout>
-
-### Backtracking, Forward Checking (FC), MAC &amp; Ordering Heuristics
-When propagation leaves multi-value domains, **Backtracking Search** assigns one variable at a time and prunes dead subtrees dynamically:
-- **Forward Checking (FC):** Whenever $X_i = v$ is assigned, delete inconsistent values from each unassigned neighbor $D_j$; fails as soon as any $D_j$ empties, but does not propagate cascading changes beyond direct neighbors.
-- **MAC (Maintaining Arc Consistency):** Runs AC-3 seeded with `[(nbr, X_i)]` after each assignment, catching deep transitive dead-ends earlier than FC at slightly higher per-node cost.
-1. **MRV (Minimum Remaining Values — "fail-first"):** Pick the unassigned variable with the fewest legal values left ($|D_i|$ smallest), triggering dead-ends immediately. Break ties via **Degree heuristic** (most constraints on **unassigned** neighbors).
-2. **LCV (Least Constraining Value — "fail-last"):** Order candidate values for the chosen variable by how *few* options they rule out for neighbors, maximizing downstream slack.
-
-### Exploiting Graph Structure: Tree CSPs in $O(n d^2)$
-If the constraint graph has no cycles (a tree), topological ordering + one reverse pass of directed arc consistency (from leaves to root) followed by a single forward greedy assignment solves the entire CSP in **$O(n d^2)$** time with **zero backtracking**. For nearly tree-like graphs, **cutset conditioning** assigns a small cycle-cutset $S$ of size $c$, leaving a tree solved in $O(d^c (n-c) d^2)$.
 
 <div class="not-prose my-5">
   <svg viewBox="0 0 720 175" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="AC-3 Kubernetes pod anti-affinity pruning example from P1.2">
@@ -82,17 +73,36 @@ If the constraint graph has no cycles (a tree), topological ordering + one rever
   </svg>
 </div>
 
+### Backtracking, Ordering Heuristics, Min-Conflicts &amp; Tree Structure (Ch. 6.3–6.5)
+- **Forward Checking (FC) vs. MAC:** FC prunes only direct neighbors after assigning $X_i = v$; **MAC (Maintaining Arc Consistency)** runs `ac3(next_domains, ...)` seeded from unassigned neighbors (catching deep multi-hop dead ends upfront — notice Lab 2 `scheduler.py` uses full MAC!).
+- **MRV + Unassigned Degree &amp; LCV:** Pick unassigned variable with smallest $|D_i|$ ("fail-first"); break ties by largest count of **unassigned** neighbors; try candidate values sorted by **LCV** (fewest values ruled out across neighbors' domains, "fail-last").
+
+**Worked Traces:**
+1. **Singleton Cascade (`P1.2`):** $D(P_1)=\{N_1,N_2\}$, $D(P_2)=\{N_1,N_2,N_3\}$, $D(P_3)=\{N_1\}$, $D(P_4)=\{N_2,N_3\}$ with $P_1 \neq P_2, P_1 \neq P_3, P_2 \neq P_3, P_1 \neq P_4$. Initial AC-3 reduces every domain to size 1 (`P1=N2, P2=N3, P3=N1, P4=N3`) without branching.
+2. **Where FC Stumbles and MAC Wins Immediately (3-Clique Cascade):** Take anti-affinity triangle $\{P_1, P_2, P_3\}$ with identical 2-node domains $\{N_1, N_2\}$ plus $P_4 \neq P_2$ ($D(P_4)=\{N_1, N_3\}$).
+   - *Initial AC-3* changes nothing (`|D|=2` everywhere is pairwise arc consistent!).
+   - *MRV + Degree:* All variables tie at $|D|=2$; **unassigned degree** selects **`P2`** (3 neighbors vs 2/2/1).
+   - *LCV on `P2`:* Setting `P2=N1` rules out `N1` from `P1`, `P3`, and `P4` (3 eliminations), whereas **`P2=N2`** eliminates `N2` only from `P1, P3` (2 eliminations $\implies$ LCV tries `N2` first).
+   - *FC vs MAC:* Under **`P2=N2`**, **FC** leaves $D(P_1)=\{N_1\}, D(P_3)=\{N_1\}$, seeing no empty domain yet so it still wastes a branch on `P1=N1` before crashing on `P3`; **MAC** immediately runs `Revise(P1, P3)` on singleton `{N1}` and prunes this dead-end instantly!
+
+- **Tree-Structured CSPs ($O(nd^2)$) &amp; Cutset Conditioning:** Sort tree topologically, run 1 leaves-to-root directed arc consistency pass, then assign greedily root-to-leaves. With a cycle cutset of size $c$, enumerate cutset assignments and solve the remaining tree in $O(d^c (n-c)d^2)$ (finding a minimum cutset is NP-hard).
+- **Min-Conflicts Local Search:** Initialize assignments (randomly, or via a greedy min-conflict pass), pick a conflicted variable uniformly at random, and assign the value minimizing conflicts—solving million-variable under-constrained CSPs like $N$-Queens rapidly (though phase-transition instances can stall in local minima).
+
 ---
 
-## 3. Classical Planning (PDDL) &amp; Declarative Infrastructure
+## 3. Classical Planning (PDDL), Progression/Regression, GraphPlan &amp; SATPlan (Ch. 11)
 
-While CSPs assign static variables, **Classical Planning (AIMA Ch. 11)** synthesizes ordered *mutation plans* from initial state $s_0$ to goal $g$. An action schema (e.g., PDDL) specifies positive fluents:
-- `Action(UpgradeNode(n))`
-- **Preconditions:** $\text{Active}(n) \land \text{Drained}(n)$ (where a prior `DrainNode(n)` action establishes positive fluent $\text{Drained}(n)$)
-- **Add Effects:** $\text{Upgraded}(n) \land \text{Ready}(n)$
-- **Delete Effects:** $\neg \text{Active}(n)$
+While CSPs assign static variables, **Classical Planning** synthesizes ordered *mutation sequences* from $s_0$ to goal $g$. Keeping all preconditions positive lets us define clean STRIPS operators with positive **Add** and **Delete** lists:
+- `DrainNode(n)`: Pre $\text{Active}(n) \land \text{Schedulable}(n)$; Add $\{\text{Drained}(n)\}$; Del $\{\text{Schedulable}(n)\}$
+- `UpgradeNode(n)`: Pre $\text{Active}(n) \land \text{Drained}(n)$; Add $\{\text{Upgraded}(n), \text{Ready}(n)\}$; Del $\{\text{Active}(n)\}$
+- `UncordonNode(n)`: Pre $\text{Upgraded}(n) \land \text{Drained}(n)$; Add $\{\text{Active}(n), \text{Schedulable}(n)\}$; Del $\{\text{Drained}(n)\}$
 
-**Delete Relaxation &amp; Planning Graphs:** When all preconditions and goals are compiled to positive literals, dropping delete effects ensures fluents only accumulate monotonically—so every valid real plan remains valid in the relaxed problem and $h^+(s) \le h^*(s)$ (**admissible**). Exact optimal $h^+(s)$ is still **NP-hard**, so planners construct polynomial **Planning Graphs** (alternating literal and action layers while tracking pairwise **mutexes**: *inconsistent effects*, *interference*, *competing needs*, *inconsistent support*) to extract fast admissible bounds ($h_{\max}$, set-level) or fast inadmissible heuristics ($h_{\text{add}}$, $h_{\text{FF}}$), guiding either **forward progression** or **backward regression** search. Terraform DAG planning and Kubernetes reconciliation controllers solve grounded variants of this exact dependency-precondition problem.
+- **Forward (Progression) vs. Backward (Regression) Search:** Progression applies applicable actions forward from $s_0$ ($f(s)=g(s)+h(s)$); Regression searches backward from goal fluents $g$ across *relevant* actions (adding at least one goal literal and deleting none), avoiding branching over irrelevant cluster fluents.
+- **GraphPlan &amp; Full Planning Graphs (Mutexes + Solution Extraction):** A GraphPlan layered DAG ($S_0 \to A_0 \to S_1 \dots$) tracks *Action-Action* mutexes (**Inconsistent Effects**, **Interference**, **Competing Needs**) and *Literal-Literal* mutexes (**Inconsistent Support**, negation). Once the graph levels off ($S_k = S_{k+1}$ and identical mutexes) without a non-mutex goal layer, **no plan exists**; otherwise **GraphPlan** searches backward from goals selecting mutex-free action subsets per layer.
+- **SATPlan (Bounded Horizon Encoding):** Encodes existence of a length-$T$ plan directly into propositional CNF for a CDCL solver (Week 14): initial-state unit clauses at $t=0$, goal clauses at $t=T$, **successor-state (frame) axioms** ($p_{t+1} \leftrightarrow \bigvee_{a \in \text{Add}(p)} a_t \lor (p_t \land \neg\bigvee_{a \in \text{Del}(p)} a_t)$), precondition implications, and action-exclusion mutexes. Increment $T = 0, 1, 2, \dots$ until `SAT`.
+- **Relaxed Planning Graphs (Delete-Free — No Mutexes!):** Dropping all `Del` lists and ignoring mutexes yields the **Relaxed Planning Graph (RPG)** where every real plan remains valid under positive preconditions ($h^+(s) \le h^*(s)$ admissible, though exact $h^+$ is NP-hard). Planners evaluate polynomial RPG Bellman recurrences for arbitrary action costs $c(a)$:
+  $$\Delta_{\max}(p) = \min_{a : p \in \text{Add}(a)}\big[c(a) + \max_{q \in \text{Pre}(a)} \Delta_{\max}(q)\big], \qquad \Delta_{\text{add}}(p) = \min_{a : p \in \text{Add}(a)}\big[c(a) + \sum_{q \in \text{Pre}(a)} \Delta_{\text{add}}(q)\big]$$
+  yielding **admissible $h_{\max} = \max_{g \in G}\Delta_{\max}(g)$** (reducing to $\max \text{level}(g)$ for unit costs) vs. fast **inadmissible $h_{\text{add}} = \sum_{g \in G}\Delta_{\text{add}}(g)$** or **$h_{\text{FF}}$** (cost of an extracted relaxed plan).
 
 ---
 
@@ -100,18 +110,19 @@ While CSPs assign static variables, **Classical Planning (AIMA Ch. 11)** synthes
 
 | CSP / Planning Concept | Production Systems Analog |
 | :--- | :--- |
-| AC-3 domain pruning | Kubernetes `kube-scheduler` filter predicates eliminating infeasible nodes early |
-| MRV + LCV ordering | Placing GPU/high-memory stateful pods first onto least-fragmented nodes |
-| Global capacity constraints | Bin-packing CPU/RAM requests so $\sum_{\text{pod} \in N_j} \text{req} \le \text{cap}(N_j)$ |
-| PDDL preconditions / delete effects | Terraform DAG `depends_on` &amp; blue-green drain-before-terminate safety |
+| AC-3 + MAC pruning | Kubernetes `kube-scheduler` filter predicates eliminating infeasible nodes |
+| MRV + Unassigned Degree + LCV | Scheduling scarce GPU/memory pods onto least-constrained nodes |
+| Global capacity constraints | Cumulative CPU/RAM/GPU bin-packing ($\sum_{\text{pod} \in N_j} \text{req} \le \text{cap}(N_j)$) |
+| Min-Conflicts local search | Live cluster descheduler rebalancing pod spread continuously |
+| Positive PDDL / RPG heuristics | Terraform DAG `depends_on` &amp; blue-green drain-before-upgrade sequencing |
 
 ---
 
-## 5. Reference Python: AC-3 Arc Consistency Engine
+## 5. Reference Python: AC-3 + MRV/LCV Forward-Checking Solver
 
 ```python
 from collections import deque
-from typing import Callable, Dict, Hashable, List, Set
+from typing import Callable, Dict, Hashable, List, Optional, Set
 
 ConstraintFn = Callable[[Hashable, Hashable, Hashable, Hashable], bool]
 
@@ -134,55 +145,150 @@ def ac3(
         if removed:
             domains[xi] -= removed
             if not domains[xi]:
-                return False  # Early failure detection: no valid assignment exists
+                return False
             for xk in neighbors.get(xi, []):
                 if xk != xj:
                     queue.append((xk, xi))
     return True
+
+def select_mrv_var(
+    unassigned: List[Hashable],
+    domains: Dict[Hashable, Set[Hashable]],
+    neighbors: Dict[Hashable, List[Hashable]],
+) -> Hashable:
+    unassigned_set = set(unassigned)
+    return min(
+        unassigned,
+        key=lambda v: (len(domains[v]), -sum(1 for nb in neighbors.get(v, []) if nb in unassigned_set)),
+    )
+
+def backtrack_csp(
+    domains: Dict[Hashable, Set[Hashable]],
+    neighbors: Dict[Hashable, List[Hashable]],
+    consistent: ConstraintFn,
+) -> Optional[Dict[Hashable, Hashable]]:
+    """Backtracking solver with initial AC-3, MRV, LCV ordering, and Forward Checking (swap FC for ac3 to get MAC)."""
+    work = {k: set(v) for k, v in domains.items()}
+    if not ac3(work, neighbors, consistent):
+        return None
+    assign: Dict[Hashable, Hashable] = {}
+
+    def solve(cur_doms: Dict[Hashable, Set[Hashable]]) -> Optional[Dict[Hashable, Hashable]]:
+        if len(assign) == len(work):
+            return dict(assign)
+        unassigned = [v for v in work if v not in assign]
+        var = select_mrv_var(unassigned, cur_doms, neighbors)
+        lcv_vals = sorted(
+            cur_doms[var],
+            key=lambda val: sum(
+                1
+                for nb in neighbors.get(var, [])
+                if nb not in assign
+                for y in cur_doms[nb]
+                if not consistent(var, val, nb, y)
+            ),
+        )
+        for val in lcv_vals:
+            if any(not consistent(var, val, nb, assign[nb]) for nb in neighbors.get(var, []) if nb in assign):
+                continue
+            next_doms = {k: set(v) for k, v in cur_doms.items()}
+            next_doms[var] = {val}
+            wipeout = False
+            for nb in neighbors.get(var, []):
+                if nb not in assign:
+                    next_doms[nb] = {y for y in next_doms[nb] if consistent(var, val, nb, y)}
+                    if not next_doms[nb]:
+                        wipeout = True
+                        break
+            if not wipeout:
+                assign[var] = val
+                res = solve(next_doms)
+                if res is not None:
+                    return res
+                del assign[var]
+        return None
+
+    return solve(work)
+
+if __name__ == "__main__":
+    doms = {"P1": {"N1", "N2"}, "P2": {"N1", "N2", "N3"}, "P3": {"N1"}, "P4": {"N2", "N3"}}
+    nbrs = {"P1": ["P2", "P3", "P4"], "P2": ["P1", "P3"], "P3": ["P1", "P2"], "P4": ["P1"]}
+    sol = backtrack_csp(doms, nbrs, lambda a, va, b, vb: va != vb)
+    assert sol == {"P1": "N2", "P2": "N3", "P3": "N1", "P4": "N3"}
+    # Impossible 3-clique over 2 nodes passes pairwise AC-3 yet fails backtracking cleanly:
+    clique3 = {"A": {"N1", "N2"}, "B": {"N1", "N2"}, "C": {"N1", "N2"}}
+    cnbrs = {"A": ["B", "C"], "B": ["A", "C"], "C": ["A", "B"]}
+    assert ac3({k: set(v) for k, v in clique3.items()}, cnbrs, lambda a, va, b, vb: va != vb) is True
+    assert backtrack_csp(clique3, cnbrs, lambda a, va, b, vb: va != vb) is None
 ```
 
 <Callout type="failure-mode" title="Production Failure Mode: Unary vs. Global Capacity Blindness">
-  Binary AC-3 checks pairs of pods (`P1 != P2`) very quickly, yet cannot natively detect global sum limits—for example, 4 pods each needing 4 GiB RAM can individually fit on a 12 GiB node pairwise while violating $\sum \text{RAM} \le 12\text{ GiB}$. Production schedulers combine binary affinity filtering with **global resource-vector bounds checks** inside backtracking or MILP/CP-SAT solvers (`OR-Tools`).
+  Binary AC-3 checks pairs of pods (`P1 != P2`) cleanly, yet cannot catch global $k$-ary resource caps (e.g., 4 pods needing 4 GiB RAM passing pairwise checks on a 12 GiB node) or 3-cliques without backtracking/global propagators. Production schedulers pair binary affinity filtering with **global resource-vector bounds checks** (or `AllDifferent` / CP-SAT solvers like `OR-Tools`).
 </Callout>
 
 ## 6. Free Reference Resources
 
 - **UC Berkeley CS 188 — Lecture 6 &amp; 7: CSPs:** [inst.eecs.berkeley.edu/~cs188](https://inst.eecs.berkeley.edu/~cs188/)
-- **Stanford CS221 — Constraint Satisfaction Problems:** [stanford-cs221.github.io](https://stanford-cs221.github.io/)
+- **Stanford CS221 — Constraint Satisfaction &amp; Planning:** [stanford-cs221.github.io](https://stanford-cs221.github.io/)
 - **MIT OCW 6.034 — Constraint Propagation &amp; Search:** [ocw.mit.edu/courses/6-034-artificial-intelligence-fall-2010](https://ocw.mit.edu/courses/6-034-artificial-intelligence-fall-2010/)
 
 <QuickCheck
   quizId="w3"
   questions={[
     {
-      prompt: String.raw`In Backtracking + MRV + LCV, which statement explains why MRV chooses the most constrained variable while LCV chooses the least constraining value?`,
+      prompt: String.raw`In Backtracking + MRV + LCV, why does MRV select the most constrained variable while LCV prefers the least constraining value?`,
       options: [
-        String.raw`Every variable must be assigned eventually (so fail early on dead-ends), whereas we only need <em>one</em> valid value (so preserve maximum slack for neighbors).`,
-        String.raw`MRV minimizes total graph nodes while LCV increases constraint violations.`,
-        String.raw`Both heuristics exist only to convert graphs into trees.`,
-      ],
-      answer: 0,
-      explanation: String.raw`All variables must receive an assignment (fail-first cuts doomed subtrees early), whereas any single feasible value suffices (fail-last maximizes remaining solutions).`,
-    },
-    {
-      prompt: String.raw`What is the worst-case time complexity of AC-3 on a CSP with \(c\) binary constraints and maximum domain size \(d\)?`,
-      options: [
-        String.raw`\(O(d^n)\)`,
-        String.raw`\(O(c d^3)\)`,
-        String.raw`\(O(n \log d)\)`,
+        String.raw`MRV turns arbitrary cyclic graphs into \(O(n)\) trees directly.`,
+        String.raw`Every variable must eventually be assigned (so fail fast on doomed variables), whereas only one feasible value is needed (so preserve maximum neighbor slack).`,
+        String.raw`MRV maximizes dead-end branching while LCV prunes root nodes.`,
+        String.raw`Both heuristics compute Hall matchings on binary edges.`,
       ],
       answer: 1,
-      explanation: String.raw`Each of \(2c\) directed arcs is re-queued at most \(d\) times (once per deletion), and each <code>REVISE</code> takes \(O(d^2)\) pair checks, totaling \(O(cd^3)\).`,
+      explanation: String.raw`Because all variables require assignment, failing early prunes whole subtrees; because only one feasible value suffices, LCV maximizes remaining solutions downstream.`,
     },
     {
-      prompt: String.raw`In PDDL planning, how does delete relaxation produce an admissible heuristic \(h^+(s)\)?`,
+      prompt: String.raw`What is the worst-case time complexity of AC-3 on a binary CSP with \(c\) constraints and maximum domain size \(d\)?`,
       options: [
-        String.raw`Dropping delete effects makes goals strictly easier to reach (monotonically accumulating predicates), so relaxed optimal plan length never exceeds true optimal plan length.`,
-        String.raw`Dropping preconditions forces every action to fail immediately.`,
-        String.raw`It doubles every action cost to penalize backtracking.`,
+        String.raw`\(O(d^n)\)`,
+        String.raw`\(O(n \log d)\)`,
+        String.raw`\(O(c d^3)\)`,
+        String.raw`\(O(c^2 d^2)\)`,
+      ],
+      answer: 2,
+      explanation: String.raw`Each of the \(2c\) directed arcs enters the queue at most \(d\) times (once per deletion), and each <code>REVISE</code> checks at most \(d^2\) pairs.`,
+    },
+    {
+      prompt: String.raw`Why do Planning Graph relaxations require <em>positive</em> preconditions for \(h^+(s) \le h^*(s)\) admissibility to hold?`,
+      options: [
+        String.raw`Because dropping delete effects preserves positive fluents monotonically, whereas negative preconditions (\(\neg p\)) could become permanently unachievable once \(p\) turns true.`,
+        String.raw`Because negative preconditions always double action costs in SATPlan.`,
+        String.raw`Because PDDL forbids more than one precondition per operator.`,
+        String.raw`Because delete relaxation deletes initial-state fluents first.`,
       ],
       answer: 0,
-      explanation: String.raw`A relaxed problem has fewer restrictions, so any real plan remains valid in the relaxed model; therefore \(h^+(s) \le h^*(s)\).`,
+      explanation: String.raw`Without delete effects, predicates never revert to false; every valid real plan succeeds in the relaxed problem only if actions never depend on deleting true fluents.`,
+    },
+    {
+      prompt: String.raw`If a CSP constraint graph forms a tree (acyclic), what time complexity solves it without backtracking using topological directed arc consistency?`,
+      options: [
+        String.raw`\(O(n d^2)\) via one leaves-to-root DAC pass followed by one root-to-leaves greedy assignment.`,
+        String.raw`\(O(d^n)\) even on chains.`,
+        String.raw`\(O(n^3 d^4)\) due to cutset enumeration.`,
+        String.raw`\(O(d^3 \log n)\) using GraphPlan mutexes.`,
+      ],
+      answer: 0,
+      explanation: String.raw`Ensuring every parent has compatible child values in one reverse pass guarantees greedy top-down selection never backtracks.`,
+    },
+    {
+      prompt: String.raw`Why can binary AC-3 return True on a cluster scheduling problem that actually has zero valid schedules?`,
+      options: [
+        String.raw`AC-3 deletes unary taints after all binary arcs finish.`,
+        String.raw`AC-3 ignores variable ordering ties.`,
+        String.raw`Min-Conflicts cannot run after AC-3 succeeds.`,
+        String.raw`2-consistency leaves higher-order cliques (e.g. 3 unequal variables on 2 nodes) and cumulative CPU/RAM resource sums undetected without search or global propagators.`,
+      ],
+      answer: 3,
+      explanation: String.raw`Pairwise consistency checks only 2-variable arcs and misses higher-arity cliques and cumulative capacity bounds.`,
     },
   ]}
 />

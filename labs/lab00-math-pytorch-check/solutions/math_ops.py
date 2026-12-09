@@ -16,7 +16,12 @@ def stable_softmax(z: np.ndarray, axis: int | None = -1) -> np.ndarray:
     arr = np.asarray(z, dtype=np.float64)
     m = np.max(arr, axis=axis, keepdims=True)
     m_safe = np.where(np.isfinite(m), m, 0.0)
-    exp = np.exp(arr - m_safe)
+    pos_inf = np.isposinf(arr)
+    has_pos_inf = np.any(pos_inf, axis=axis, keepdims=True)
+    has_nan = np.any(np.isnan(arr), axis=axis, keepdims=True)
+    arr_sub = np.where(pos_inf | has_pos_inf, 0.0, arr - m_safe)
+    exp = np.where(has_pos_inf, np.where(pos_inf, 1.0, 0.0), np.exp(arr_sub))
+    exp = np.where(has_nan, np.nan, exp)
     denom = np.sum(exp, axis=axis, keepdims=True)
     zero_denom = denom == 0.0
     safe_denom = np.where(zero_denom, 1.0, denom)
@@ -32,6 +37,8 @@ def kl_divergence(p: np.ndarray, q: np.ndarray, eps: float = 1e-12) -> float:
         raise ValueError("eps must be finite and non-negative.")
     if np.any(np.isnan(p_arr)) or np.any(np.isnan(q_arr)):
         return float("nan")
+    if np.any(np.isinf(p_arr)) or np.any(np.isinf(q_arr)):
+        raise ValueError("Probabilities must be finite (cannot contain +/-inf).")
     if np.any(p_arr < 0.0) or np.any(q_arr < 0.0):
         raise ValueError("Probabilities must be non-negative.")
     p_sum = float(np.sum(p_arr))

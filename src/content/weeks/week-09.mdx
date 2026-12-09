@@ -9,37 +9,50 @@ analogy: "Automated root-cause analysis from partial or missing incident telemet
 deliverable: "Lab 4 Released: Microservice RCA Engine"
 status: "Complete B.S. Lecture"
 objectives:
-  - "Derive exact Variable Elimination via factor restriction, pointwise factor multiplication, and marginalization."
-  - "Explain induced treewidth complexity O(d^(w+1)) and why elimination order critically controls runtime."
-  - "Contrast Prior Sampling, Rejection Sampling, Likelihood Weighting, and Gibbs Sampling (MCMC)."
+  - "Derive and hand-trace Variable Elimination (restriction, barren pruning, join, sum-out) and prove induced treewidth O(n * d^(w+1)) complexity."
+  - "Contrast Rejection Sampling, Likelihood Weighting, Metropolis-Hastings (detailed balance), Gibbs Sampling, and Junction Tree Belief Propagation."
+  - "Derive the Variational Inference ELBO, closed-form Gaussian KL, and reparameterization trick linking graphical models to VAEs."
 ---
 
 import Callout from '../../components/Callout.astro';
 import QuickCheck from '../../components/QuickCheck.astro';
 
 <Callout type="aima">
-  **Master:** AIMA 4th US Ed. **Ch. 13.3–13.4** (Exact Variable Elimination &amp; Approximate Sampling Inference, pp. 427–448).
+  **Master:** AIMA 4th US Ed. **Ch. 13.3–13.4** (Exact Variable Elimination, Treewidth, Junction Trees &amp; Approximate MCMC/Sampling Inference, pp. 427–448).
 </Callout>
 
-## 1. Exact Inference: Variable Elimination (VE)
+## 1. Exact Inference: Variable Elimination (VE) &amp; Junction Trees
 
-Suppose we query $P(Q \mid E = e)$ while marginalizing over hidden variables $H = \{H_1, \dots, H_k\}$. Naive enumeration materializes a $2^{|H|}$ joint table first, then sums. **Variable Elimination** pushes each summation inside as far as possible—past every factor not mentioning that variable—using dynamic programming over multi-dimensional **factors** $f(\text{Scope})$ (with $h_1$ eliminated first at the innermost sum):
+Suppose we query $P(Q \mid E = e)$ while summing out hidden variables $H = \{H_1, \dots, H_k\}$. Naive enumeration materializes an $O(d^{|H|})$ joint table first, then sums. **Variable Elimination (VE)** pushes each summation inward past every factor not mentioning that variable using multi-dimensional **factors** $f(\text{Scope})$ (with $h_1$ eliminated first at the innermost sum):
 
 $$
 P(Q, E=e) = \sum_{h_k} \dots \sum_{h_2} \left(\prod_{i : h_1 \notin \text{Scope}_i} f_i\right) \sum_{h_1} \left(\prod_{i : h_1 \in \text{Scope}_i} f_i\right)
 $$
 
-Before multiplying, **barren node pruning** can drop any unobserved leaf (neither $Q$, nor in $E$, nor an ancestor of $Q \cup E$) immediately because $\sum_x P(x \mid \text{pa}) = 1$. Three primitive operations power VE:
-1. **Restrict (Evidence Slice):** Fix $E_j = e_j$, shrinking factor dimension before any products run.
-2. **Join (Pointwise Product):** Combine all factors mentioning the next variable $H_j$ to eliminate: $(f_1 \times f_2)(U, V, W) = f_1(U, V) \cdot f_2(V, W)$.
-3. **Eliminate (Sum-Out):** Marginalize $H_j$ out of the joined factor: $(\sum_{h_j} f)(U, W) = \sum_{h_j} f(U, h_j, W)$.
+Before multiplying factors, **barren node pruning** discards any unobserved leaf (neither $Q$, nor in $E$, nor an ancestor of $Q \cup E$) because $\sum_x P(x \mid \text{pa}) \equiv 1$ for every parent assignment. Three operations run at each step:
+1. **Restrict (Evidence Slice):** Clamp $E_j = e_j$, removing $E_j$ from factor dimensions before multiplying.
+2. **Join (Pointwise Product):** Combine all factors sharing the variable $H_j$ being eliminated: $(f_1 \times f_2)(U, V, W) = f_1(U, V) \cdot f_2(V, W)$.
+3. **Eliminate (Sum-Out):** Marginalize $H_j$: $\left(\sum_{h_j} f\right)(U, W) = \sum_{h_j} f(U, h_j, W)$.
 
-Finally, **normalize** the remaining factor over $Q$: $P(Q \mid e) = f(Q) / \sum_q f(q)$.
+Finally normalize: $P(Q \mid e) = f(Q) / \sum_q f(q)$.
 
-### Complexity &amp; Induced Treewidth
-Eliminating variable $H_j$ creates a new factor spanning all neighbors of $H_j$ in the moralized interaction graph. The maximum number of variables in any intermediate factor minus 1 for elimination order $\pi$ is its **induced width $w_\pi$**, and the graph's **treewidth $w = \min_\pi w_\pi$** bounds optimal VE complexity at **$O(n \cdot d^{w+1})$**:
-- On **directed trees/chains** ($\le 1$ parent per node, $w = 1$): exact inference is **$O(n d^2)$**. On general **polytrees** with max in-degree $k$, moralization marries each node's $k$ parents together, forming family cliques of size $k+1$ ($w = k$, giving $O(n \cdot d^{k+1})$, linear in input CPT size).
-- Eliminating a high-fan-in hub first yields an induced width $w_\pi \gg w$ (Problem P3.5: $w_\pi = 4$ even when $w = 1$); greedy **min-fill** / **min-degree** heuristics keep intermediate tables tiny.
+<Callout type="systems" title="Exact Hand Trace: Variable Elimination on a Microservice DAG">
+  Consider region outage $R \to \text{DB\_Slow } (D) \to \text{Alert } (A)$ and $R \to \text{Cache\_Miss } (C)$, with priors $P(R=1) = 0.2$, $P(D=1 \mid R) = \{0: 0.1,\, 1: 0.7\}$, $P(C=1 \mid R) = \{0: 0.2,\, 1: 0.6\}$, and $P(A=1 \mid D) = \{0: 0.05,\, 1: 0.9\}$. Query **$P(D \mid C = 1)$**:
+
+  1. **Barren Pruning &amp; Restriction:** Node $A$ is neither $D$, $C$, nor an ancestor of $\{D, C\}$, so $\sum_a f_A(a, D) \equiv 1$ drops immediately. Restrict $f_C(R, C)$ to $C=1$: $f'_C(R) = [0.20, 0.60]$ for $R \in [0, 1]$.
+  2. **Join &amp; Eliminate $R$ (since $R \notin \{D, C\}$):** All three remaining factors mention $R$: $f_R(R) = [0.80, 0.20]$, $f'_C(R) = [0.20, 0.60]$, and $f_D(R, D)$. Multiply $f_R \times f'_C$:
+     $$\psi(R) = [0.80 \times 0.20,\; 0.20 \times 0.60] = [0.16,\; 0.12] \quad \left(\text{notice } \sum_r \psi(r) = 0.28 = P(C=1)!\right)$$
+     Now multiply $\psi(R)$ by $f_D(R, D)$ and sum out $R$:
+     - For $D=0$: $0.16(0.90) + 0.12(0.30) = 0.144 + 0.036 = \mathbf{0.180}$
+     - For $D=1$: $0.16(0.10) + 0.12(0.70) = 0.016 + 0.084 = \mathbf{0.100}$
+  3. **Normalize:** $Z = 0.180 + 0.100 = 0.280 \implies P(D=1 \mid C=1) = \frac{0.100}{0.280} = \frac{5}{14} \approx \mathbf{0.357143}$, $P(D=0 \mid C=1) \approx \mathbf{0.642857}$.
+</Callout>
+
+### Moralization, Induced Treewidth &amp; Junction Trees (All-Marginals)
+To analyze VE cost before running arithmetic, form the **moral graph** $G^M$ (connect all co-parents of each node and drop arrowheads). Eliminating $H_j$ connects all its neighbors into a **clique** (introducing "fill-in" edges). The largest intermediate clique size minus $1$ under elimination order $\pi$ is the **induced width $w_\pi$**, and the **treewidth** $w = \min_\pi w_\pi$ bounds optimal exact inference at **$O(n \cdot d^{w+1})$**:
+- On **directed trees/chains** ($w = 1$): exact VE costs $O(n d^2)$. On **polytrees** with max in-degree $k$: moralization forms size-$(k+1)$ cliques so exact inference costs $O(n d^{k+1})$ (linear in input CPT storage).
+- Eliminating a high-fan-in hub first explodes intermediate factors ($w_\pi \gg w$); greedy **min-degree** or **min-fill** heuristics pick nodes creating the fewest fill-in edges.
+- To compute marginal posteriors for **every** node at once without running VE $N$ separate times, triangulate $G^M$ into maximal cliques arranged as a **Junction Tree (Clique Tree)** satisfying the **Running Intersection Property**. Two passes (**Sum-Product Belief Propagation**, where message $m_{j \to i}(x_i) = \sum_{x_j}\psi_j(x_j)\psi_{ij}(x_i,x_j)\prod_{k\in N(j)\setminus i}m_{k\to j}(x_j)$ passes along edges and **Max-Product** computes MPE assignments by swapping $\sum \to \max$) yield all exact marginals in $2\times$ single-VE time (on cyclic graphs, **Loopy BP** iterates iteratively as an effective heuristic!).
 
 <div class="not-prose my-5">
   <svg viewBox="0 0 720 170" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="Variable Elimination order pipeline shrinking intermediate factor size">
@@ -58,7 +71,7 @@ Eliminating variable $H_j$ creates a new factor spanning all neighbors of $H_j$ 
     <rect x="210" y="28" width="165" height="114" rx="10" class="fill-indigo-50 dark:fill-indigo-950/40 stroke-indigo-500 dark:stroke-indigo-700" stroke-width="1.5" />
     <text x="292" y="54" text-anchor="middle" class="fill-indigo-900 dark:fill-indigo-200 text-[12px] font-bold">2. Join Mentioning H</text>
     <text x="292" y="78" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[11px] font-mono">prod f_i(Scope_i)</text>
-    <text x="292" y="98" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[11px]">Pick min-degree H</text>
+    <text x="292" y="98" text-anchor="middle" class="fill-slate-600 dark:fill-slate-400 text-[11px]">Pick min-fill H</text>
 
     <path d="M 381 85 L 409 85" class="stroke-indigo-700 dark:stroke-indigo-400" stroke-width="2" marker-end="url(#arrow-w9)" />
 
@@ -78,42 +91,72 @@ Eliminating variable $H_j$ creates a new factor spanning all neighbors of $H_j$ 
 
 ---
 
-## 2. Approximate Inference: Sampling &amp; MCMC
+## 2. Approximate Inference: Monte Carlo, Importance &amp; MCMC
 
-When dense service meshes yield large treewidth ($w \ge 25$), exact VE blows out RAM. Approximate algorithms estimate $P(Q \mid E=e)$ via Monte Carlo samples:
+Computing exact marginals in general Bayesian Networks is **$\#\text{P}$-hard**, full-assignment **MPE** ($\arg\max_H P(H \mid e)$) is **$\text{NP}$-complete**, and **Marginal MAP** ($\arg\max_Q \sum_H P(Q, H \mid e)$) is **$\text{NP}^{\text{PP}}$-complete** (so dense meshes with $w \ge 25$ blow out RAM under exact VE). Approximate inference trades exactness for bounded time/memory via sampling:
 
-| Method | Mechanism | Strength / Failure Mode |
+| Method | Proposal &amp; Estimator | Failure Mode / Convergence Guarantee |
 | :--- | :--- | :--- |
-| **Prior Sampling** | Sample topologically from $P(X_i \mid \text{pa}(X_i))$ | Unbiased for $P(X)$, cannot condition on evidence alone |
-| **Rejection Sampling** | Sample from prior, discard samples mismatching $E=e$ | **Collapses on rare incidents** ($P(e)=10^{-5} \implies 99.999\%$ wasted!) |
-| **Likelihood Weighting** | Clamp $E=e$, sample $H$, weight $w = \prod_j P(e_j \mid \text{pa}(e_j))$ | Consistent (asymptotically unbiased; $Q_{\text{LW}}(h)w(h) = P(h, e)$ is unbiased for the joint); suffers **weight collapse** on downstream evidence |
-| **Gibbs Sampling (MCMC)** | Start with state matching $E=e$; iteratively resample hidden $X_i \sim P(X_i \mid \text{MB}(X_i))$ | Handles downstream evidence cleanly; requires **burn-in** &amp; mixing checks |
+| **Prior Sampling** | Topological sample $x_i \sim P(X_i \mid \text{pa}(X_i))$; no weights | Unbiased for $P(X)$, cannot condition on rare evidence |
+| **Rejection Sampling** | Sample from prior, discard states where $X_E \neq e$ | Accepted rate equals $P(E=e)$ — **$99.999\%$ compute wasted** on $10^{-5}$ black-swan outages |
+| **Likelihood Weighting (LW)** | Clamp $E=e$, sample hidden $H_i \sim P(H_i \mid \text{pa}(H_i))$, weight $w = \prod_j P(e_j \mid \text{pa}(e_j))$ | Consistent ($\mathbb{E}_{Q_{\text{LW}}}[w(h)\mathbf{1}_h] = P(h, e)$); suffers **effective sample size weight collapse** under downstream evidence |
+| **Metropolis-Hastings (MCMC)** | Propose $x' \sim q(x' \mid x)$, accept with probability $\alpha(x \to x')$ | Requires burn-in &amp; autocorrelation checks; works cleanly with downstream evidence and continuous/discrete spaces |
+| **Gibbs Sampling** | Resample one $X_i \sim P(X_i \mid \text{MB}(X_i))$ at a time | Special MH case with $\alpha \equiv 1$; **breaks ergodicity** if $0/1$ deterministic rules disconnect state space |
 
-### Exact Gibbs Step &amp; MCMC Ergonomics
-Each single-variable Gibbs sweep samples from the local **Markov Blanket** factorized strictly over $X_i$ and its children:
+### Metropolis-Hastings Detailed Balance &amp; Gibbs as $\alpha \equiv 1$
+To ensure stationary distribution $\pi(x) = P(H=x \mid e)$ without knowing partition function $Z = P(e)$, **Metropolis-Hastings** proposes $x' \sim q(x' \mid x)$ and accepts with probability:
 
 $$
-P\big(X_i \mid \text{MB}(X_i)\big) = \alpha \, P\big(X_i \mid \text{Pa}(X_i)\big) \prod_{Y_j \in \text{Ch}(X_i)} P\big(Y_j \mid \text{Pa}(Y_j)\big)
+\alpha(x \to x') = \min\!\left(1,\; \frac{\tilde{\pi}(x')\, q(x \mid x')}{\tilde{\pi}(x)\, q(x' \mid x)}\right)
 $$
 
-This transition kernel satisfies **detailed balance** with stationary distribution $P(H \mid E=e)$, provided the Markov chain is **ergodic** (irreducible and aperiodic). Beware: hard deterministic constraints ($0/1$ CPT entries in failover logic) can break irreducibility and trap chains inside disconnected regions unless mixed with block Gibbs or simulated tempering; always discard an initial **burn-in** prefix and monitor chain autocorrelation.
+Notice unknown $Z$ cancels in $\pi(x')/\pi(x) = \tilde{\pi}(x')/\tilde{\pi}(x)$! For $x \neq x'$, transition probability is $T(x \to x') = q(x' \mid x)\alpha(x \to x')$, giving **Detailed Balance** $\pi(x)T(x \to x') = \pi(x')T(x' \to x)$ immediately:
+$$\pi(x) q(x' \mid x) \min\!\left(1, \frac{\pi(x') q(x \mid x')}{\pi(x) q(x' \mid x)}\right) = \min\!\big(\pi(x) q(x' \mid x),\; \pi(x') q(x \mid x')\big)$$
+which is symmetric in $x$ and $x'$! Summing over $x$ proves stationarity ($\sum_x \pi(x) T(x \to x') = \pi(x')$).
+
+Setting the single-coordinate proposal equal to its exact conditional posterior over its Markov Blanket, $q(x'_i \mid x) = \pi(x'_i \mid x_{-i}) = P(X_i = x'_i \mid \text{MB}(X_i))$, reduces the MH ratio identically to:
+
+$$
+\frac{\pi(x'_i, x_{-i})\,\pi(x_i \mid x_{-i})}{\pi(x_i, x_{-i})\,\pi(x'_i \mid x_{-i})} = \frac{\pi(x'_i \mid x_{-i})\pi(x_{-i})\,\pi(x_i \mid x_{-i})}{\pi(x_i \mid x_{-i})\pi(x_{-i})\,\pi(x'_i \mid x_{-i})} = 1 \implies \alpha \equiv 1.0
+$$
+
+**Gibbs sampling never rejects proposals.** *(Asymmetric MH Worked Step:* If target $\pi(0)=0.2, \pi(1)=0.8$ and asymmetric proposal sets $q(1\mid 0)=0.6, q(0\mid 1)=0.3$, proposing $1 \to 0$ accepts with $\alpha = \min(1, \frac{0.2 \cdot 0.6}{0.8 \cdot 0.3}) = \min(1, 0.50) = \mathbf{0.50}$.)* Production MCMC diagnostics: discard an initial **burn-in** window, run multiple overdispersed chains to verify **Gelman-Rubin $\hat{R} \le 1.01$**, and track **Effective Sample Size** $\text{ESS} = N / \big(1 + 2\sum_{k=1}^\infty \rho_k\big)$; for continuous high-dimensional models where random-walk MH mixes slowly, **Hamiltonian Monte Carlo (HMC / NUTS)** uses log-posterior gradients $\nabla_z \ln\tilde{\pi}(z)$ via leapfrog integration to traverse contours in linear rather than diffusive steps!
 
 ---
 
-## 3. Systems Engineering Translation
+## 3. Variational Inference (VI), ELBO &amp; Deep Latent Models
 
-| Inference Method | Microservice RCA Analog |
+When datasets contain millions of high-dimensional inputs ($x$ images or audio tokens), even MCMC converges too slowly per datapoint. **Variational Inference** turns intractable posterior inference into gradient **optimization**: pick a tractable parametric family $q_\phi(z \mid x)$ and minimize Kullback-Leibler divergence $D_{\text{KL}}\big(q_\phi(z \mid x) \,\|\, p_\theta(z \mid x)\big)$.
+
+<Callout type="proof" title="Derivation: Evidence Lower Bound (ELBO) Identity">
+  Start from log marginal likelihood $\ln p_\theta(x)$ multiplied by $1 = \int q_\phi(z \mid x)\,dz$ and apply $p_\theta(z \mid x) = \frac{p_\theta(x, z)}{p_\theta(x)}$:
+  $$\ln p_\theta(x) = \mathbb{E}_{q_\phi(z|x)}\!\left[\ln \frac{p_\theta(x, z)}{q_\phi(z \mid x)} \cdot \frac{q_\phi(z \mid x)}{p_\theta(z \mid x)}\right] = \underbrace{\mathbb{E}_{q_\phi(z|x)}[\ln p_\theta(x \mid z)] - D_{\text{KL}}\big(q_\phi(z \mid x) \,\|\, p(z)\big)}_{\text{ELBO}(\theta, \phi)} + \underbrace{D_{\text{KL}}\big(q_\phi(z \mid x) \,\|\, p_\theta(z \mid x)\big)}_{\ge\, 0}$$
+  Because KL divergence is always non-negative, maximizing $\text{ELBO}$ simultaneously maximizes $\ln p_\theta(x)$ and pushes $q_\phi(z \mid x)$ toward $p_\theta(z \mid x)$! Notice the direction $D_{\text{KL}}(q \| p)$ makes standard VI **mode-seeking** (zero-forcing under-dispersed posterior tails compared to moment-matching **Forward KL** $D_{\text{KL}}(p \| q)$). In discrete models, factorized **Mean-Field** $q(z) = \prod_i q_i(z_i)$ yields closed-form **CAVI** updates ($\ln q^*_i(z_i) = \mathbb{E}_{q_{-i}}[\ln p(x, z)] + c$).
+</Callout>
+
+For neural encoder-decoder graphical models (**Variational Autoencoders / VAEs**, explored further in [Hugging Face Computer Vision: Variational Autoencoders](https://huggingface.co/learn/computer-vision-course/unit5/generative-models/variational_autoencoders)), setting $q_\phi(z \mid x) = \mathcal{N}(\mu_\phi(x), \operatorname{diag}(\sigma_\phi^2(x)))$ and prior $p(z) = \mathcal{N}(0, I)$ yields an analytical KL regularizer and differentiable sampling via the **Reparameterization Trick**:
+$$z = \mu_\phi(x) + \sigma_\phi(x) \odot \varepsilon,\quad \varepsilon \sim \mathcal{N}(0, I)$$
+$$D_{\text{KL}}(q_\phi(z \mid x) \,\|\, p(z)) = \frac{1}{2}\sum_{j=1}^d \big(\mu_j^2 + \sigma_j^2 - 1 - \ln \sigma_j^2\big)$$
+For $d=1$ with $\mu=1.0, \sigma=0.5$ ($\sigma^2=0.25$) and $\mathbb{E}_q[\ln p_\theta(x \mid z)] = -0.40$: $D_{\text{KL}} = 0.5(1.0 + 0.25 - 1.0 - \ln 0.25) = \mathbf{0.818147}$ nats and $\text{ELBO} = -0.40 - 0.818147 = \mathbf{-1.218147}$.
+
+---
+
+## 4. Systems Engineering Translation
+
+| Inference Concept | Microservice RCA &amp; ML Engineering Analog |
 | :--- | :--- |
-| Evidence restriction | Clamping confirmed Prometheus telemetry before graph solving |
-| Variable Elimination (min-degree) | Fast exact root-cause triage on tree/low-treewidth dependency DAGs |
-| Rejection vs. Likelihood Weighting | Why sampling priors fails for rare 99.99% SLA black-swan incidents |
-| Gibbs Sampling over $\text{MB}(X_i)$ | Scalable approximate inference across dense 100-service meshes |
+| Evidence restriction &amp; barren pruning | Clamping confirmed Prometheus telemetry and ignoring unqueried leaf alerts before solving |
+| Variable Elimination / Junction Tree | Fast exact root-cause probabilities across tree/low-treewidth microservice dependency graphs |
+| Rejection vs. Likelihood Weighting | Why prior Monte Carlo collapses for rare 99.99% SLA incidents ($P(e)=10^{-5}$) |
+| Gibbs / Metropolis-Hastings ($\text{ESS}, \hat{R}$) | Scalable approximate inference on dense 100-service meshes with convergence health checks |
+| Variational Inference / ELBO | Amortized neural encoders (VAEs, topic models) replacing slow per-query MCMC with backprop |
 
 ---
 
-## 4. Reference Python: General Factor Join &amp; Variable Elimination
+## 5. Reference Python: Exact Variable Elimination &amp; Gaussian ELBO Check
 
 ```python
+import math
 from itertools import product
 from typing import Dict, List, Tuple
 
@@ -157,12 +200,29 @@ def multiply_factors(f1: Factor, f2: Factor) -> Factor:
 def variable_elimination(
     factors: List[Factor], query_var: str, evidence: Dict[str, int], elim_order: List[str]
 ) -> Dict[int, float]:
-    if query_var in evidence and len(evidence) == 1:
-        v = evidence[query_var]
-        return {0: 1.0 if v == 0 else 0.0, 1: 1.0 if v == 1 else 0.0}
     active = [f for f in factors]
     for ev, val in evidence.items():
         active = [f.restrict(ev, val) for f in active]
+    if query_var in evidence:
+        for h in elim_order:
+            if h in evidence:
+                continue
+            rel = [f for f in active if h in f.vars]
+            if rel:
+                active = [f for f in active if h not in f.vars]
+                joined = rel[0]
+                for other in rel[1:]:
+                    joined = multiply_factors(joined, other)
+                active.append(joined.sum_out(h))
+        res_ev = active[0]
+        for other in active[1:]:
+            res_ev = multiply_factors(res_ev, other)
+        for v in list(res_ev.vars):
+            res_ev = res_ev.sum_out(v)
+        if res_ev.table.get((), 0.0) <= 0.0:
+            raise ValueError("Evidence has zero joint probability.")
+        v = evidence[query_var]
+        return {0: 1.0 if v == 0 else 0.0, 1: 1.0 if v == 1 else 0.0}
     for h in elim_order:
         if h == query_var or h in evidence:
             continue
@@ -188,49 +248,88 @@ def variable_elimination(
     if z <= 0.0:
         raise ValueError("Evidence has zero joint probability.")
     return {0: res.table[(0,)] / z, 1: res.table[(1,)] / z}
+
+def gaussian_kl_diag(mu: List[float], sigma: List[float]) -> float:
+    """Closed-form KL(N(mu, diag(sigma^2)) || N(0, I)) in nats."""
+    return 0.5 * sum(m * m + s * s - 1.0 - math.log(s * s) for m, s in zip(mu, sigma))
+
+if __name__ == "__main__":
+    f_r = Factor(("R",), {(0,): 0.8, (1,): 0.2})
+    f_d = Factor(("R", "D"), {(0, 0): 0.9, (0, 1): 0.1, (1, 0): 0.3, (1, 1): 0.7})
+    f_c = Factor(("R", "C"), {(0, 0): 0.8, (0, 1): 0.2, (1, 0): 0.4, (1, 1): 0.6})
+    f_a = Factor(("D", "A"), {(0, 0): 0.95, (0, 1): 0.05, (1, 0): 0.1, (1, 1): 0.9})
+    post = variable_elimination([f_r, f_d, f_c, f_a], "D", {"C": 1}, ["A", "R"])
+    assert abs(post[1] - 5.0 / 14.0) < 1e-12
+    assert abs(gaussian_kl_diag([1.0], [0.5]) - 0.8181471805599453) < 1e-12
 ```
 
-<Callout type="failure-mode" title="Production Failure Mode: Likelihood Weighting Weight Collapse">
-  In a deep microservice DAG (`RootCause -> ServiceA -> ... -> PagerAlert`), Likelihood Weighting samples `RootCause` from its *unconditional* low prior (say $P(\text{RootCause}=1)=0.001$) even when `PagerAlert=True` is observed downstream! Consequently, 999 out of 1,000 samples get tiny weights while 1 sample dominates the entire posterior estimate (**effective sample size collapse**). Use exact Variable Elimination whenever treewidth allows, or Gibbs/MCMC sampling when conditioning heavily on downstream symptoms.
+<Callout type="failure-mode" title="Production Failure Mode: Likelihood Weighting Weight Collapse &amp; Ergodicity Traps">
+  In deep microservice DAGs (`RootCause -> ServiceA -> ... -> PagerAlert`), Likelihood Weighting samples `RootCause` blindly from its low prior (say $P(\text{RootCause}=1)=0.001$) even when downstream `PagerAlert=True` is observed—causing 999 of 1,000 samples to contribute negligible weight while one lucky trajectory dictates the entire posterior (**effective sample size collapse**). Meanwhile, naive single-variable Gibbs sampling gets trapped in isolated islands whenever CPTs encode hard deterministic rules ($0/1$ failover switches). Verify chain $\hat{R}$ / ESS, use block Gibbs / exact VE where treewidth allows, or apply variational approximations for massive continuous models.
 </Callout>
 
-## 5. Free Reference Resources
+## 6. Free Reference Resources
 
 - **UC Berkeley CS 188 — Lectures 18 &amp; 19: Variable Elimination &amp; Sampling:** [inst.eecs.berkeley.edu/~cs188](https://inst.eecs.berkeley.edu/~cs188/)
-- **Stanford CS228 — Exact &amp; Approximate Inference Notes:** [ermongroup.github.io/cs228-notes](https://ermongroup.github.io/cs228-notes/)
+- **Stanford CS228 — Exact &amp; Variational Inference Notes:** [ermongroup.github.io/cs228-notes](https://ermongroup.github.io/cs228-notes/)
+- **Hugging Face Computer Vision Course — Variational Autoencoders &amp; ELBO:** [huggingface.co/learn/computer-vision-course/unit5/generative-models/variational_autoencoders](https://huggingface.co/learn/computer-vision-course/unit5/generative-models/variational_autoencoders)
 
 <QuickCheck
   quizId="w9"
   questions={[
     {
-      prompt: String.raw`In exact Variable Elimination, what determines the worst-case time and memory complexity?`,
+      prompt: String.raw`In exact Variable Elimination, what structural parameter governs worst-case time and RAM complexity?`,
       options: [
-        String.raw`Total number of nodes \(N\) squared, regardless of topology.`,
-        String.raw`The induced treewidth \(w\) (largest intermediate factor minus 1), scaling \(O(n \cdot d^{w+1})\).`,
-        String.raw`Always \(O(2^N)\) even on simple chains.`,
+        String.raw`Total vertex count \(N^2\), regardless of connectivity.`,
+        String.raw`The induced treewidth \(w\) (largest intermediate factor arity minus 1), scaling \(O(n \cdot d^{w+1})\).`,
+        String.raw`Always \(O(d^N)\) even on directed trees.`,
+        String.raw`Number of evidence variables clamped at the root.`,
       ],
       answer: 1,
-      explanation: String.raw`Eliminating hubs prematurely inflates factor scopes; good elimination orderings keep intermediate factor arity bounded by \(w+1\).`,
+      explanation: String.raw`Eliminating high-degree hubs early creates large clique factors; min-fill orderings keep intermediate factor arity close to minimal treewidth \(w+1\).`,
     },
     {
-      prompt: String.raw`Why does Rejection Sampling fail catastrophically when diagnosing a rare outage whose marginal probability is \(P(e) = 10^{-4}\)?`,
+      prompt: String.raw`Why does Rejection Sampling fail on a rare production incident with marginal probability \(P(e) = 10^{-4}\)?`,
       options: [
-        String.raw`It accepts only \(\approx 0.01\%\) of generated samples, wasting \(99.99\%\) of compute before obtaining decent posterior precision.`,
-        String.raw`Rejection sampling produces biased estimates as \(N \to \infty\).`,
-        String.raw`It cannot sample root nodes.`,
+        String.raw`Rejection sampling is asymptotically biased as sample count \(N \to \infty\).`,
+        String.raw`It cannot draw samples from leaf variables.`,
+        String.raw`It requires inverting an exponential Hessian matrix.`,
+        String.raw`Only about \(0.01\%\) of forward samples match \(E = e\), wasting \(99.99\%\) of compute.`,
+      ],
+      answer: 3,
+      explanation: String.raw`Rejection sampling is unbiased, but acceptance rate equals \(P(E=e)\), shrinking throughput proportionally on rare failures.`,
+    },
+    {
+      prompt: String.raw`Why does standard single-site Gibbs Sampling ALWAYS accept its proposed transition (\(\alpha \equiv 1\)) under Metropolis-Hastings?`,
+      options: [
+        String.raw`Because proposing \(X_i' \sim P(X_i' \mid \text{MB}(X_i))\) causes the target posterior and proposal ratios in the MH acceptance fraction to cancel identically to \(1.0\).`,
+        String.raw`Because Gibbs sets all weights to \(0\) when evidence mismatches.`,
+        String.raw`Because Gibbs bypasses detailed balance completely.`,
+        String.raw`Because Markov Blankets are always treewidth 1.`,
       ],
       answer: 0,
-      explanation: String.raw`Rejection sampling is asymptotically unbiased, but its effective throughput shrinks linearly with \(P(E=e)\).`,
+      explanation: String.raw`Substituting \(q(x'_i \mid x) = \pi(x'_i \mid x_{-i})\) cancels \(\pi(x'_i, x_{-i}) / \pi(x_i, x_{-i})\) inside the Metropolis-Hastings ratio, giving acceptance probability \(1\).`,
     },
     {
-      prompt: String.raw`How does Gibbs Sampling generate each next sample for a hidden node \(X_i\)?`,
+      prompt: String.raw`When inferring \(P(D \mid C=1)\) in \(R \to D \to A\) and \(R \to C\), why can Variable Elimination discard factor \(P(A \mid D)\) immediately before multiplying?`,
       options: [
-        String.raw`By sampling from \(X_i\)'s unconditional prior \(P(X_i)\).`,
-        String.raw`By sampling \(X_i \sim P(X_i \mid \text{MB}(X_i))\) conditioned on current values of its Markov Blanket.`,
-        String.raw`By resetting all evidence variables randomly.`,
+        String.raw`Because \(A\) is observed downstream.`,
+        String.raw`Because \(A\) is a barren unobserved leaf whose sum over all states \(\sum_a P(a \mid D) \equiv 1\) contributes nothing to \(P(D \mid C=1)\).`,
+        String.raw`Because \(D\) d-separates \(R\) from \(C\).`,
+        String.raw`Because Likelihood Weighting only multiplies root nodes.`,
       ],
       answer: 1,
-      explanation: String.raw`Conditioning on \(\text{MB}(X_i)\) satisfies detailed balance with stationary distribution \(P(H \mid E=e)\).`,
+      explanation: String.raw`Any unobserved leaf node not in the query or ancestor set sums out to identically \(1.0\) and can be pruned safely before any factor products.`,
+    },
+    {
+      prompt: String.raw`What exact gap separates the Variational Inference \(\text{ELBO}(\theta, \phi)\) from true log marginal likelihood \(\ln p_\theta(x)\)?`,
+      options: [
+        String.raw`The entropy \(H(q_\phi)\).`,
+        String.raw`Zero whenever mean-field independence holds.`,
+        String.raw`The exact KL divergence \(D_{\text{KL}}(q_\phi(z \mid x) \,\|\, p_\theta(z \mid x)) \ge 0\).`,
+        String.raw`The partition constant \(\ln Z^2\).`,
+      ],
+      answer: 2,
+      explanation: String.raw`Since \(\ln p_\theta(x) = \text{ELBO} + D_{\text{KL}}(q_\phi(z \mid x) \,\|\, p_\theta(z \mid x))\), maximizing the ELBO pushes \(q_\phi\) toward the exact posterior while tightly lower-bounding evidence.`,
     },
   ]}
 />

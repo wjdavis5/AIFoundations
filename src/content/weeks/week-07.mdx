@@ -3,16 +3,16 @@ id: "w7"
 week: 7
 module: 2
 moduleLabel: "Module 2 · MDPs & RL"
-title: "Approximate RL, Games & Midterm"
+title: "Approximate RL, PPO, Games & Midterm"
 aima: "Ch. 22.4–22.5 (p. 803), Ch. 18.1–18.2 & 18.4 (p. 599)"
-analogy: "Continuous telemetry control loops, oscillation stability, and congestion/bidding games."
+analogy: "Continuous telemetry control loops, PPO policy trust regions, and congestion/bidding games."
 deliverable: "Problem Set 2 · Midterm Assessment"
 status: "Complete B.S. Lecture"
 objectives:
-  - "Scale RL from lookup tables to linear value approximation and Deep Q-Networks (DQN)."
-  - "Diagnose the Deadly Triad and explain how experience replay, target networks, and Double DQN restore stability."
-  - "Derive the REINFORCE Policy Gradient theorem with variance-reducing baselines."
-  - "Analyze Multi-Agent Game Theory (Nash equilibrium, Price of Anarchy, VCG/second-price auctions) for shared infrastructure."
+  - "Diagnose the Deadly Triad and stabilize deep value networks via Replay Buffers, Fixed Target Networks, Double/Dueling DQN, and PER."
+  - "Prove Policy Gradient Theorem with baselines, derive A2C + GAE(lambda), and tabulate all 6 cases of PPO clipped surrogate gradients."
+  - "Debug Deep RL runs using CleanRL diagnostics (approx_kl, clipfrac, explained_variance, entropy) and connect Offline RL / Decision Transformers."
+  - "Solve normal-form/mixed Nash equilibria, compute Price of Anarchy, analyze MARL CTDE/self-play, and prove Vickrey/VCG Clarke Pivot truthfulness."
 ---
 
 import Callout from '../../components/Callout.astro';
@@ -22,18 +22,19 @@ import QuickCheck from '../../components/QuickCheck.astro';
   **Master:** AIMA 4th US Ed. **Ch. 22.4–22.5** (Generalization / Function Approximation &amp; Policy Search, pp. 803–812). **Selected Reading:** **Ch. 18.1–18.2 &amp; 18.4** (Multi-Agent Decisions, Game Theory &amp; Mechanism Design, pp. 599–625, 632+).
 </Callout>
 
-## 1. Function Approximation &amp; The Deadly Triad
+## 1. Deep Value Approximation &amp; The Deadly Triad (Ch. 22.4)
 
-Real systems observe continuous state vectors (CPU %, queue latency, error rate, active nodes) where exact lookup tables fail completely. Parameterizing $Q_\theta(s, a) = \theta^\top \phi(s, a)$ (or a deep network $Q_\theta$) generalizes across unseen states using semi-gradient TD updates:
+Continuous infrastructure telemetry precludes tabular $Q(s, a)$ dictionaries. Parameterizing $Q_\theta(s, a)$ takes semi-gradient TD steps (with terminal indicator $d_t \in \{0, 1\}$ cutting bootstrap at terminal states):
 
 $$
-\theta \leftarrow \theta + \alpha \Big[r + \gamma \max_{a'} Q_{\theta^-}(s', a') - Q_\theta(s, a)\Big]\nabla_\theta Q_\theta(s, a)
+\theta \leftarrow \theta + \alpha \Big[r + \gamma (1 - d_t)\max_{a'} Q_{\theta^-}(s', a') - Q_\theta(s, a)\Big]\nabla_\theta Q_\theta(s, a)
 $$
 
-### The Deadly Triad, DQN &amp; Double DQN Stabilization
-Combining **(1) Function Approximation**, **(2) Bootstrapping**, and **(3) Off-Policy updates** breaks contraction guarantees under Bellman projections—classic counterexamples (Baird's Star) diverge to infinity. Deep Q-Networks (**DQN**) stabilize regression onto temporal-difference targets by minimizing $L(\theta) = \mathbb{E}\big[(y_t - Q_\theta(s, a))^2\big]$ using two mechanisms:
-1. **Experience Replay Buffer:** Samples randomized mini-batches from past transitions, breaking temporal correlation across consecutive seconds of telemetry.
-2. **Frozen Target Network ($\theta^-$) &amp; Double DQN:** Holds target weights $\theta^-$ fixed across $C$ updates (or Polyak averaging $\theta^- \leftarrow \tau\theta + (1-\tau)\theta^-$) to stop chasing a moving target; **Double DQN** further eliminates overestimation bias by decoupling action selection and evaluation: $y_t^{\text{DDQN}} = r + \gamma Q_{\theta^-}\big(s', \arg\max_{a'} Q_\theta(s', a')\big)$.
+**Sutton's Deadly Triad:** Combining **(1) Function Approximation**, **(2) Bootstrapping**, and **(3) Off-Policy updates** breaks convergence—the projected Bellman operator $\Pi T^\pi$ contracts under on-policy stationary measure $D_\pi$, NOT under off-policy behavior distribution $D_\mu$ (*Baird's Star* diverges to $\infty$!). **DQN** ([HF Deep RL Unit 3](https://huggingface.co/learn/deep-rl-course/unit3/deep-q-algorithm)) stabilizes training using:
+1. **Experience Replay Buffer:** Samples uniform or prioritized randomized batches from stored transitions, breaking temporal telemetry correlation.
+2. **Frozen Target Network ($\theta^-$):** Syncs target parameters slowly ($C$ steps or Polyak EMA $\theta^- \leftarrow \tau\theta + (1-\tau)\theta^-$).
+3. **Double DQN:** Decouples selection from evaluation: $y_t^{\text{DDQN}} = r + \gamma (1 - d_t) Q_{\theta^-}\big(s', \arg\max_{a'} Q_\theta(s', a')\big)$.
+4. **Dueling DQN &amp; Prioritized Replay (PER):** Subtracting mean advantage in $Q_\theta(s, a) = V_\theta(s) + \big(A_\theta(s, a) - \frac{1}{|A|}\sum_{a'} A_\theta(s, a')\big)$ enforces **identifiability** ($V+c, A-c$ invariance); PER samples priority $p_t \propto |\delta_t|^\alpha + \epsilon$ ($\alpha$ prioritizes surprise) corrected by importance weights $w_t = (N \cdot P(t))^{-\beta}$ ($\beta \to 1$ anneals off-policy bias).
 
 <div class="not-prose my-5">
   <svg viewBox="0 0 720 180" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="DQN architecture showing Replay Buffer breaking correlation and frozen target network theta-minus stabilizing Double DQN targets">
@@ -69,31 +70,48 @@ Combining **(1) Function Approximation**, **(2) Bootstrapping**, and **(3) Off-P
 
 ---
 
-## 2. Policy Gradients: REINFORCE &amp; Actor-Critic
+## 2. Policy Gradients: REINFORCE, A2C, GAE($\lambda$) &amp; PPO (Ch. 22.5)
 
-Instead of deriving discrete actions via $\arg\max_a Q_\theta$, policy-based methods directly parameterize a differentiable policy $\pi_\theta(a \mid s)$ (supporting continuous actions like *set target CPU limit* or *fractional canary weight*).
-
-Using trajectory probability $P_\theta(\tau) = P(s_0)\prod_{t=0}^T \pi_\theta(a_t \mid s_t) P(s_{t+1} \mid s_t, a_t)$, taking logs turns dynamics into $\theta$-independent constants: $\nabla_\theta \ln P_\theta(\tau) = \sum_{t=0}^T \nabla_\theta \ln \pi_\theta(a_t \mid s_t)$ — eliminating the unknown transition model $P(s' \mid s, a)$ completely! Weighting each step by discounted return-to-go $G_t = \sum_{k=t}^T \gamma^{k-t} R_{k+1}$ gives **REINFORCE** (note: strictly $\gamma^t$ weights time step $t$ for $\gamma \lt  1$, though undiscounted / steady-state optimization often drops $\gamma^t$ in favor of $\hat{A}_t$):
+Given $R(\tau) = \sum_{t=0}^T \gamma^t r_{t+1}$ and trajectory density $P_\theta(\tau) = P(s_0)\prod_{t=0}^T \pi_\theta(a_t \mid s_t) P(s_{t+1}\mid s_t,a_t)$, the **score-function identity** eliminates transition derivatives, and **causality** drops rewards strictly before time $t$ (reducing $R(\tau)$ to discounted future return-to-go $G_t = \sum_{k=t}^T \gamma^{k-t}r_{k+1}$; note continuing A2C/PPO commonly drops $\gamma^t$ weighting across time):
 
 $$
 \nabla_\theta J(\theta) = \mathbb{E}_{\tau \sim \pi_\theta}\!\left[\sum_{t=0}^T \gamma^t\,\nabla_\theta \ln \pi_\theta(a_t \mid s_t)\,\big(G_t - b(s_t)\big)\right]
 $$
 
-In **Advantage Actor-Critic (A2C/PPO intuition)**, a learned critic $V_\phi(s)$ estimates the 1-step TD advantage $\hat{A}_t = r_{t+1} + \gamma V_\phi(s_{t+1}) - V_\phi(s_t)$, updating actor $\theta$ with $\nabla_\theta \ln \pi_\theta(a_t\mid s_t)\,\hat{A}_t$ while training critic $\phi$ to minimize $\frac{1}{2}(r_{t+1} + \gamma V_\phi(s_{t+1}) - V_\phi(s_t))^2$.
-
 <Callout type="proof" title="Proof: State Baselines b(s) Preserve Zero Gradient Bias">
-  For any function $b(s)$ strictly independent of action $a$:
-  $$\mathbb{E}_{a \sim \pi_\theta(\cdot \mid s)}\big[\nabla_\theta \ln \pi_\theta(a \mid s)\, b(s)\big] = b(s)\sum_a \pi_\theta(a \mid s)\frac{\nabla_\theta \pi_\theta(a \mid s)}{\pi_\theta(a \mid s)} = b(s)\nabla_\theta \underbrace{\sum_a \pi_\theta(a \mid s)}_{=1} = 0$$
+  $$\mathbb{E}_{a \sim \pi_\theta(\cdot \mid s)}\big[\nabla_\theta \ln \pi_\theta(a \mid s)\, b(s)\big] = b(s)\sum_a \pi_\theta(a \mid s)\frac{\nabla_\theta \pi_\theta(a \mid s)}{\pi_\theta(a \mid s)} = b(s)\nabla_\theta \sum_a \pi_\theta(a \mid s) = 0$$
+</Callout>
+
+### A2C, GAE($\lambda$) &amp; Six-Case PPO Clipped Surrogate
+**Advantage Actor-Critic (A2C)** computes **GAE($\lambda$)** backwards in $O(T)$ ($\delta_t = r_t + \gamma(1-d_t)V_\phi(s_{t+1}) - V_\phi(s_t)$):
+
+$$
+\hat{A}_t^{\text{GAE}} = \sum_{l=0}^{\infty} (\gamma \lambda)^l \delta_{t+l} = \delta_t + \gamma\lambda(1-d_t)\hat{A}_{t+1}^{\text{GAE}}
+$$
+
+Notice boundary interpolation: $\lambda=0$ recovers low-variance/biased $\text{TD}(0)$ ($\delta_t$), while $\lambda=1$ recovers zero-bias/high-variance Monte Carlo advantage ($G_t - V(s_t)$)! *(Trace: $r=[1, 2], V=[0.5, 1.0, 1.5], \gamma=0.9, \lambda=0.95 \implies \delta_1=2.35, \delta_0=1.40 \implies \hat{A}_1=\mathbf{2.35}, \hat{A}_0=1.40+0.855(2.35)=\mathbf{3.40925}$.)*
+
+With importance ratio $r_t(\theta) = \pi_\theta(a_t\mid s_t)/\pi_{\theta_{\text{old}}}(a_t\mid s_t)$, **PPO** optimizes $L^{\text{CLIP}}(\theta) = \mathbb{E}_t[\min(r_t\hat{A}_t,\; \text{clip}(r_t, 1-\epsilon, 1+\epsilon)\hat{A}_t)]$, creating **exact 6 regime cases**:
+
+| Advantage Sign | $r_t \lt 1-\epsilon$ | $1-\epsilon \le r_t \le 1+\epsilon$ | $r_t \gt 1+\epsilon$ |
+| :--- | :--- | :--- | :--- |
+| **$\hat{A}_t \gt 0$ (Good)** | Active ($r_t\hat{A}_t$: boosts $\pi_\theta$ back into trust band) | Active ($r_t\hat{A}_t$: unclipped ascent) | **Clipped** ($(1+\epsilon)\hat{A}_t$, $\nabla_\theta=0$: stops over-shooting) |
+| **$\hat{A}_t \lt 0$ (Bad)** | **Clipped** ($(1-\epsilon)\hat{A}_t$, $\nabla_\theta=0$: limits overly large drops) | Active ($r_t\hat{A}_t$: unclipped push down) | Active ($r_t\hat{A}_t$: pulls bad probability back down) |
+
+<Callout type="systems" title="Production Deep RL Debugging Checklist (HF Deep RL Unit 8 / CleanRL)">
+  Track: (1) **`approx_kl`** $= \mathbb{E}[(r_t - 1) - \ln r_t]$ ($\gt 0.05$ signals destructive step size); (2) **`clipfrac`** (share hitting $[1-\epsilon, 1+\epsilon]$); (3) **`explained_variance`** $= 1 - \text{Var}(G_t - V_\phi)/\text{Var}(G_t)$ ($\le 0$ means failed critic); (4) **`entropy`** (drop to 0 warns of collapse). When simulator rollouts are unsafe, **Offline RL / Decision Transformers** ([HF Deep RL Bonus 3](https://huggingface.co/learn/deep-rl-course/unitbonus3/decision-transformers)) condition autoregressive Transformers on Return-to-Go directly from logs.
 </Callout>
 
 ---
 
-## 3. Multi-Agent Game Theory &amp; Mechanism Design (Ch. 18)
+## 3. Multi-Agent RL, Game Theory &amp; Mechanism Design (Ch. 18)
 
-When multiple autoscalers, microservices, or tenants share bandwidth/spot instances, each agent's utility $u_i(s_i, s_{-i})$ depends on peer choices:
-- **Nash Equilibrium:** A joint strategy profile $(s_1^*, \dots, s_k^*)$ (pure or randomized mixed strategy, guaranteed to exist in finite games by Nash's theorem) where no agent gains by unilaterally deviating: $u_i(s_i^*, s_{-i}^*) \ge u_i(s_i, s_{-i}^*)\ \forall i, s_i$.
-- **Retry Storms &amp; Price of Anarchy (PoA):** Even when cooperative backoff minimizes global latency (`(-2, -2)`, total cost $4$), greedy retry spam dominates (`-1 > -2` when peer backs off, `-4 > -5` when peer spams), locking in Pareto-inferior Nash equilibrium **(Spam, Spam)** = `(-4, -4)` with $\text{PoA} = \frac{\max_{s \in \text{NE}} \text{Cost}(s)}{\min_s \text{Cost}(s)} = \frac{8}{4} = 2.0$.
-- **Mechanism Design (Vickrey Auction &amp; VCG):** In a second-price sealed-bid auction with true GPU-quota valuation $v_i$, bidding $b_i = v_i$ is a **weakly dominant strategy**: letting $B_{-i} = \max_{j \neq i} b_j$, overbidding ($b_i \gt  v_i$) only changes the outcome when $v_i \lt  B_{-i} \lt  b_i$, winning at price $B_{-i} \gt  v_i$ (**strict loss**); underbidding ($b_i \lt  v_i$) only loses when $b_i \lt  B_{-i} \lt  v_i$, forfeiting positive surplus $v_i - B_{-i}$. General **VCG** charges each winner the externality imposed on peers (**Clarke pivot rule**), generalizing truthful spot-instance allocation.
+- **Pure &amp; Mixed Nash Equilibrium ($u_i(s_i^*, s_{-i}^*) \ge u_i(s_i, s_{-i}^*)$):** Zero-sum Defender payoff matrix $\begin{bmatrix} 3 &amp; -1 \\ -1 &amp; 1 \end{bmatrix}$ (Defender chooses rows $E_1, E_2$ with prob $(p, 1-p)$; Attacker chooses columns). Choosing $(p, 1-p)$ so the **Attacker is indifferent across columns** equates expected payoffs of Column 1 and Column 2: $3p - (1-p) = -p + (1-p) \implies 4p - 1 = 1 - 2p \implies p^* = \mathbf{1/3}$ ($v^* = \mathbf{1/3}$; by symmetry Defender indifferent across rows gives Attacker mix $q^* = 1/3$).
+- **Retry Storms &amp; Price of Anarchy (PoA):** Consider symmetric retry matrix: `(Backoff, Backoff) = (-2, -2)` (total cost 4), `(Spam, Backoff) = (-1, -5)`, `(Backoff, Spam) = (-5, -1)`, `(Spam, Spam) = (-4, -4)`. Because `Spam` strictly dominates regardless of peer choice (`-1 > -2` and `-4 > -5`), unique Nash is Pareto-inferior **(Spam, Spam)** (`(-4, -4)`, total cost 8), giving $\text{PoA} = 8/4 = \mathbf{2.0}$.
+- **MARL Non-Stationarity &amp; CTDE:** Shifting peer policies violate single-agent Markov stationarity; **CTDE** (MA-POCA, [HF Deep RL Unit 7](https://huggingface.co/learn/deep-rl-course/unit7/hands-on)) uses global state during training critics while acting locally, paired with historical checkpoint self-play.
+- **Vickrey Auction &amp; VCG (Clarke Pivot):** In single-item 2nd-price bids, bidding true value $b_i = v_i$ is weakly dominant; **VCG** generalizes truthfulness across $k$ slots/items by charging winner $i$ the welfare externality inflicted on all other bidders:
+  $$t_i(b) = \max_{x \in X} \sum_{j \neq i} b_j(x) - \sum_{j \neq i} b_j(x^*)$$
+  *(Trace for 2 GPU quota slots: bids `[B1: $100, B2: $70, B3: $40]` $\implies x^*$ assigns slots to `B1, B2`. Without `B1`, others' optimal welfare is `B2+B3 = $110`, whereas under $x^*$ others earn `B2 = $70` $\implies t_1 = 110 - 70 = \mathbf{40}$ USD!)*
 
 ---
 
@@ -101,30 +119,30 @@ When multiple autoscalers, microservices, or tenants share bandwidth/spot instan
 
 | RL / Game Theory Concept | Production Systems Analog |
 | :--- | :--- |
-| Linear / Neural $Q_\theta(s, a)$ | Generalizing over continuous CPU/memory/p99 metric telemetry |
-| Experience replay + target net | Preventing feedback-loop weight explosions in adaptive controllers |
-| Policy gradient advantage $A(s, a)$ | Tuning continuous traffic split percentages without discretization |
-| Retry storm Nash equilibrium | Selfish client retries driving all tenants into worse collective latency |
+| Linear / Neural $Q_\theta(s, a)$ + PER | Generalizing over continuous CPU/memory/latency metrics cleanly |
+| GAE($\lambda$) + 6-Case PPO Clipping | Bounded policy trust regions preventing runaway autoscaler regressions |
+| `approx_kl` / `explained_variance` | Live controller health alarms catching critic failure or divergence |
+| Retry storm Nash &amp; CTDE / VCG | Backoff + jitter budgets, coordinated multi-cluster scaling &amp; fair GPU quota auctions |
 
 ---
 
-## 5. Reference Python: REINFORCE Policy Gradient Step (NumPy)
+## 5. Reference Python: REINFORCE, GAE($\lambda$) &amp; PPO Clipped Surrogate
 
 ```python
 import numpy as np
 
 def reinforce_step(
-    states: np.ndarray,           # (T, D)
-    actions: np.ndarray,          # (T,) integer action indices
-    returns: np.ndarray,          # (T,) discounted returns G_t
-    W: np.ndarray,                # (K, D) linear softmax policy weights
-    baseline: float | np.ndarray = 0.0,  # prior-episode mean or critic V(s_t)
+    states: np.ndarray,
+    actions: np.ndarray,
+    returns: np.ndarray,
+    W: np.ndarray,
+    baseline: float | np.ndarray = 0.0,
     gamma: float = 1.0,
     lr: float = 0.05,
 ) -> np.ndarray:
     """Single episodic REINFORCE update using an action-independent baseline."""
     advantages = returns - baseline
-    grad_W = np.zeros_like(W)
+    grad_W = np.zeros_like(W, dtype=np.float64)
     discount = 1.0
     for s, a, adv in zip(states, actions, advantages):
         logits = W @ s
@@ -132,59 +150,118 @@ def reinforce_step(
         probs = np.exp(logits) / np.sum(np.exp(logits))
         one_hot = np.zeros_like(probs)
         one_hot[a] = 1.0
-        # grad log pi(a|s) wrt logits is (one_hot - probs)
         grad_W += discount * np.outer(one_hot - probs, s) * adv
         discount *= gamma
     return W + lr * grad_W
+
+def compute_gae(
+    rewards: np.ndarray,
+    values: np.ndarray,
+    next_value: float,
+    dones: np.ndarray,
+    gamma: float = 0.99,
+    lam: float = 0.95,
+) -> np.ndarray:
+    """Backward O(T) GAE(lambda) advantage computation."""
+    T = len(rewards)
+    adv = np.zeros(T, dtype=np.float64)
+    gae = 0.0
+    for t in range(T - 1, -1, -1):
+        v_next = next_value if t == T - 1 else values[t + 1]
+        non_term = 1.0 - float(dones[t])
+        delta = rewards[t] + gamma * v_next * non_term - values[t]
+        gae = delta + gamma * lam * non_term * gae
+        adv[t] = gae
+    return adv
+
+def ppo_clipped_surrogate(ratios: np.ndarray, advantages: np.ndarray, clip_eps: float = 0.2) -> float:
+    """PPO clipped surrogate objective value (mean over batch)."""
+    unclipped = ratios * advantages
+    clipped = np.clip(ratios, 1.0 - clip_eps, 1.0 + clip_eps) * advantages
+    return float(np.mean(np.minimum(unclipped, clipped)))
+
+if __name__ == "__main__":
+    gae = compute_gae(np.array([1.0, 2.0]), np.array([0.5, 1.0]), 1.5, np.array([0, 0]), gamma=0.9, lam=0.95)
+    assert np.allclose(gae, [3.40925, 2.35])
+    # All 6 PPO cases check: active unclipped, corrective active, clipped zero-grad:
+    assert abs(ppo_clipped_surrogate(np.array([1.5]), np.array([2.0]), 0.2) - 2.4) < 1e-12   # A>0, r>1+eps -> clipped
+    assert abs(ppo_clipped_surrogate(np.array([0.5]), np.array([2.0]), 0.2) - 1.0) < 1e-12   # A>0, r<1-eps -> active (0.5*2)
+    assert abs(ppo_clipped_surrogate(np.array([1.5]), np.array([-2.0]), 0.2) - (-3.0)) < 1e-12 # A<0, r>1+eps -> active (1.5*-2)
+    assert abs(ppo_clipped_surrogate(np.array([0.5]), np.array([-2.0]), 0.2) - (-1.6)) < 1e-12 # A<0, r<1-eps -> clipped (0.8*-2)
 ```
 
 <Callout type="systems" title="Midterm Readiness Checklist (Modules 0–2 · Weeks 0–7)">
-  Before taking the timed 100-point [Midterm Exam](/AIFoundations/exams/), verify fluency in: (1) **log-sum-exp &amp; matrix conditioning** ($\kappa_2(X^\top X)$), (2) **A* consistency &amp; AC-3 $O(cd^3)$ proofs**, (3) **Alpha-Beta optimal leaf count &amp; Expectimax affine invariance**, (4) **Bellman contraction &amp; fixed-point solves ($V^* = T^* V^*$)**, (5) **Q-Learning vs. SARSA updates &amp; UCB1 exploration**, and (6) **Deadly Triad, REINFORCE baseline proof, and Nash Price of Anarchy**.
+  Before taking the timed 100-point [Midterm Exam](/AIFoundations/exams/), verify mastery of: (1) **log-sum-exp, Welford variance &amp; matrix conditioning** ($\kappa_2(X^\top X)$), (2) **A* consistency &amp; AC-3 $O(cd^3)$ proofs**, (3) **Alpha-Beta Knuth–Moore bounds &amp; Expectimax affine invariance**, (4) **Bellman contraction, VI error bounds &amp; closed-form $V^*=T^*V^*$**, (5) **SARSA vs. Q-Learning, Double Q-Learning &amp; UCB1/Thompson**, and (6) **Deadly Triad, REINFORCE baseline proof, GAE/PPO 6-case clipping, and Nash Price of Anarchy / VCG**.
 </Callout>
 
 <Callout type="failure-mode" title="Production Failure Mode: Reward Hacking &amp; Oscillatory Feedback Loops">
-  Optimizing a misspecified proxy metric causes **Goodhart's Law / reward hacking**: e.g., an autoscaler rewarded strictly on *p99 latency per request* might learn to reject/drop slow heavy requests or health-check failures early so the surviving requests look fast! Worse, deploying unstabilized off-policy updates in live loops induces delayed oscillation unless policy updates are clipped (TRPO/PPO trust-region style) and verified offline.
+  Optimizing an incomplete proxy causes **Goodhart's Law / reward hacking**: an autoscaler paid purely per fast request drops slow users! Meanwhile, unconstrained off-policy updates trigger catastrophic policy collapse unless clipped inside a trust region and gated via offline CI replays.
 </Callout>
 
 ## 6. Free Reference Resources
 
-- **UC Berkeley CS 188 — Lecture 14: Deep RL &amp; Approximate RL:** [inst.eecs.berkeley.edu/~cs188](https://inst.eecs.berkeley.edu/~cs188/)
+- **HF Deep RL Course — Unit 8: PPO &amp; CleanRL Implementation Guide:** [huggingface.co/learn/deep-rl-course/unit8/clipped-surrogate-objective](https://huggingface.co/learn/deep-rl-course/unit8/clipped-surrogate-objective)
 - **OpenAI Spinning Up — Intro to Policy Optimization:** [spinningup.openai.com/en/latest/spinningup/rl_intro3.html](https://spinningup.openai.com/en/latest/spinningup/rl_intro3.html)
-- **Sutton &amp; Barto (2nd Ed.) — Ch. 9–11 (Approximation &amp; Deadly Triad) &amp; Ch. 13 (Policy Gradients):** [incompleteideas.net/book/the-book-2nd.html](http://incompleteideas.net/book/the-book-2nd.html)
+- **Sutton &amp; Barto (2nd Ed.) — Ch. 9–11 (Deadly Triad) &amp; Ch. 13 (Policy Gradients):** [incompleteideas.net/book/the-book-2nd.html](http://incompleteideas.net/book/the-book-2nd.html)
 - **Tim Roughgarden — Algorithmic Game Theory Lectures:** [timroughgarden.org](https://timroughgarden.org/)
 
 <QuickCheck
   quizId="w7"
   questions={[
     {
-      prompt: String.raw`Which three ingredients form Sutton's "Deadly Triad" capable of causing value-function divergence?`,
+      prompt: String.raw`Which three ingredients form Sutton's "Deadly Triad" capable of breaking value-function contraction?`,
       options: [
-        String.raw`Monte Carlo returns, \(\gamma < 1\), and tabular state dictionaries`,
-        String.raw`Function approximation, bootstrapping (TD), and off-policy training`,
-        String.raw`Policy gradients, baselines, and replay buffers`,
+        String.raw`Tabular state dictionaries, greedy tie-breaking, and reward shaping`,
+        String.raw`Monte Carlo episode rollouts, Huber loss, and entropy regularization`,
+        String.raw`Function approximation, bootstrapping (TD), and off-policy training updates`,
+        String.raw`Policy gradients, state baselines, and zero-sum self-play`,
       ],
-      answer: 1,
-      explanation: String.raw`Combining generalization (function approximation), TD bootstrapping, and an off-policy target distribution breaks contraction guarantees.`,
+      answer: 2,
+      explanation: String.raw`The projected Bellman operator contracts under on-policy stationary weights, NOT when off-policy bootstrapping and function approximation interact.`,
     },
     {
-      prompt: String.raw`Why can we subtract a state-dependent baseline \(b(s_t)\) in REINFORCE without biasing \(\nabla_\theta J(\theta)\)?`,
+      prompt: String.raw`Why can REINFORCE subtract any action-independent state baseline \(b(s_t)\) without introducing gradient bias into \(\nabla_\theta J(\theta)\)?`,
       options: [
         String.raw`Because \(\mathbb{E}_{a \sim \pi_\theta}[\nabla_\theta \ln \pi_\theta(a \mid s)\, b(s)] = b(s)\nabla_\theta(1) = 0\).`,
-        String.raw`Because \(b(s_t)\) is added back during backpropagation.`,
-        String.raw`Because baselines are only used when \(\gamma = 0\).`,
+        String.raw`Because \(\nabla_\theta b(s_t)\) cancels out discounted rewards automatically.`,
+        String.raw`Because subtracting \(b(s_t)\) leaves TD errors unaltered.`,
+        String.raw`Only in deterministic environments with fixed initial state \(s_0\).`,
       ],
       answer: 0,
-      explanation: String.raw`The expectation of the score function \(\nabla_\theta \ln \pi_\theta(a \mid s)\) under \(\pi_\theta\) is identically zero, so any baseline independent of \(a\) leaves the expected gradient unchanged while cutting variance.`,
+      explanation: String.raw`The expectation of the policy score function is identically zero, letting \(b(s) \approx V(s)\) cut gradient variance with exact zero bias.`,
     },
     {
-      prompt: String.raw`In multi-agent network congestion, why do uncoordinated greedy retry loops degrade system throughput at Nash equilibrium?`,
+      prompt: String.raw`In multi-agent network congestion where (Backoff, Backoff) yields (-2, -2), off-diagonal (Spam, Backoff) yields (-1, -5), and (Spam, Spam) yields (-4, -4), why is (Spam, Spam) a Nash Equilibrium with PoA = 2.0?`,
       options: [
-        String.raw`Each client's individually rational retry reduces its own timeout risk locally, driving aggregate queue load into collapse (Price of Anarchy > 1).`,
-        String.raw`Nash equilibrium guarantees global Pareto optimality.`,
-        String.raw`Second-price auctions forbid retries.`,
+        String.raw`Because unilateral deviation from (Spam, Spam) worsens a client's cost from -4 down to -5, trapping peers at twice the optimal social cost.`,
+        String.raw`Because Nash Equilibrium guarantees minimum total latency across tenants.`,
+        String.raw`Because VCG auctions prohibit clients from retrying.`,
+        String.raw`Because mixed strategies assign zero probability to Spam.`,
       ],
       answer: 0,
-      explanation: String.raw`Selfish local best-responses ignore negative congestion externalities imposed on peers—solved operationally via exponential backoff + jitter and adaptive admission control.`,
+      explanation: String.raw`Spam dominates both Backoff (-1 > -2) and Spam (-4 > -5), causing self-interested equilibria to incur cost 8 vs. cooperative optimum 4.`,
+    },
+    {
+      prompt: String.raw`In PPO with clip parameter \(\epsilon = 0.2\), what happens when \(\hat{A}_t \gt 0\) and importance ratio reaches \(r_t(\theta) = 0.7 \lt 0.8\)?`,
+      options: [
+        String.raw`The sample is clipped to zero gradient to freeze probabilities at \(0.7\).`,
+        String.raw`Both branches invert sign into negative advantage descent.`,
+        String.raw`\(\min(r_t \hat{A}_t,\; 0.8\hat{A}_t)\) selects the unclipped \(r_t \hat{A}_t\) branch, keeping an active gradient pushing probability UP back toward the trust region.`,
+        String.raw`The clip ratio forces Critic \(V_\phi\) weights to reset.`,
+      ],
+      answer: 2,
+      explanation: String.raw`Clipped objectives only zero out gradients that try to push probabilities *past* the advantageous trust boundary (\(r_t \gt 1.2\) for \(\hat{A}_t \gt 0\)), while still rescuing corrective steps.`,
+    },
+    {
+      prompt: String.raw`Why do independent decentralized RL controllers often oscillate or fail to converge unless trained with CTDE (Centralized Training, Decentralized Execution)?`,
+      options: [
+        String.raw`Because decentralized actors cannot evaluate Softmax activation functions.`,
+        String.raw`Because simultaneously updating peer policies violates Markov transition stationarity from any single agent's local view; CTDE stabilizes critics with global state.`,
+        String.raw`Because CTDE forces every agent to copy identical parameter weights at inference time.`,
+        String.raw`Because decentralized environments forbid \(\gamma \lt 1\).`,
+      ],
+      answer: 1,
+      explanation: String.raw`Centralized critics observe all agents' global state/actions to stabilize counterfactual credit assignment during training while execution remains decentralized.`,
     },
   ]}
 />

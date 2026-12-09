@@ -51,10 +51,8 @@ def variable_elimination(
     elim_order: List[str],
 ) -> Dict[int, float]:
     if query_var in evidence:
-        # Check whether the remaining non-query evidence is possible when other evidence is provided
+        # Check whether the evidence assignment has strictly positive joint probability
         v = evidence[query_var]
-        if len(evidence) == 1:
-            return {0: 1.0 if v == 0 else 0.0, 1: 1.0 if v == 1 else 0.0}
         factors_ev: List[Factor] = []
         for vars_, table in cpts:
             f = Factor(vars_, dict(table))

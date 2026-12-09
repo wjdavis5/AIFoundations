@@ -9,60 +9,50 @@ analogy: "OPA/IAM verification, runbook RAG, least-privilege RBAC, and CI/CD eva
 deliverable: "Lab 5 Due · Lab 6 Released"
 status: "Complete B.S. Lecture"
 objectives:
-  - "Formulate logical entailment via CNF Resolution, DPLL/CDCL SAT solving, and First-Order Logic unification."
-  - "Apply SMT constraints (Z3 intuition) to verify IAM policies, firewall rules, and agent tool arguments deterministically."
-  - "Architect Hybrid RAG pipelines combining BM25 lexical search, dense vector embeddings, Reciprocal Rank Fusion (RRF), and reranking."
-  - "Build deterministic CI/CD eval suites and sandboxed tool-calling loops for infrastructure agents."
+  - "Formulate logical entailment via CNF Resolution, DPLL/CDCL (1-UIP) SAT solving, and First-Order Logic unification (with Occurs Check)."
+  - "Apply SMT verification and finite-state Constrained Decoding to enforce strict IAM, schema, and invariant gates."
+  - "Derive Hybrid RAG internals: Okapi BM25 + Lucene IDF, Dense + Cross-Encoder Reranking, RRF, Agentic RAG, and Recall@k / MRR / NDCG@k."
+  - "Architect ReAct 'Stop and Parse' & Code Agents over MCP (JSON-RPC 2.0) with OpenTelemetry spans and binomial-CI rollout evals."
 ---
 
 import Callout from '../../components/Callout.astro';
 import QuickCheck from '../../components/QuickCheck.astro';
 
 <Callout type="aima">
-  **Selected Reading:** AIMA 4th US Ed. **Ch. 7.1–7.6** (Propositional Logic, Resolution, DPLL/SAT, pp. 208–236), **Ch. 8.2 &amp; Ch. 9.2–9.5** (First-Order Logic, Unification &amp; Resolution, pp. 256–264, 282–308).
+  **Selected Reading:** AIMA 4th US Ed. **Ch. 7.1–7.6** (Propositional Logic, Resolution, DPLL/SAT, pp. 208–236), **Ch. 8.2 &amp; Ch. 9.2–9.5** (First-Order Logic, Skolemization, Unification &amp; Resolution, pp. 256–264, 282–308).
 </Callout>
 
 ## 1. Propositional SAT (DPLL/CDCL), FOL &amp; SMT Guards
 
-Pure neural generators are probabilistic token predictors—never trust an LLM's free-form judgment alone to enforce hard security invariants. **Formal Logic &amp; SMT** provide zero-hallucination verification gates:
+Pure neural transformers generate probable next tokens rather than truth-preserving proofs—never let an LLM's unconstrained natural-language verdict authorize production mutations. **Formal Logic &amp; SMT** supply deterministic, zero-hallucination safety gates:
 
-- **CNF &amp; Resolution Refutation:** Every propositional sentence converts to **Conjunctive Normal Form** (biconditional elimination $\to$ implication elimination $\to$ De Morgan inward $\to$ distribute $\lor$ over $\land$). Resolution infers $(A \lor C)$ from $(A \lor B)$ and $(\neg B \lor C)$. Example IAM check: KB has `(1)` $\neg\text{Prod} \lor \text{MFA}$ and `(2)` $\text{Prod}$; negate goal `(3)` $\neg\text{MFA}$ $\to$ resolve (1)+(2) to get `(4)` $\text{MFA}$ $\to$ resolve (4)+(3) to derive $\square$ (contradiction), proving $\text{KB} \models \text{MFA}$.
-- **First-Order Logic (FOL), Unification &amp; Horn Clauses (Ch. 8–9):** Quantifiers ($\forall, \exists$; existential variables replaced by **Skolem constants/functions** during CNF conversion) generalize predicates across cluster objects. **Unification (`UNIFY`)** computes a **Most General Unifier (MGU)** substitution (e.g., $\text{UNIFY}(\text{CanAccess}(x, \text{db}), \text{CanAccess}(\text{svc\_api}, y)) = \{x/\text{svc\_api}, y/\text{db}\}$), while **Generalized Modus Ponens** lifts definite Horn clauses ($B_1 \land \dots \land B_k \implies H$) to grounded forward/backward chaining. Complexity splits sharply by regime: **propositional** definite Horn chaining runs in linear time $O(n)$ (Ch. 7.5), whereas **function-free FOL definite clauses (Datalog / OPA Rego)** evaluate in polynomial $O(d^k)$ time in domain size $d$ for fixed rule arity $k$ (P-complete in data complexity; EXPTIME-complete in combined complexity, Ch. 9.3).
-- **DPLL / CDCL SAT Solvers:** Scale Boolean satisfiability to millions of clauses via **Unit Propagation** (forced single-literal clauses), **Two-Watched-Literals**, and **Conflict-Driven Clause Learning (CDCL)** (analyzing the implication graph to learn a 1-UIP conflict clause and non-chronologically backjump).
-- **SMT (Satisfiability Modulo Theories — Z3):** Combines a CDCL SAT backbone with exact decision procedures for integers, bitvectors, arrays, and strings (e.g., checking firewall/IAM `unsat` invariants before Terraform apply):
-```python
-from z3 import Bool, Implies, Int, Not, Solver, unsat
-s, prod, mfa, replicas = Solver(), Bool("prod"), Bool("mfa"), Int("replicas")
-s.add(Implies(prod, mfa), replicas <= 8)
-s.add(prod, Not(mfa))  # check if prod without MFA is reachable -> unsat!
-assert s.check() == unsat
-```
+- **CNF &amp; Resolution Refutation ($\text{KB} \models \alpha \iff \text{KB} \land \neg\alpha \vdash \square$):** Convert every formula into **Conjunctive Normal Form** (eliminate $\leftrightarrow$, eliminate $\implies$, push $\neg$ inward via De Morgan, Skolemize $\exists$ in FOL, distribute $\lor$ over $\land$). Resolution merges $(A \lor B)$ and $(\neg B \lor C)$ into resolvent $(A \lor C)$. **IAM Proof Trace:** Let KB hold `(1)` $\neg\text{Prod} \lor \text{MFA}$ and `(2)` $\text{Prod}$. Negate query `(3)` $\neg\text{MFA}$ $\to$ resolve (1)+(2) for `(4)` $\text{MFA}$ $\to$ resolve (4)+(3) to derive $\square$ (contradiction), proving `Prod -> MFA`.
+- **First-Order Logic (FOL), `UNIFY` &amp; Decidability Boundaries (Ch. 8–9):** Quantifiers ($\forall, \exists$; replacing $\exists y\,\text{Runs}(x,y)$ with Skolem function $\text{Runs}(x, \text{sk}(x))$) generalize predicates across cluster objects: e.g., resolving $\neg\text{Healthy}(z) \lor \text{RouteOK}(z)$ with $\text{Healthy}(\text{sk}(\text{node}))$ via $\theta = \{z/\text{sk}(\text{node})\}$ derives $\text{RouteOK}(\text{sk}(\text{node}))$. **Unification (`UNIFY`)** computes a **Most General Unifier (MGU)** ($\theta = \{x / \text{"billing"},\; y / \text{fn(role)},\; z / \text{"billing"}\}$) and MUST enforce the **Occurs Check** (`x` cannot unify with `f(x)`). Know the exact complexity boundary: **Propositional SAT** is NP-complete (entailment co-NP-complete), **propositional Horn chaining** runs in $O(n)$ (Ch. 7.5), **function-free Datalog / OPA Rego** evaluates in polynomial data complexity $O(d^k)$ (Ch. 9.3), and general **FOL entailment is semidecidable (undecidable)** by Church–Turing!
+- **DPLL / CDCL SAT Solvers &amp; 1-UIP Conflict Learning:** **CDCL** scales to millions of Terraform/package-dependency constraints via **Unit Propagation**, **Two-Watched-Literals**, and **Conflict-Driven Clause Learning**. *1-UIP Trace:* Suppose clauses are $(x_1 \lor x_2),\; (\neg x_2 \lor x_3),\; (\neg x_3 \lor x_4),\; (\neg x_3 \lor \neg x_4)$. Decision level 1 guesses $x_1 = \text{False}$, forcing unit chain $x_2 = \text{True} \to x_3 = \text{True} \to x_4 = \text{True}$ alongside $\neg x_4 = \text{False}$ (**conflict**!). Resolving backwards stops at Unique Implication Point `x_3` (**1-UIP**), learns unit clause **`(\neg x_3)`**, backjumps directly to level 0, and forces $x_3 = \text{False}$ permanently!
+- **SMT (Z3) &amp; FSM Constrained Decoding ([HF Cookbook: Structured Generation](https://huggingface.co/learn/cookbook/structured_generation)):** Couples a CDCL SAT engine with linear integer/bitvector/string theories (checking Terraform/IAM `unsat` invariants upfront); at inference time, precomputing per-DFA-state legal **vocabulary token bitmasks** keeps decoding valid to tool JSON schemas in $O(1)$ per token without regex scanning!
 
 ---
 
-## 2. Hybrid Retrieval-Augmented Generation (RAG)
+## 2. Hybrid Retrieval-Augmented Generation (RAG) &amp; Reranking
 
-Dense vector embeddings excel at semantic similarity ("pod ran out of RAM" $\leftrightarrow$ "cgroup memory limit exceeded"), yet fail catastrophically on **exact identifiers** (`OOMKilled`, `ERR_CONNECTION_REFUSED`, `--max-num-seqs`, `CVE-2026-1234`).
-
-Production runbook RAG pairs **Sparse Lexical Search (Okapi BM25 with non-negative Lucene IDF)**—where $\text{IDF}(q) = \ln\!\left(\frac{N - n_q + 0.5}{n_q + 0.5} + 1\right)$ prevents negative term weights and optional **BM25+** adds $+\delta$ to avoid over-penalizing long runbooks—scoring terms $q \in Q$ via term-frequency saturation ($k_1$) and document-length normalization ($b$):
+Dense embeddings match semantics ("cgroup memory exceeded" $\leftrightarrow$ "process killed for RAM") yet miss exact flags (`OOMKilled`, `--max-num-seqs`). Production RAG pairs **Sparse Lexical BM25** with **Fast $O(d)$ Bi-Encoder ANN** (pre-filtered by **document RBAC ACLs** before ANN search!), fuses via **RRF**, and runs a joint **$O((|q|+|d|)^2)$ Cross-Encoder Reranker** over top-$20$ candidates inside **Agentic RAG** ([HF Agents Unit 3](https://huggingface.co/learn/agents-course/unit3/agentic-rag/agentic-rag), [Advanced RAG Cookbook](https://huggingface.co/learn/cookbook/advanced_rag), [Semantic Reranking](https://huggingface.co/learn/cookbook/semantic_reranking_elasticsearch)):
 
 $$
-\text{BM25}(D, Q) = \sum_{q \in Q} \text{IDF}(q) \cdot \frac{\text{tf}(q, D)\,(k_1 + 1)}{\text{tf}(q, D) + k_1\big(1 - b + b \cdot \lvert D \rvert / \text{avgdl}\big)}
+\text{BM25}(D, Q) = \sum_{q \in Q} \underbrace{\ln\!\left(\frac{N - n_q + 0.5}{n_q + 0.5} + 1\right)}_{\text{Non-Negative Lucene IDF}} \cdot \frac{\text{tf}(q, D)\,(k_1 + 1)}{\text{tf}(q, D) + k_1\big(1 - b + b \cdot \lvert D \rvert / \text{avgdl}\big)}, \qquad \text{RRF}(d) = \sum_{r \in \{\text{BM25}, \text{Dense}\}} \frac{1}{k + \text{rank}_r(d)}
 $$
 
-with fast ANN **Dense Bi-Encoder Embeddings** (followed by a higher-accuracy **Cross-Encoder Reranker** over top-$20$ candidates), fuses both ranked lists via **Reciprocal Rank Fusion (RRF)** ($k=60$):
+Optional **BM25+** adds $+\delta$ to the normalized TF factor $\big(\frac{\text{tf}(k_1+1)}{\text{tf}+k_1(1-b+b|D|/\text{avgdl})} + \delta\big)$ for matched terms ($\text{tf} \gt 0$) so long architecture manuals aren't over-penalized. Evaluate with $\text{Recall}@k$, $\text{MRR}$, and $\text{NDCG}@k = \frac{\text{DCG}@k}{\text{IDCG}@k}$ with $\text{DCG}@k = \sum_{i=1}^k \frac{2^{\text{rel}_i} - 1}{\log_2(i+1)}$ ([HF RAG Eval](https://huggingface.co/learn/cookbook/rag_evaluation)).
 
-$$
-\text{RRF}(d) = \sum_{r \in \{\text{BM25}, \text{Dense}\}} \frac{1}{k + \text{rank}_r(d)}
-$$
-
-evaluated offline using $\text{Recall}@k = \frac{\lvert R_k \cap \text{Rel} \rvert}{\lvert \text{Rel} \rvert}$, Mean Reciprocal Rank $\text{MRR} = \frac{1}{\lvert Q \rvert}\sum_{i=1}^{\lvert Q \rvert} \frac{1}{\text{rank}_i}$, and normalized discounted cumulative gain $\text{NDCG}@k = \frac{\text{DCG}@k}{\text{IDCG}@k}$ ($\text{DCG}@k = \sum_{i=1}^k \frac{2^{\text{rel}_i} - 1}{\log_2(i+1)}$), with **strict citation verification** linking claims back to runbook doc chunks.
+<Callout type="systems" title="Exact Numerical Trace: BM25, RRF &amp; NDCG@3">
+  1. **Okapi BM25 Score:** Let corpus $N=100$ runbooks have `avgdl = 120` words, query `"OOMKilled"` appear in $n_q = 4$ runbooks, and target document $D_1$ have $|D_1|=120$ and $\text{tf}=2$ ($k_1=1.2, b=0.75$):
+     $$\text{IDF} = \ln\!\left(\frac{100 - 4 + 0.5}{4 + 0.5} + 1\right) = \ln(22.4444) = \mathbf{3.11104}, \qquad \text{BM25} = 3.11104 \cdot \frac{2(2.2)}{2 + 1.2(1.0)} = \mathbf{4.27768}$$
+  2. **RRF ($k=60$) Rank Fusion:** Dense ranks `[docC, docA, docB]`, BM25 ranks `[docA, docD, docC]`. Notice `docA` scores $\frac{1}{62} + \frac{1}{61} = \mathbf{0.032522}$, edging out `docC` ($\frac{1}{61} + \frac{1}{63} = \mathbf{0.032266}$) because dual lexical + semantic support beats single-retriever rank-1!
+  3. **NDCG@3:** Ranked list graded relevance $[3, 0, 2]$ yields $\text{DCG}@3 = \frac{2^3-1}{\log_2 2} + 0 + \frac{2^2-1}{\log_2 4} = 7 + 0 + 1.5 = \mathbf{8.50}$, while ideal order $[3, 2, 0]$ has $\text{IDCG}@3 = 7 + \frac{3}{\log_2 3} = \mathbf{8.89279}$, giving $\text{NDCG}@3 = \frac{8.50}{8.89279} = \mathbf{0.95583}$.
+</Callout>
 
 ---
 
-## 3. Neuro-Symbolic ReAct Harnesses &amp; Deterministic Evals
-
-Rather than open-ended shell execution, run tool-using agents as a policy-gated **ReAct loop** (**Reason/Thought $\to$ Symbolic Policy Gate $\to$ Sandboxed Action $\to$ Observation**):
+## 3. Neuro-Symbolic ReAct, Code Agents, MCP &amp; Statistical CI Evals
 
 <div class="not-prose my-5">
   <svg viewBox="0 0 720 175" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="Neuro-symbolic tool-calling loop with schema check, SMT policy guard, sandbox execution, and replay evals">
@@ -76,37 +66,39 @@ Rather than open-ended shell execution, run tool-using agents as a policy-gated 
     <text x="85" y="60" text-anchor="middle" class="fill-indigo-900 dark:fill-indigo-200 text-[12px] font-bold">1. LLM Planner</text>
     <text x="85" y="84" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">Reads sanitized</text>
     <text x="85" y="100" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">metrics + RRF docs;</text>
-    <text x="85" y="116" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">proposes JSON tool call</text>
+    <text x="85" y="116" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">proposes tool call</text>
 
     <path d="M 160 86 L 184 86" class="stroke-indigo-700 dark:stroke-indigo-400" stroke-width="2" marker-end="url(#arrow-w14)" />
 
     <rect x="190" y="34" width="155" height="105" rx="10" class="fill-amber-50 dark:fill-amber-950/30 stroke-amber-500" stroke-width="1.5" />
     <text x="267" y="60" text-anchor="middle" class="fill-amber-900 dark:fill-amber-200 text-[12px] font-bold">2. Schema &amp; Policy</text>
-    <text x="267" y="84" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">Allowlist JSON schema</text>
+    <text x="267" y="84" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">FSM JSON schema</text>
     <text x="267" y="100" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">+ SMT / OPA blast-radius</text>
     <text x="267" y="116" text-anchor="middle" class="fill-amber-800 dark:fill-amber-300 text-[10px] font-semibold">Reject unsafe mutations!</text>
 
     <path d="M 351 86 L 375 86" class="stroke-indigo-700 dark:stroke-indigo-400" stroke-width="2" marker-end="url(#arrow-w14)" />
 
     <rect x="381" y="34" width="152" height="105" rx="10" class="fill-teal-50 dark:fill-teal-950/40 stroke-teal-500" stroke-width="1.5" />
-    <text x="457" y="60" text-anchor="middle" class="fill-teal-900 dark:fill-teal-200 text-[12px] font-bold">3. Sandbox Exec</text>
+    <text x="457" y="60" text-anchor="middle" class="fill-teal-900 dark:fill-teal-200 text-[12px] font-bold">3. Sandbox / MCP</text>
     <text x="457" y="84" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">Least-privilege RBAC</text>
-    <text x="457" y="100" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">+ per-incident budget</text>
+    <text x="457" y="100" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">+ OTel span logging</text>
     <text x="457" y="116" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">+ immutable audit log</text>
 
     <path d="M 539 86 L 563 86" class="stroke-indigo-700 dark:stroke-indigo-400" stroke-width="2" marker-end="url(#arrow-w14)" />
 
     <rect x="569" y="34" width="135" height="105" rx="10" class="fill-slate-100 dark:fill-slate-900 stroke-slate-400 dark:stroke-slate-700" stroke-width="1.5" />
     <text x="636" y="60" text-anchor="middle" class="fill-slate-900 dark:fill-slate-100 text-[12px] font-bold">4. CI Eval Suite</text>
-    <text x="636" y="84" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">Deterministic mock</text>
-    <text x="636" y="100" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">incident replay +</text>
+    <text x="636" y="84" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">Seeded incident replay</text>
+    <text x="636" y="100" text-anchor="middle" class="fill-slate-700 dark:fill-slate-300 text-[10px]">+ binomial SE CI gates</text>
     <text x="636" y="116" text-anchor="middle" class="fill-teal-700 dark:fill-teal-300 text-[10px] font-semibold">injection regression</text>
   </svg>
 </div>
 
-An agent without deterministic regression evals cannot safely accept prompt tweaks or model upgrades:
-1. Mock cluster/telemetry environments deterministically with seeded state snapshots.
-2. Score **end-state invariants** (e.g., `replicas == 4`, zero unauthorized `delete` calls, valid root-cause ticket citation), not fragile exact string matching!
+Modern agent engineering ([HF AI Agents Course](https://huggingface.co/learn/agents-course), [MCP Course](https://huggingface.co/learn/mcp-course), and [Training Agents Course](https://huggingface.co/learn/training-agents-course)) standardizes four operational patterns:
+- **"Stop and Parse" vs. Code Agents ([HF Agents Unit 1](https://huggingface.co/learn/agents-course/unit1/agent-steps-and-structure) &amp; [Code Agents](https://huggingface.co/learn/agents-course/unit2/smolagents/code_agents)):** ReAct interleaves Thought $\to$ Stop-and-Parse Action $\to$ Observation. Having models emit composable Python inside an isolated AST interpreter (**Code Agents**) slashes multi-step round-trips by $\sim 30\%$ over verbose sequential JSON calls—provided memory/I/O limits and allowlists stay airtight!
+- **Model Context Protocol (MCP) ([Unit 1](https://huggingface.co/learn/mcp-course/unit1/key-concepts) &amp; [Protocol](https://huggingface.co/learn/mcp-course/unit1/communication-protocol)):** Collapses $M \times N$ bespoke agent-to-tool adapters into an **$M + N$ Host–Client–Server** standard over **JSON-RPC 2.0** (`stdio` locally, Streamable HTTP remotely) following an `Initialize -> Discover -> Invoke` handshake across four primitives: **Tools** (model-controlled actions), **Resources** (application-controlled read-only URIs), **Prompts** (user templates), and **Sampling** (server-requested LLM calls gated by explicit user approval).
+- **Workflow Graphs &amp; OpenTelemetry Observability ([LangGraph](https://huggingface.co/learn/agents-course/unit2/langgraph/building_blocks) &amp; [Observability](https://huggingface.co/learn/agents-course/bonus-unit2/what-is-agent-observability-and-evaluation)):** Explicit state-machine graphs prevent unbounded loops, while emitting **OpenTelemetry spans** per planner/tool/retrieval step lets teams close the offline-to-online failure loop.
+- **Statistical Rollout Evals ([GAIA Benchmark](https://huggingface.co/learn/agents-course/unit4/what-is-gaia) &amp; [Evaluating Agents](https://huggingface.co/learn/training-agents-course/unit1/evaluating-agents)):** Score **end-state cluster invariants** across multi-step suites like GAIA (300 tasks, Levels 1–3) with **binomial SE** ($\sqrt{p(1-p)/n} \approx 2.83\%$ at $p=0.60, n=300$) and paired significance tests. Mitigate **LLM-as-a-Judge** biases ([Cookbook](https://huggingface.co/learn/cookbook/llm_judge))—**position bias**, **verbosity bias**, and **self-preference**—via randomized A/B position swapping plus factual rubric checklists alongside anchor forgetting checks (GSM8K).
 
 ---
 
@@ -114,21 +106,55 @@ An agent without deterministic regression evals cannot safely accept prompt twea
 
 | Logic / Agent Concept | Production Platform Analog |
 | :--- | :--- |
-| DPLL Unit Propagation | Resolving exact Python/Helm/OS package version SAT dependencies |
-| SMT / FOL invariant rules | Checking `deny if public_cidr == 0.0.0.0/0` before Terraform apply |
-| BM25 + Dense + RRF | Retrieving runbooks by both `OOMKilled` codes and plain-English symptoms |
-| Deterministic CI replay harness | `pytest` regression suite gating model, prompt, or tool-schema PRs |
+| CDCL Unit Propagation &amp; 1-UIP | Resolving transitive Helm/pip dependency conflicts &amp; learning minimal counterexamples |
+| SMT / FOL invariant rules &amp; FSM decoding | Guaranteeing IAM compliance (`unsat` violation checks) &amp; zero-error JSON schema generation |
+| BM25 + Dense + Cross-Encoder + RRF | Retrieving runbooks across both exact `OOMKilled` tokens and natural descriptions |
+| MCP JSON-RPC &amp; OTel Trace Spans | Standardizing $M+N$ tool integrations while logging every state transition deterministically |
 
 ---
 
-## 5. Reference Python: Reciprocal Rank Fusion &amp; Policy-Gated Tool Harness
+## 5. Reference Python: FOL Unification, BM25, RRF, NDCG@k &amp; Symbolic Guard
 
 ```python
-from typing import Dict, List, Set
+import math
+from typing import Any, Dict, List, Set, Tuple
 
-def reciprocal_rank_fusion(
-    ranked_lists: List[List[str]], k: int = 60
-) -> List[tuple[str, float]]:
+def occurs_check(var: str, term: Any, subst: Dict[str, Any]) -> bool:
+    if var == term:
+        return True
+    if isinstance(term, str) and term in subst:
+        return occurs_check(var, subst[term], subst)
+    if isinstance(term, tuple):
+        return any(occurs_check(var, arg, subst) for arg in term[1:])
+    return False
+
+def unify(x: Any, y: Any, subst: Dict[str, Any] | None = None) -> Dict[str, Any] | None:
+    """First-Order Logic unification with occurs check (AIMA Ch. 9.2)."""
+    s = {} if subst is None else dict(subst)
+    while isinstance(x, str) and x.startswith("?") and x in s:
+        x = s[x]
+    while isinstance(y, str) and y.startswith("?") and y in s:
+        y = s[y]
+    if x == y:
+        return s
+    if isinstance(x, str) and x.startswith("?"):
+        return None if occurs_check(x, y, s) else {**s, x: y}
+    if isinstance(y, str) and y.startswith("?"):
+        return None if occurs_check(y, x, s) else {**s, y: x}
+    if isinstance(x, tuple) and isinstance(y, tuple) and len(x) == len(y) and x[0] == y[0]:
+        for a, b in zip(x[1:], y[1:]):
+            s_next = unify(a, b, s)
+            if s_next is None:
+                return None
+            s = s_next
+        return s
+    return None
+
+def bm25_score(tf: int, dl: int, avgdl: float, df: int, n_docs: int, k1: float = 1.2, b: float = 0.75) -> float:
+    idf = math.log((n_docs - df + 0.5) / (df + 0.5) + 1.0)
+    return idf * (tf * (k1 + 1.0)) / (tf + k1 * (1.0 - b + b * (dl / avgdl)))
+
+def reciprocal_rank_fusion(ranked_lists: List[List[str]], k: int = 60) -> List[Tuple[str, float]]:
     scores: Dict[str, float] = {}
     for ranking in ranked_lists:
         for rank_idx, doc_id in enumerate(ranking, start=1):
@@ -137,85 +163,105 @@ def reciprocal_rank_fusion(
 
 ALLOWED_READ_TOOLS: Set[str] = {"get_pod_logs", "query_promql", "describe_deploy"}
 
-def validate_tool_call(
-    call: dict, current_replicas: int, max_scale_factor: int = 2
-) -> None:
-    """Deterministic symbolic policy guard before sandbox execution."""
+def validate_tool_call(call: dict, current_replicas: int, max_scale_factor: int = 2) -> None:
+    """Deterministic symbolic policy guard matching Lab 6 RBAC & blast-radius invariants."""
     if not isinstance(call, dict) or not isinstance(call.get("args"), dict):
         raise ValueError("Invalid tool call schema: expected dict with dict 'args'.")
-    tool = call.get("tool")
-    args = call["args"]
+    tool, args = call.get("tool"), call["args"]
+    ns = args.get("namespace")
+    if ns in {"kube-system", "kube-public", "kube-node-lease"}:
+        raise PermissionError("Symbolic Policy Deny: protected system namespace.")
     if tool in ALLOWED_READ_TOOLS:
         return
     if tool == "scale_deployment":
-        replicas = args.get("replicas")
-        ns = args.get("namespace")
-        dep = args.get("deployment")
+        replicas, dep = args.get("replicas"), args.get("deployment")
         if (
-            isinstance(replicas, bool)
-            or not isinstance(replicas, int)
-            or not isinstance(ns, str)
-            or not ns
-            or not isinstance(dep, str)
-            or not dep
+            isinstance(replicas, bool) or not isinstance(replicas, int)
+            or not isinstance(ns, str) or not ns or not isinstance(dep, str) or not dep
         ):
             raise ValueError("Invalid scale_deployment argument schema.")
-        if ns in {"kube-system", "kube-public", "kube-node-lease"}:
-            raise PermissionError("Symbolic Policy Deny: protected system namespace.")
-        if (
-            isinstance(current_replicas, bool)
-            or not isinstance(current_replicas, int)
-            or replicas < 1
-            or current_replicas < 1
-            or replicas > current_replicas * max_scale_factor
-        ):
+        if isinstance(current_replicas, bool) or replicas < 1 or current_replicas < 1 or replicas > current_replicas * max_scale_factor:
             raise ValueError(f"Blast-radius violation: {current_replicas} -> {replicas}")
         return
     raise PermissionError(f"Tool '{tool}' not in allowlist.")
+
+if __name__ == "__main__":
+    mgu = unify(("Permits", "?x", ("fn", "role"), "?z"), ("Permits", "svc_billing", "?y", "?x"))
+    assert mgu == {"?x": "svc_billing", "?y": ("fn", "role"), "?z": "svc_billing"}
+    assert unify("?x", ("fn", "?x")) is None  # Occurs check catches cyclic term!
+    assert abs(bm25_score(2, 120, 120.0, 4, 100) - 4.2776841) < 1e-5
+    fused = reciprocal_rank_fusion([["docC", "docA", "docB"], ["docA", "docD", "docC"]])
+    assert fused[0][0] == "docA"
+    validate_tool_call({"tool": "scale_deployment", "args": {"namespace": "prod-app", "deployment": "api", "replicas": 4}}, 2)
 ```
 
-<Callout type="failure-mode" title="Production Failure Mode: Dense-Only RAG Blindness &amp; Unchecked Agent Shell Access">
-  Relying solely on dense embeddings silently misses exact error codes (`0x80070005`, `CrashLoopBackOff`) or flag spellings. Worse, wiring an LLM directly to `bash -c` or unconstrained `kubectl` turns a single injected log line or hallucinated regex (`rm -rf` / `kubectl delete ns prod`) into an immediate Sev-1 outage. Enforce strict **typed JSON tool schemas**, **symbolic policy gates**, and **read/write RBAC separation**.
+<Callout type="failure-mode" title="Production Failure Mode: Dense-Only RAG Blindness &amp; Unchecked Agent Loops">
+  Three operational errors wreck agentic platforms: (1) dense-only retrieval fails on exact `CVE-*` or CLI flags until fused with BM25 via RRF; (2) evaluating agent prompt changes on $n=20$ handpicked trajectories mistakes $\pm 11\%$ binomial sampling noise for improvement; (3) wiring an LLM directly to raw shells without FSM schemas, symbolic policy guards, and MCP sandboxes lets prompt-injected error payloads run destructive writes cleanly.
 </Callout>
 
 ## 6. Free Reference Resources
 
 - **Stanford CS221 — Logic &amp; Propositional/FOL Inference:** [stanford-cs221.github.io](https://stanford-cs221.github.io/)
 - **Z3 Theorem Prover Guide (Microsoft Research, Open Access):** [microsoft.github.io/z3guide](https://microsoft.github.io/z3guide/)
-- **Lewis et al. (2020) — Retrieval-Augmented Generation (RAG):** [arxiv.org/abs/2005.11401](https://arxiv.org/abs/2005.11401)
+- **Hugging Face AI Agents, MCP &amp; Training Agents Courses:** [Agents Unit 1](https://huggingface.co/learn/agents-course/unit1/agent-steps-and-structure), [MCP Protocol](https://huggingface.co/learn/mcp-course/unit1/communication-protocol), [Statistical Agent Evals](https://huggingface.co/learn/training-agents-course/unit1/evaluating-agents), [Structured Generation](https://huggingface.co/learn/cookbook/structured_generation)
 
 <QuickCheck
   quizId="w14"
   questions={[
     {
-      prompt: String.raw`In a CDCL SAT solver, what does unit propagation do when a clause has only one remaining unassigned literal (e.g., \(\neg A \lor B\) where \(A = \text{True}\))?`,
+      prompt: String.raw`In a CDCL SAT solver, how does conflict analysis learn a clause that enables non-chronological backjumping?`,
       options: [
-        String.raw`Branches randomly on \(B\).`,
-        String.raw`Deterministically forces \(B = \text{True}\) immediately without branching, propagating cascades across dependent clauses.`,
-        String.raw`Deletes the clause from the knowledge base.`,
+        String.raw`It randomly resets all variable assignments and restarts from scratch.`,
+        String.raw`It walks the implication graph backward resolving conflicting clauses to a Unique Implication Point (1-UIP), deriving a compact conflict clause that flips a forced literal immediately at an earlier decision level.`,
+        String.raw`It drops unsatisfied clauses from the formula.`,
+        String.raw`It enumerates all \(2^n\) truth assignments before branching.`,
       ],
       answer: 1,
-      explanation: String.raw`With \(A=\text{True}\), \(\neg A\) is False, leaving \(B\) as the sole way to satisfy the clause—forcing \(B=\text{True}\) in \(O(1)\) amortized work per watched-literal check.`,
+      explanation: String.raw`1-UIP conflict learning compresses the chain of unit propagations responsible for failure into one learned clause, preventing repeated dead-end exploration.`,
     },
     {
-      prompt: String.raw`Why does Hybrid RAG combine BM25 sparse search with dense embeddings via Reciprocal Rank Fusion?`,
+      prompt: String.raw`Why must First-Order Logic unification enforce an <em>occurs check</em> before binding variable \(?x\) to term \(t\)?`,
       options: [
-        String.raw`BM25 catches exact error strings/CLI flags while dense embeddings capture semantic paraphrases; RRF merges heterogeneous score scales purely by rank.`,
-        String.raw`BM25 replaces the need for an LLM.`,
-        String.raw`RRF avoids storing document chunks.`,
+        String.raw`To sort predicate names alphabetically.`,
+        String.raw`To prevent illegal cyclic bindings like \(?x = f(?x)\) that produce non-terminating substitution loops and break logical soundness.`,
+        String.raw`To eliminate all universal quantifiers prior to BM25 retrieval.`,
+        String.raw`To guarantee constant-time unification on Datalog queries.`,
+      ],
+      answer: 1,
+      explanation: String.raw`Unifying \(?x\) with a term containing \(?x\) creates an infinite self-referential structure unless rejected explicitly by the occurs check.`,
+    },
+    {
+      prompt: String.raw`Why does Hybrid RAG combine sparse Okapi BM25 with dense bi-encoder retrieval using Reciprocal Rank Fusion (\(\sum_r 1/(k+\text{rank}_r)\))?`,
+      options: [
+        String.raw`BM25 removes all stop words without requiring an index.`,
+        String.raw`Dense embeddings replace the need for chunk citations.`,
+        String.raw`BM25 catches exact CLI flags and error codes while dense embeddings match semantic paraphrases; RRF merges heterogeneous score scales cleanly using rank positions alone.`,
+        String.raw`RRF avoids storing any inverted index in RAM.`,
+      ],
+      answer: 2,
+      explanation: String.raw`Raw BM25 and cosine similarity inhabit incompatible numeric ranges; rank-based fusion combines both strengths without brittle score normalization.`,
+    },
+    {
+      prompt: String.raw`Under the Model Context Protocol (MCP), which JSON-RPC primitive specifically requires explicit host/user consent because a tool server asks the Host to run LLM generation?`,
+      options: [
+        String.raw`Sampling (server-initiated inference request back through the client/host).`,
+        String.raw`Read-only Resource templates.`,
+        String.raw`Stdio JSON transport initialization.`,
+        String.raw`BM25 inverse document frequency lookup.`,
       ],
       answer: 0,
-      explanation: String.raw`BM25 and cosine similarity live on incomparable numerical scales; RRF uses \(1/(k + \text{rank})\) cleanly without fragile score calibration.`,
+      explanation: String.raw`MCP separates Tools, Resources, Prompts, and Sampling; Sampling lets servers request completions via the Host and demands user visibility/approval to guard cost and privacy.`,
     },
     {
-      prompt: String.raw`How should an automated CI eval suite grade a deterministic agent harness?`,
+      prompt: String.raw`When evaluating an infrastructure agent on a deterministic \(n = 300\)-task replay suite (achieving pass rate \(p = 0.60\)), how should CI teams interpret a \(+1.5\%\) score bump across runs?`,
       options: [
-        String.raw`Require exact character-by-character match of the LLM's natural-language explanation.`,
-        String.raw`Replay seeded mock states and assert post-execution system invariants, policy compliance, and schema validity.`,
-        String.raw`Skip testing prompt edits if latency looks fast.`,
+        String.raw`Ship immediately because any positive delta proves statistical superiority.`,
+        String.raw`Compute binomial standard error \(\sqrt{p(1-p)/n} \approx 2.83\%\): a \(+1.5\%\) difference lies inside single-run stochastic noise and requires paired CI testing.`,
+        String.raw`Ignore regression suites like GSM8K or incident invariants.`,
+        String.raw`Switch evaluation to exact character matching of agent prose.`,
       ],
       answer: 1,
-      explanation: String.raw`Natural-language phrasing fluctuates across temperatures/models, whereas end-state correctness and policy adherence are exact, deterministic invariants.`,
+      explanation: String.raw`On \(n=300\) tasks at 60% success, binomial sampling SE alone is ~2.83 percentage points; CI gates must run paired significance tests rather than chasing noise.`,
     },
   ]}
 />

@@ -9,9 +9,9 @@ analogy: "Microservice failure-propagation DAGs & cascading outage modeling."
 deliverable: "Lab 3 Due"
 status: "Complete B.S. Lecture"
 objectives:
-  - "Factorize full joint distributions cleanly via Directed Acyclic Graph (DAG) semantics."
-  - "Analyze conditional independence using d-separation across chains, forks, and colliders (explaining away)."
-  - "Derive a node's Markov Blanket and explain Noisy-OR parameterization for microservice alerts."
+  - "Factorize full joint distributions cleanly via Directed Acyclic Graph (DAG) semantics and prove chain/fork/collider rules."
+  - "Analyze conditional independence via d-separation (Bayes Ball), Markov Blankets, I-maps, and Markov equivalence classes (CPDAGs)."
+  - "Compute exact Noisy-OR probabilities, collider explaining-away posteriors, and causal do-calculus back-door adjustments to resolve Simpson's Paradox."
 ---
 
 import Callout from '../../components/Callout.astro';
@@ -23,21 +23,25 @@ import QuickCheck from '../../components/QuickCheck.astro';
 
 ## 1. Probability Foundations &amp; Compact DAG Factorization
 
-By **Kolmogorov's axioms** ($0 \le P(\omega) \le 1$, $\sum_\omega P(\omega)=1$) and the **chain rule** $P(X_{1:N}) = \prod_{i=1}^N P(X_i \mid X_{1:i-1})$, any full joint distribution factorizes into sequential conditionals. However, a naive table over $N = 30$ binary microservice alerts requires $2^{30} - 1 \approx 1.07 \times 10^9$ floats—impossible to estimate or store. A **Bayesian Network** encodes local conditional independence in a **DAG** where every node $X_i$ is conditionally independent of its non-descendants given its parents $\text{Pa}(X_i)$:
+By **Kolmogorov's axioms** ($0 \le P(\omega) \le 1$, $\sum_\omega P(\omega) = 1$, finite additivity over disjoint events) and the **chain rule** $P(X_{1:N}) = \prod_{i=1}^N P(X_i \mid X_{1:i-1})$, any joint distribution can be decomposed sequentially. However, storing an unconstrained joint table over $N = 30$ binary microservice alerts requires $2^{30} - 1 \approx 1.07 \times 10^9$ free floating-point parameters—impossible to fit from telemetry logs or hold in cache.
+
+A **Bayesian Network** $(G, \Theta)$ pairs a Directed Acyclic Graph $G = (V, E)$ with local Conditional Probability Tables (CPTs) $\Theta$ under the **Local Markov Condition**: given its direct parents $\text{Pa}(X_i)$, every node $X_i$ is conditionally independent of all its **non-descendants** $\text{ND}(X_i)$:
 
 $$
-P(X_1, \dots, X_N) = \prod_{i=1}^{N} P\big(X_i \mid \text{Pa}(X_i)\big)
+\big(X_i \perp \text{ND}(X_i) \mid \text{Pa}(X_i)\big) \implies P(X_1, \dots, X_N) = \prod_{i=1}^{N} P\big(X_i \mid \text{Pa}(X_i)\big)
 $$
 
-If each service depends on at most $k$ upstream parents, storage drops exponentially from $O(2^N)$ down to **$O(N \cdot 2^k)$**. Why does conditioning block a **fork** ($A \leftarrow C \to B$) yet open a **collider** ($A \to C \leftarrow B$)?
-- **Fork ($A \leftarrow C \to B$):** $P(A, B \mid C) = \frac{P(C)P(A\mid C)P(B\mid C)}{P(C)} = P(A\mid C)P(B\mid C)$, so $A \perp B \mid C$ holds identically.
-- **Collider ($A \to C \leftarrow B$):** Unconditionally, $\sum_c P(A)P(B)P(C=c\mid A, B) = P(A)P(B)$ ($A \perp B$); conditioning on $C=c$ preserves $P(C=c \mid A, B)$, which couples $A$ and $B$ (**explaining away**).
+<Callout type="proof" title="Derivation: Local Markov Condition Yields the Compact Factorization">
+  Topologically sort the DAG vertices so every parent precedes its children ($j \in \text{Pa}(X_i) \implies j \lt i$). Then $\{X_1, \dots, X_{i-1}\} = \text{Pa}(X_i) \cup S_i$, where $S_i \subseteq \text{ND}(X_i) \setminus \text{Pa}(X_i)$ contains no descendants of $X_i$. Applying the exact chain rule and substituting the Local Markov Condition drops $S_i$ at every factor:
+  $$P(X_{1:N}) = \prod_{i=1}^N P\big(X_i \mid X_{1:i-1}\big) = \prod_{i=1}^N P\big(X_i \mid \text{Pa}(X_i), S_i\big) = \prod_{i=1}^N P\big(X_i \mid \text{Pa}(X_i)\big)$$
+  If every node has in-degree at most $k$ over domain size $d$, each CPT stores $d^k(d-1)$ independent parameters, collapsing complexity from $O(d^N)$ down to **$O(N \cdot (d-1) d^k) = O(N \cdot d^{k+1})$** (simplifying to $O(N \cdot 2^k)$ for binary variables $d=2$, e.g., $30 \cdot 2^3 = 240$ floats when $k=3$).
+</Callout>
 
 ---
 
-## 2. D-Separation: Reading Independence from Topology
+## 2. D-Separation: Chains, Forks &amp; Colliders (Explaining Away)
 
-To test whether $X \perp Y \mid E$ holds in *every* distribution compatible with a DAG, inspect every undirected path between $X$ and $Y$ using **three fundamental 3-node triples** (also called Bayes Ball rules):
+Every graphical conditional independence claim reduces to examining **three fundamental 3-node triples** along all undirected paths between $X$ and $Y$ given observed evidence set $E$:
 
 <div class="not-prose my-5">
   <svg viewBox="0 0 720 185" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="Three Bayesian Network d-separation triples: Chain, Fork, and Collider">
@@ -82,43 +86,95 @@ To test whether $X \perp Y \mid E$ holds in *every* distribution compatible with
   </svg>
 </div>
 
-A path is **blocked** given evidence $E$ if **at least one** triple along the path is blocked (an observed non-collider, OR an unobserved collider with zero observed descendants). If *every* undirected path between $X$ and $Y$ is blocked, $X$ and $Y$ are **d-separated** ($X \perp Y \mid E$).
+Why does conditioning invert behavior between forks and colliders? Algebraically:
+- **Chain ($A \to C \to B$):** $P(A, B \mid C) = \frac{P(A)P(C\mid A)P(B\mid C)}{P(C)} = P(A \mid C)P(B \mid C)$, so $A \perp B \mid C$.
+- **Fork ($A \leftarrow C \to B$):** $P(A, B \mid C) = \frac{P(C)P(A\mid C)P(B\mid C)}{P(C)} = P(A \mid C)P(B \mid C)$, so $A \perp B \mid C$. Unconditionally, marginalizing $C$ mixes regimes and induces marginal correlation.
+- **Collider ($A \to C \leftarrow B$):** Marginalizing out $C$ collapses $\sum_c P(C=c \mid A, B) = 1$, leaving $P(A, B) = P(A)P(B)$ ($A \perp B$). However, conditioning on $C = c$ (or *any descendant* $D$ of $C$, which softly couples probabilities back to $C$) retains $P(C = c \mid A, B)$ inside the numerator, coupling $A$ and $B$ (**explaining away**).
+
+A path is **blocked** given $E$ if **at least one** triple along it is blocked (an observed non-collider $C \in E$, OR an unobserved collider $C \notin E$ with no descendant in $E$). $X$ and $Y$ are **d-separated** given $E$ ($\text{dsep}_G(X, Y \mid E)$) iff **every** undirected path between $X$ and $Y$ is blocked.
+
+### Exact Numerical Trace: Explaining Away in Microservice Incident Triage
+Let independent root causes `DB_Slow` ($D \sim \text{Bernoulli}(0.02)$) and `Net_Loss` ($N \sim \text{Bernoulli}(0.01)$) converge on shared alert `API_Timeout` ($T$), with CPT $P(T=1 \mid 0, 0) = 0.005$, $P(T=1 \mid 1, 0) = 0.70$, $P(T=1 \mid 0, 1) = 0.80$, $P(T=1 \mid 1, 1) = 0.98$:
+
+1. **Marginal Alert Probability $P(T=1)$:** Summing over all $(d, n) \in \{0,1\}^2$:
+   $$P(T=1) = (0.98)(0.99)(0.005) + (0.02)(0.99)(0.70) + (0.98)(0.01)(0.80) + (0.02)(0.01)(0.98) = 0.026747$$
+2. **Given `API_Timeout=True` ($T=1$) only:** Both causes leap in suspicion:
+   $$P(D=1 \mid T=1) = \frac{(0.02)[0.99(0.70) + 0.01(0.98)]}{0.026747} = \frac{0.014056}{0.026747} \approx 0.525517 \text{ (up } 26.3\times\text{ from } 2\%!)$$
+3. **Packet loss confirmed (`Net_Loss=1`) — Explaining Away:** Because $N=1$ already explains the timeout ($P(T=1 \mid D=0, N=1)=0.80$ vs $P(T=1 \mid D=1, N=1)=0.98$), $D$ returns near its baseline prior:
+   $$P(D=1 \mid T=1, N=1) = \frac{0.02 \times 0.98}{0.02 \times 0.98 + 0.98 \times 0.80} = \frac{0.0196}{0.8036} \approx 0.024390 \text{ (drops from } 52.6\% \text{ to } 2.44\%!)$$
+4. **Packet loss ruled out (`Net_Loss=0`) — Guilty Surge:** Removing the alternative explanation pushes suspicion sharply onto `DB_Slow`:
+   $$P(D=1 \mid T=1, N=0) = \frac{0.02 \times 0.70}{0.02 \times 0.70 + 0.98 \times 0.005} = \frac{0.0140}{0.0189} = \frac{20}{27} \approx 0.740741 \text{ (} 74.07\%!)$$
 
 ---
 
-## 3. Markov Blanket &amp; Noisy-OR Parameterization
+## 3. I-Maps, Markov Equivalence (CPDAGs), Markov Blanket &amp; Noisy-OR
 
-Every node $X_i$ is conditionally independent of the entire remaining network given its **Markov Blanket** $\text{MB}(X_i)$:
-1. $X_i$'s parents
-2. $X_i$'s children
-3. All other parents ("co-parents") of $X_i$'s children
+Let $I(G)$ be all independencies asserted by d-separation in $G$, and $I(P)$ be all true conditional independencies in distribution $P$:
+- **I-map (Independence Map):** $I(G) \subseteq I(P)$ — every edge omission in $G$ is valid in $P$, so $P$ **factorizes** according to $G$. Adding edges preserves the I-map property; a **minimal I-map** has no edge whose removal preserves $I(G) \subseteq I(P)$ (this depends on node ordering!).
+- **P-map (Perfect Map) &amp; Faithfulness:** $I(G) = I(P)$ (known as the **Faithfulness** condition—ruling out pathological parameter cancellations where effects along two paths cancel identically). Not every distribution has a P-map DAG (e.g., deterministic XOR $C = A \oplus B$ or symmetric undirected Ising grids modeled cleanly by **Markov Random Fields / Factor Graphs**, which factorize $P(X) = \frac{1}{Z}\prod_c \psi_c(X_c)$ over unnormalized clique potentials rather than causal CPTs).
+- **Markov Equivalence &amp; Constraint Discovery (PC / CPDAGs):** Two DAGs $G_1$ and $G_2$ encode the exact same d-separation assertions ($I(G_1) = I(G_2)$) **iff** they share the same undirected **skeleton** AND the exact same **v-structures** ($A \to C \leftarrow B$ with $A, B$ non-adjacent). Under Faithfulness, the **PC algorithm** learns a **CPDAG** from data by pruning edges whose conditional mutual information / independence tests pass ($X \perp Y \mid S$), orienting unshielded colliders ($X - Z - Y$ where $Z \notin S$), and closing acyclic Meek rules.
 
-Why co-parents? Because each child is a **collider**! Observing a child opens explaining-away coupling between $X_i$ and its co-parents (`DB_Slow` and `Net_Loss` are coupled once `API_Timeout` or `PagerAlert` fires).
+Every node $X_i$ is screened off from the rest of the graph by its **Markov Blanket** $\text{MB}(X_i) = \text{Pa}(X_i) \cup \text{Ch}(X_i) \cup \{ \text{Co-parents of } \text{Ch}(X_i) \}$. Co-parents enter strictly because each child $Y \in \text{Ch}(X_i)$ acts as an open collider once observed.
 
-For a service with $k$ independent failure causes $C_1, \dots, C_k$, specifying a $2^k$-row CPT scales poorly; **Noisy-OR** reduces $2^k$ entries down to $k$ mechanism inhibition parameters $q_i = P(\neg \text{Effect}_i \mid C_i = 1)$ (probability mechanism $i$ fails to trigger absent leak or other causes) plus optional background leak probability $p_{\text{leak}}$ ($k+1$ parameters total):
+### Noisy-OR &amp; Parameter Estimation (MLE + Laplace/Dirichlet Smoothing)
+Instead of specifying $2^k$ CPT rows for $k$ independent failure mechanisms $C_1, \dots, C_k$, **Noisy-OR** assigns an independent **inhibition** (miss) probability $q_i = P(\neg \text{Effect}_i \mid C_i = 1)$ plus optional background leak $p_{\text{leak}}$:
 
 $$
 P(\text{Effect} = 1 \mid C_{1:k}) = 1 - (1 - p_{\text{leak}})\prod_{i : C_i = 1} q_i
 $$
 
+Notice our earlier numbers match closely with $p_{\text{leak}} = 0.01, q_D = 0.30, q_N = 0.20$: $P(1, 0) = 1 - 0.99 \times 0.30 = 0.70300$, and $P(1, 1) = 1 - 0.99 \times 0.30 \times 0.20 = 0.94060$ (scaling as $O(k)$ parameters instead of $O(2^k)$!).
+
+When fitting tabular CPTs from $M$ historical incident logs with known DAG structure, **Maximum Likelihood Estimation (MLE)** matches empirical conditional frequencies $\hat{\theta}_{x \mid u} = \frac{N(x, u)}{N(u)}$. Because rare microservice combinations $(x, u)$ can yield $N(x, u) = 0$ and zero out an entire joint product, apply symmetric **Dirichlet / Laplace posterior mean smoothing** (Bayesian predictive estimate under $\text{Dirichlet}(\alpha)$—equivalently the MAP mode under $\text{Dirichlet}(\alpha+1)$):
+
+$$
+\hat{\theta}_{x \mid u}^{\text{Bayes}} = \frac{N(x, u) + \alpha}{N(u) + |\mathcal{X}|\alpha} \quad (\alpha \gt 0, \text{ e.g. } \alpha=1)
+$$
+
+When DAG structure itself is unknown across $|V|$ nodes, the **Chow-Liu algorithm** finds the optimal tree-structured Bayes Net minimizing $D_{\text{KL}}(P \| P_T)$ by extracting the **Maximum Spanning Tree** weighted by pairwise mutual information $I(X_i; X_j)$ in $O(|V|^2 \log |V|)$ time, while general DAG search optimizes penalized **BIC Score**: $\text{BIC}(G; \mathcal{D}) = \ell(\hat{\Theta}; \mathcal{D}) - \frac{|\Theta_G|}{2}\ln M$.
+
 ---
 
-## 4. Systems Engineering Translation
+## 4. Causal Reasoning: Back-Door, Front-Door &amp; Simpson's Paradox
 
-| Bayesian Network Concept | Microservice Observability Analog |
+Observation $P(Y \mid X=x)$ conflates causal flow with back-door paths; **causal intervention** $P(Y \mid \text{do}(X=x))$ deletes all incoming edges into $X$ ("graph surgery") and clamps $X := x$:
+- **Back-Door Adjustment:** When observed set $Z$ contains no descendant of $X$ and blocks every back-door path into $X$, $P(Y \mid \text{do}(X = x)) = \sum_z P(Y \mid X = x, Z = z)P(Z = z)$. Beware **M-bias / Collider Selection Bias**: blindly conditioning on a shared *effect* or post-treatment collider $C$ opens spurious paths and induces fake confounding!
+- **Front-Door Adjustment (Unmeasured Confounder $U$):** When unobserved $U$ drives $X \leftarrow U \to Y$ but all causal influence routes through an observed clean mediator $X \to M \to Y$ with no direct $U \to M$ edge:
+  $$P(Y \mid \text{do}(X = x)) = \sum_m P(M = m \mid X = x) \sum_{x'} P(Y \mid X = x', M = m)\,P(X = x')$$
+
+<Callout type="systems" title="Worked Trace: Simpson's Paradox in Canary Rollout Telemetry">
+  Suppose traffic load $L \in \{\text{Low}, \text{Peak}\}$ confounds canary version $R \in \{v_1, v_2\}$ and request failure $F$ ($R \leftarrow L \to F$ and $R \to F$). Traffic split is $P(\text{Low}) = 0.60, P(\text{Peak}) = 0.40$. SREs deploy $v_2$ more heavily under stress testing: $P(R=v_2 \mid \text{Low}) = 0.20$, $P(R=v_2 \mid \text{Peak}) = 0.80$. True conditioned failure rates show **`v2` beats `v1` in BOTH regimes**:
+  - **Low load:** $P(F=1 \mid v_1, \text{Low}) = 0.020$, $P(F=1 \mid v_2, \text{Low}) = 0.010$ ($v_2$ safer by $1\%$)
+  - **Peak load:** $P(F=1 \mid v_1, \text{Peak}) = 0.200$, $P(F=1 \mid v_2, \text{Peak}) = 0.150$ ($v_2$ safer by $5\%$)
+
+  Yet naive aggregated observational metrics invert the conclusion (**Simpson's Paradox**) because $P(v_2) = 0.6(0.2)+0.4(0.8) = 0.44$ over-samples Peak failures:
+  - $P(F=1 \mid R=v_1) = \frac{0.6(0.8)(0.02) + 0.4(0.2)(0.20)}{0.56} = \frac{0.0256}{0.56} = \mathbf{4.571\%}$
+  - $P(F=1 \mid R=v_2) = \frac{0.6(0.2)(0.01) + 0.4(0.8)(0.15)}{0.44} = \frac{0.0492}{0.44} = \mathbf{11.182\%}$ (looks $2.4\times$ worse!)
+
+  Applying **Back-Door Adjustment** over $Z = \{L\}$ computes the true causal failure rate if we routed $100\%$ of traffic to either version:
+  - $P(F=1 \mid \text{do}(v_1)) = 0.60(0.02) + 0.40(0.20) = \mathbf{9.200\%}$
+  - $P(F=1 \mid \text{do}(v_2)) = 0.60(0.01) + 0.40(0.15) = \mathbf{6.600\%}$ (`v2` genuinely cuts outage rate by $2.60$ percentage points!)
+</Callout>
+
+---
+
+## 5. Systems Engineering Translation
+
+| Bayesian Network Concept | Production Systems Analog |
 | :--- | :--- |
-| DAG causal ordering | Upstream service call graph (`DB -> Auth -> Gateway -> Alert`) |
-| Explaining-away collider | Confirming `Net_Loss=True` drops posterior guilt of `DB_Slow` given alert |
-| Markov Blanket $\text{MB}(X)$ | Minimal telemetry set needed to infer health of service $X$ |
-| Noisy-OR CPT | Compactly modeling $k$ independent failure triggers without $2^k$ tables |
+| DAG causal ordering &amp; CPDAGs | Upstream service RPC graph (`DB -> Auth -> Gateway -> Alert`); observational traces leave $A \leftrightarrow B$ undirected without fault injection |
+| Explaining-away collider | Confirming `Net_Loss=True` drops posterior `DB_Slow` probability from $52.6\%$ to $2.4\%$ given alert |
+| Markov Blanket $\text{MB}(X)$ | Minimal neighbor telemetry set (parents, children, co-parents) needed to infer service $X$'s health |
+| Noisy-OR CPT &amp; Laplace smoothing | Compact $O(k)$ alert models without $2^k$ blowup; Dirichlet $\alpha$ prevents zero-probability crash on unseen incident combinations |
+| Back-Door `do(X)` adjustment | Eliminating traffic-mix confounding (Simpson's Paradox) when comparing canary error rates |
 
 ---
 
-## 5. Reference Python: D-Separation Reachability (Bayes Ball)
+## 6. Reference Python: Bayes Ball, Noisy-OR &amp; Causal Do-Calculus
 
 ```python
 from collections import deque
-from typing import Dict, List, Set, Tuple
+from typing import Dict, Iterable, List, Set, Tuple
 
 def is_d_separated(
     parents: Dict[str, List[str]],
@@ -127,7 +183,7 @@ def is_d_separated(
     y: str,
     observed: Set[str],
 ) -> bool:
-    """True iff every undirected path between x and y is blocked given observed."""
+    """Bayes Ball algorithm: True iff every undirected path between x and y is blocked given observed."""
     if x in observed or y in observed:
         return True
     ancestors_of_obs: Set[str] = set(observed)
@@ -163,50 +219,103 @@ def is_d_separated(
                 for p in parents.get(node, []):
                     queue.append((p, "up"))
     return True
+
+def noisy_or_prob(p_leak: float, active_q: Iterable[float]) -> float:
+    """Compute P(Effect=1 | active causes) using Noisy-OR inhibition parameters q_i."""
+    survive = 1.0 - p_leak
+    for q in active_q:
+        survive *= q
+    return 1.0 - survive
+
+def backdoor_adjustment(
+    p_z: Dict[str, float],
+    p_y_given_xz: Dict[Tuple[int, str], float],
+    x_val: int,
+) -> float:
+    """Compute causal intervention P(Y=1 | do(X=x_val)) = sum_z P(Y=1 | X=x, Z=z) P(Z=z)."""
+    return sum(p_y_given_xz[(x_val, z)] * pz for z, pz in p_z.items())
+
+if __name__ == "__main__":
+    # Verify collider D -> T -> A <- N (with T -> A descendant)
+    pa = {"D": [], "N": [], "T": ["D", "N"], "A": ["T"]}
+    ch = {"D": ["T"], "N": ["T"], "T": ["A"], "A": []}
+    assert is_d_separated(pa, ch, "D", "N", set()) is True
+    assert is_d_separated(pa, ch, "D", "N", {"T"}) is False
+    assert is_d_separated(pa, ch, "D", "N", {"A"}) is False
+    assert abs(noisy_or_prob(0.01, [0.30, 0.20]) - 0.9406) < 1e-12
+    p_load = {"Low": 0.6, "Peak": 0.4}
+    p_fail = {(0, "Low"): 0.02, (1, "Low"): 0.01, (0, "Peak"): 0.20, (1, "Peak"): 0.15}
+    assert abs(backdoor_adjustment(p_load, p_fail, 1) - 0.066) < 1e-12
+    assert abs(backdoor_adjustment(p_load, p_fail, 0) - 0.092) < 1e-12
 ```
 
-<Callout type="failure-mode" title="Production Failure Mode: Confusing Conditional Independence with Marginal Independence">
-  Naively assuming independent root causes (`DB_Slow` $\perp$ `Net_Loss`) remain independent *during an outage* is fatal for root-cause analysis. The instant an incident fires a shared alert (`API_Timeout` or downstream `PagerAlert`), the collider opens: confirming `Net_Loss` isn't happening causes `DB_Slow` posterior probability to surge (and vice versa). Always compute joint posteriors conditioned on observed evidence rather than thresholding each alert in isolation.
+<Callout type="failure-mode" title="Production Failure Mode: Confounding &amp; Explaining-Away Traps">
+  Two chronic observability bugs plague production SRE teams: (1) assuming marginally independent root causes (`DB_Slow` $\perp$ `Net_Loss`) stay independent *during an outage*—the instant downstream `API_Timeout` or `PagerAlert` fires, the collider opens and evidence on one cause reshapes the other's posterior exponentially; (2) evaluating canary regressions from pooled error rates without conditioning on traffic mix $L$ (Simpson's Paradox), which frequently causes healthy upgrades stress-tested at peak load to get rolled back while failing builds tested off-peak get promoted.
 </Callout>
 
-## 6. Free Reference Resources
+## 7. Free Reference Resources
 
-- **UC Berkeley CS 188 — Lecture 16 &amp; 17: Bayes Nets Representation &amp; Independence:** [inst.eecs.berkeley.edu/~cs188](https://inst.eecs.berkeley.edu/~cs188/)
+- **UC Berkeley CS 188 — Lectures 16 &amp; 17: Bayes Nets Representation &amp; Independence:** [inst.eecs.berkeley.edu/~cs188](https://inst.eecs.berkeley.edu/~cs188/)
 - **Stanford CS228 — Probabilistic Graphical Models Course Notes:** [ermongroup.github.io/cs228-notes](https://ermongroup.github.io/cs228-notes/)
-- **Judea Pearl — Probabilistic Reasoning in Intelligent Systems:** Foundational text defining d-separation.
+- **Judea Pearl — Probabilistic Reasoning in Intelligent Systems &amp; Causal Inference:** Foundational references on d-separation and do-calculus.
 
 <QuickCheck
   quizId="w8"
   questions={[
     {
-      prompt: String.raw`In the DAG \(D \to T \leftarrow N\) and \(T \to A\), which statement holds?`,
+      prompt: String.raw`In the DAG \(D \to T \leftarrow N\) and \(T \to A\), which independence statement holds?`,
       options: [
         String.raw`\(D \perp N\) unconditionally, AND \(D \perp N \mid A\).`,
         String.raw`\(D \perp N\) unconditionally, but observing \(A\) (a descendant of collider \(T\)) unblocks the path so \(D \not\perp N \mid A\).`,
-        String.raw`\(D\) and \(N\) are always dependent even with no evidence.`,
+        String.raw`\(D\) and \(N\) are dependent even with empty evidence \(E = \emptyset\).`,
+        String.raw`\(T\) blocks the path between \(D\) and \(N\) when \(T\) is directly observed.`,
       ],
       answer: 1,
-      explanation: String.raw`With no evidence, collider \(T\) blocks \(D \to T \leftarrow N\). Observing \(A\) (a descendant of \(T\)) opens explaining away between \(D\) and \(N\).`,
+      explanation: String.raw`With empty evidence, unobserved collider \(T\) (with no observed descendants) blocks \(D \to T \leftarrow N\). Observing \(A\) (a descendant of \(T\)) opens explaining-away dependence between \(D\) and \(N\).`,
     },
     {
-      prompt: String.raw`Which exact nodes belong to the Markov Blanket \(\text{MB}(X)\) in a Bayesian Network?`,
+      prompt: String.raw`Which exact node set defines the Markov Blanket \(\text{MB}(X)\) in a Bayesian Network?`,
       options: [
+        String.raw`All ancestors and descendants of \(X\).`,
         String.raw`Only \(X\)'s immediate parents and children.`,
         String.raw`\(X\)'s parents, \(X\)'s children, and the other parents (co-parents) of \(X\)'s children.`,
-        String.raw`All ancestors of \(X\).`,
+        String.raw`Every node in the same connected component as \(X\).`,
       ],
-      answer: 1,
-      explanation: String.raw`Co-parents enter \(\text{MB}(X)\) because each shared child is a collider connecting \(X\) to its co-parents once the child is conditioned on.`,
+      answer: 2,
+      explanation: String.raw`Given its parents, children, and children's other parents, \(X\) is d-separated from every remaining node because conditioning on shared children opens collider paths to co-parents.`,
     },
     {
-      prompt: String.raw`How many parameters does a Noisy-OR CPT require for a service alert triggered by \(k = 10\) independent upstream causes (plus 1 leak parameter)?`,
+      prompt: String.raw`A service alert has \(k = 10\) independent upstream causes modeled with Noisy-OR plus 1 background leak probability. How many free CPT parameters are required?`,
       options: [
-        String.raw`\(2^{10} = 1{,}024\)`,
-        String.raw`\(11\) (linear in \(k\))`,
-        String.raw`\(10^2 = 100\)`,
+        String.raw`\(11\) parameters (linear in \(k\)) versus \(2^{10} = 1{,}024\) in an unconstrained tabular CPT.`,
+        String.raw`\(2^{10} - 1 = 1{,}023\) parameters.`,
+        String.raw`\(10^2 = 100\) pairwise interaction parameters.`,
+        String.raw`\(2^{11} = 2{,}048\) parameters.`,
+      ],
+      answer: 0,
+      explanation: String.raw`Noisy-OR needs only one inhibition parameter \(q_i\) per cause plus leak \(p_{\text{leak}}\), reducing parameter complexity from exponential \(O(2^k)\) to \(O(k)\).`,
+    },
+    {
+      prompt: String.raw`Which statement correctly identifies when two DAGs \(G_1\) and \(G_2\) belong to the same Markov Equivalence Class?`,
+      options: [
+        String.raw`They have the exact same topological ordering.`,
+        String.raw`They have identical CPT parameter values.`,
+        String.raw`They have the same undirected skeleton and the exact same v-structures (unshielded colliders).`,
+        String.raw`Neither graph contains any directed cycles or forks.`,
+      ],
+      answer: 2,
+      explanation: String.raw`Verma and Pearl's theorem proves \(I(G_1) = I(G_2)\) iff both DAGs share the same skeleton and the same v-structures \(A \to C \leftarrow B\) (with \(A, B\) non-adjacent).`,
+    },
+    {
+      prompt: String.raw`When canary version \(v_2\) has lower error rates than \(v_1\) in BOTH Low and Peak traffic regimes yet higher pooled observational error rate (Simpson's Paradox), what resolves the bias?`,
+      options: [
+        String.raw`Drop the Peak traffic regime from telemetry logs permanently.`,
+        String.raw`Apply Back-Door Adjustment \(P(F=1 \mid \text{do}(R=r)) = \sum_l P(F=1 \mid R=r, L=l)P(L=l)\) to compare under an identical load distribution.`,
+        String.raw`Increase Laplace smoothing \(\alpha \to 100\) on pooled error counts.`,
+        String.raw`Reverse the DAG arrow to \(F \to R\) during regression testing.`,
       ],
       answer: 1,
-      explanation: String.raw`Noisy-OR requires one inhibition parameter \(q_i\) per cause plus optional leak \(p_{\text{leak}}\), scaling \(O(k)\) instead of \(O(2^k)\).`,
+      explanation: String.raw`Stratifying over confounder \(L\) and weighting by marginal load prior \(P(L=l)\) computes the causal intervention effect \(P(F \mid \text{do}(R=r))\), eliminating traffic-mix confounding.`,
     },
   ]}
 />

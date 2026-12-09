@@ -9,50 +9,49 @@ analogy: "Filtering noisy Prometheus metrics & pricing diagnostic trace probes."
 deliverable: "Problem Set 3 · Capstone Proposal"
 status: "Complete B.S. Lecture"
 objectives:
-  - "Derive HMM Forward Filtering, Backward Smoothing, and log-space Viterbi most-likely-sequence decoding."
-  - "Contrast discrete HMMs, linear-Gaussian Kalman Filters, and non-linear Sequential Importance Resampling (Particle Filters)."
-  - "Compute Decision Network Value of Perfect Information (VPI) to price expensive observability probes."
+  - "Derive and hand-trace HMM Forward Filtering, Backward Smoothing, and log-space Viterbi decoding across multi-step telemetry."
+  - "Contrast discrete HMMs, linear-Gaussian Kalman Filters (with EKF/UKF), Particle Filters (SIR + systematic resampling), and Denoising Diffusion Markov Chains."
+  - "Prove VPI non-negativity, compute VPI vs. noisy Value of Sample Information (VSI), and price diagnostic observability probes."
 ---
 
 import Callout from '../../components/Callout.astro';
 import QuickCheck from '../../components/QuickCheck.astro';
 
 <Callout type="aima">
-  **Master:** AIMA 4th US Ed. **Ch. 14.1–14.5** (Temporal models, HMM Filtering/Smoothing/Viterbi, Kalman &amp; Particle Filtering, DBNs, pp. 461–496) and **Ch. 16.5–16.6** (Decision Networks &amp; VPI, pp. 544–552).
+  **Master:** AIMA 4th US Ed. **Ch. 14.1–14.5** (Temporal models, HMM Filtering/Smoothing/Viterbi, Kalman &amp; Particle Filtering, DBNs, pp. 461–496) and **Ch. 16.5–16.6** (Decision Networks, MEU &amp; VPI/VOI, pp. 544–552).
 </Callout>
 
-## 1. Hidden Markov Models (HMMs): Predict + Observe
+## 1. Hidden Markov Models (HMMs): Filtering, Smoothing &amp; Viterbi
 
-Dynamic infrastructure telemetry evolves over time under hidden underlying health states $X_1, X_2, \dots, X_t$ (e.g., `Healthy`, `MemoryLeak`, `Throttled`) emitting noisy observations $E_1, \dots, E_t$ (latency spikes, 5xx counts). Two Markov assumptions keep inference $O(1)$ per step:
+Dynamic infrastructure telemetry evolves through hidden latent health states $X_1, X_2, \dots, X_t$ (e.g., `Healthy`, `Degraded`) emitting noisy sensor readings $E_1, \dots, E_t$ (`OK`, `Spike`). Two first-order Markov assumptions make online inference $O(|S|^2)$ per tick rather than $O(|S|^t)$:
 1. **Transition Markov Assumption:** $P(X_t \mid X_{1:t-1}) = P(X_t \mid X_{t-1})$
 2. **Sensor Markov Assumption:** $P(E_t \mid X_{1:t}, E_{1:t-1}) = P(E_t \mid X_t)$
 
-### Exact Forward Filtering Recursion
-Maintaining the belief state $b_t(x_t) = P(X_t = x_t \mid e_{1:t})$ requires only two alternating steps:
-
-$$
-b_t(x_t) = \alpha \underbrace{P(e_t \mid x_t)}_{\text{Observation Update}} \sum_{x_{t-1}} \underbrace{P(x_t \mid x_{t-1}) b_{t-1}(x_{t-1})}_{\text{Time Predict Step}}
-$$
-
 ### Four Canonical Temporal Queries
-- **Filtering:** $P(X_t \mid e_{1:t})$ — real-time server health right now ($O(|S|^2)$ per tick).
-- **Prediction:** $P(X_{t+k} \mid e_{1:t})$ — rolling forward without new sensors; converges to stationary distribution as $k \to \infty$.
-- **Smoothing (Forward-Backward):** Computes retrospective posterior $P(X_k \mid e_{1:t})$ for $k \lt  t$ by combining forward message $f_{1:k}(x_k) = P(X_k = x_k \mid e_{1:k})$ with a backward likelihood pass $b_{k+1:t}(x_k) = P(e_{k+1:t} \mid X_k = x_k)$:
-$$
-P(X_k = x_k \mid e_{1:t}) = \alpha\, f_{1:k}(x_k)\, b_{k+1:t}(x_k), \qquad b_{k+1:t}(x_k) = \sum_{x_{k+1}} P(e_{k+1} \mid x_{k+1})\, b_{k+2:t}(x_{k+1})\, P(x_{k+1} \mid x_k)
-$$
-with base condition $b_{t+1:t}(x_t) = 1$.
-- **Viterbi Decoding:** $\arg\max_{x_{1:t}} P(x_{1:t} \mid e_{1:t})$ — replaces $\sum_{x_{t-1}}$ with $\max_{x_{t-1}}$ in log-space:
+1. **Forward Filtering ($b_t(x_t) = P(X_t = x_t \mid e_{1:t})$):** Online health estimate given telemetry up to now:
+   $$b_t(x_t) = \alpha \underbrace{P(e_t \mid x_t)}_{\text{Observe}} \sum_{x_{t-1}} \underbrace{P(x_t \mid x_{t-1})\, b_{t-1}(x_{t-1})}_{\text{Predict}}$$
+2. **Prediction ($P(X_{t+k} \mid e_{1:t})$):** Multiply recursively by transition matrix $T$ without observations; ergodic chains converge to stationary eigenvector $\pi^\top = \pi^\top T$ as $k \to \infty$.
+3. **Backward Smoothing ($P(X_k \mid e_{1:t})$ for $k \lt t$):** Combines forward belief $f_{1:k}(x_k) = P(X_k = x_k \mid e_{1:k})$ with backward future-evidence likelihood $b_{k+1:t}(x_k) = P(e_{k+1:t} \mid X_k = x_k)$:
+   $$P(X_k = x_k \mid e_{1:t}) = \alpha\, f_{1:k}(x_k)\, b_{k+1:t}(x_k), \qquad b_{k+1:t}(x_k) = \sum_{x_{k+1}} P(e_{k+1} \mid x_{k+1})\, b_{k+2:t}(x_{k+1})\, P(x_{k+1} \mid x_k)$$
+   anchored at $b_{t+1:t}(x_t) = 1$.
+4. **Log-Space Viterbi Decoding:** Extracts the globally optimal path $\arg\max_{x_{1:t}} P(x_{1:t} \mid e_{1:t})$ using dynamic programming ($\sum \to \max$, products $\to$ log-sums to prevent float underflow):
+   $$m_t(x_t) = \ln P(e_t \mid x_t) + \max_{x_{t-1}}\big[\ln P(x_t \mid x_{t-1}) + m_{t-1}(x_{t-1})\big]$$
 
-$$
-m_t(x_t) = \ln P(e_t \mid x_t) + \max_{x_{t-1}}\big[\ln P(x_t \mid x_{t-1}) + m_{t-1}(x_{t-1})\big]
-$$
+<Callout type="systems" title="Exact Hand Trace: Forward Filtering, Smoothing &amp; Viterbi on Telemetry">
+  Let $S = \{H, D\}$ with initial $P(H_1)=0.8, P(D_1)=0.2$, transitions $P(H\mid H)=0.9, P(D\mid H)=0.1$ and $P(H\mid D)=0.2, P(D\mid D)=0.8$, and emissions $P(\text{Spike}\mid H)=0.1, P(\text{Spike}\mid D)=0.8$.
 
-For multi-variable temporal systems ($X_t$ factored into multiple host/queue telemetry nodes), **Dynamic Bayesian Networks (DBNs)** generalize HMMs by repeating a 2-slice DAG template across time.
+  - **Filtering `["Spike", "Spike"]`:**
+    1. At $t=1$ (`Spike`): unnormalized $[0.8(0.1),\; 0.2(0.8)] = [0.08, 0.16]$ ($Z_1 = 0.24$) $\implies f_{1:1} = (H: \mathbf{0.3333}, D: \mathbf{0.6667})$.
+    2. At $t=2$: predict $\hat{b}_2(H) = 0.3333(0.9) + 0.6667(0.2) = \mathbf{0.4333}$, $\hat{b}_2(D) = 0.3333(0.1) + 0.6667(0.8) = \mathbf{0.5667}$. Update with `Spike`: unnormalized $[0.4333(0.1),\; 0.5667(0.8)] = [0.04333, 0.45333]$ ($Z_2 = 0.4967$) $\implies f_{1:2} = (H: \mathbf{0.08725}, D: \mathbf{0.91275})$.
+  - **Retrospective Smoothing at $k=1$ given BOTH spikes ($e_{1:2}$):** Backward likelihood $b_{2:2}(H) = 0.9(0.1) + 0.1(0.8) = \mathbf{0.17}$, $b_{2:2}(D) = 0.2(0.1) + 0.8(0.8) = \mathbf{0.66}$. Multiplying $f_{1:1} \odot b_{2:2}$ gives $[0.05667, 0.44000]$, normalizing to $P(X_1 = D \mid \text{Spike}_1, \text{Spike}_2) = \mathbf{0.88591}$ (retrospectively up from $66.67\%$ to $88.59\%$!).
+  - **Log-Viterbi on `["OK", "Spike", "Spike"]`:** At $t=1$ (`OK`), $m_1(H) = \ln(0.8 \times 0.9) = \mathbf{-0.32850}$, $m_1(D) = \ln(0.2 \times 0.2) = \mathbf{-3.21888}$. At $t=2$ (`Spike`), best path ending at $H$ uses $H \to H$ ($-2.73645$), and best ending at $D$ uses $H \to D$ ($\mathbf{-2.85423}$). At $t=3$ (`Spike`), $H \to D \to D$ achieves $m_3(D) = -2.85423 + \ln(0.8) + \ln(0.8) = \mathbf{-3.30052}$, handily beating $H \to H \to H$ ($-5.14440$)! Keeping DP backpointers recovers `[H, D, D]`. *(When transition/emission parameters are unknown, **Baum–Welch (EM)** fits $(\pi, T, E)$ from unlabeled sequences using Forward-Backward expected occupancy counts $\gamma_t(i)$ and pairwise transition counts $\xi_t(i, j)$.)*
+</Callout>
+
+For multi-variable host states (CPU load, queue depth, memory leak factored jointly), **Dynamic Bayesian Networks (DBNs)** unroll a 2-slice DAG template $(X_{t-1} \to X_t \to E_t)$ across time, exploiting factored transitions rather than giant $|S|^2$ matrices.
 
 ---
 
-## 2. Continuous States: Kalman &amp; Particle Filtering
+## 2. Continuous States: Kalman Filters, Particle Filters &amp; Diffusion Chains
 
 <div class="not-prose my-5">
   <svg viewBox="0 0 720 175" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="Particle Filter SIR loop: Propagate, Weight by sensor emission, Resample">
@@ -86,24 +85,46 @@ For multi-variable temporal systems ($X_t$ factored into multiple host/queue tel
   </svg>
 </div>
 
-- **Kalman Filter (Linear-Gaussian SSM):** Under state transition $x_t = F x_{t-1} + w_t$ ($w_t \sim \mathcal{N}(0, Q)$) and observation $z_t = H x_t + v_t$ ($v_t \sim \mathcal{N}(0, R)$), closed-form Gaussian belief $(\hat{x}, \Sigma)$ alternates:
-  - **Predict:** $\hat{x}_{t|t-1} = F\hat{x}_{t-1|t-1}$, $\quad \Sigma_{t|t-1} = F\Sigma_{t-1|t-1}F^\top + Q$.
-  - **Update:** $K_t = \Sigma_{t|t-1}H^\top (H\Sigma_{t|t-1}H^\top + R)^{-1}$, $\quad \hat{x}_{t|t} = \hat{x}_{t|t-1} + K_t(z_t - H\hat{x}_{t|t-1})$, $\quad \Sigma_{t|t} = (I - K_t H)\Sigma_{t|t-1}$. (In 1D with $F=H=1$, $K_t = \frac{\sigma_{\text{pred}}^2}{\sigma_{\text{pred}}^2 + r}$ trusts sensors when sensor noise $r$ is small and trusts the dynamics model when $r$ is noisy.)
-- **Particle Filter:** Handles non-linear, multimodal, or discrete+continuous hybrid states (like sudden cache eviction cliffs) via weighted Monte Carlo samples.
+### Linear-Gaussian Kalman Filter (+ EKF &amp; UKF)
+Under linear dynamics $x_t = F x_{t-1} + w_t$ ($w_t \sim \mathcal{N}(0, Q)$) and observation $z_t = H x_t + v_t$ ($v_t \sim \mathcal{N}(0, R)$), Gaussian beliefs $(\hat{x}, \Sigma)$ close analytically:
+- **Predict:** $\hat{x}_{t|t-1} = F\hat{x}_{t-1|t-1}$, $\quad \Sigma_{t|t-1} = F\Sigma_{t-1|t-1}F^\top + Q$.
+- **Update:** $K_t = \Sigma_{t|t-1}H^\top (H\Sigma_{t|t-1}H^\top + R)^{-1}$, $\quad \hat{x}_{t|t} = \hat{x}_{t|t-1} + K_t(z_t - H\hat{x}_{t|t-1})$, $\quad \Sigma_{t|t} = (I - K_t H)\Sigma_{t|t-1}$ *(in finite-precision systems, compute the symmetric PSD **Joseph form** $\Sigma_{t|t} = (I-K_tH)\Sigma_{t|t-1}(I-K_tH)^\top + K_t R K_t^\top$ so subtraction never produces negative variances, or use RTS backward smoothing for offline filtering).*
+
+**Worked 1D Latency Kalman Step:** Start with $\hat{x}_{0|0} = 20.0\text{ ms}$, $\sigma_{0|0}^2 = 4.0$, $F = H = 1$, process variance $Q = 5.0$, probe variance $R = 16.0$, and new observation $z_1 = 45.0\text{ ms}$:
+1. **Predict:** $\hat{x}_{1|0} = 20.0\text{ ms}$, $\sigma_{1|0}^2 = 4.0 + 5.0 = \mathbf{9.0}$.
+2. **Kalman Gain:** $K_1 = \frac{9.0}{9.0 + 16.0} = \frac{9}{25} = \mathbf{0.36}$ (sensor carries $36\%$ trust relative to dynamics).
+3. **Update:** $\hat{x}_{1|1} = 20.0 + 0.36(45.0 - 20.0) = \mathbf{29.0\text{ ms}}$; variance shrinks strictly to $\sigma_{1|1}^2 = (1 - 0.36)\cdot 9.0 = \mathbf{5.76}$.
+
+For **nonlinear** telemetry ($x_t = f(x_{t-1}) + w_t$, $z_t = h(x_t) + v_t$): the **Extended Kalman Filter (EKF)** linearizes locally via Jacobians $F_t = \nabla f(\hat{x})$, $H_t = \nabla h(\hat{x}_{t|t-1})$, whereas the **Unscented Kalman Filter (UKF)** propagates deterministic **sigma points** through the true nonlinear $f, h$, preserving 2nd-order moments without computing Jacobians.
+
+### Particle Filtering: Systematic Resampling &amp; Rao-Blackwellization
+Sequential Importance Resampling (**Particle Filter**) handles multi-modal, non-Gaussian beliefs (e.g., sudden cache-eviction cliffs). Replace naive independent multinomial sampling with **$O(N)$ Low-Variance Systematic Resampling** (draw one offset $u_0 \sim \text{Uniform}[0, 1/N)$ and step evenly by $u_k = u_0 + k/N$ along the cumulative weight CDF) to cut resampling noise. Hybrid systems with discrete failure modes and continuous linear latency states run **Rao-Blackwellized Particle Filters (RBPF)**: sample discrete health transitions with particles while analytically integrating each particle's continuous Kalman distribution—slashing variance in high dimensions.
+
+### Modern Generative Temporal Markov Chains: Denoising Diffusion (DDPM &amp; CFG)
+As developed in the [Hugging Face Diffusion Models Course](https://huggingface.co/learn/diffusion-course/unit1/1), modern generative models treat image/audio synthesis as reversing a **$T$-step continuous Markov noising process**:
+- **Forward Chain:** $q(x_t \mid x_{t-1}) = \mathcal{N}\!\big(x_t;\, \sqrt{1 - \beta_t}\, x_{t-1},\, \beta_t I\big)$ defines a closed-form $t$-step marginal with $\alpha_t = 1 - \beta_t$ and $\bar{\alpha}_t = \prod_{s=1}^t \alpha_s$:
+  $$x_t = \sqrt{\bar{\alpha}_t}\, x_0 + \sqrt{1 - \bar{\alpha}_t}\, \varepsilon, \qquad \varepsilon \sim \mathcal{N}(0, I)$$
+  For three noise steps $\beta = [0.01, 0.02, 0.03]$, cumulative signal retention is $\bar{\alpha}_3 = (0.99)(0.98)(0.97) = \mathbf{0.941094}$ ($\sqrt{\bar{\alpha}_3} \approx 0.970100$, noise scale $\sqrt{1-\bar{\alpha}_3} \approx 0.242706$).
+- **Reverse Denoising, CFG &amp; Acceleration:** Predicting added noise $\varepsilon_\theta(x_t, t)$ parameterizes the reverse Gaussian transition mean $\mu_\theta(x_t, t) = \frac{1}{\sqrt{\alpha_t}}\!\left(x_t - \frac{1 - \alpha_t}{\sqrt{1 - \bar{\alpha}_t}}\varepsilon_\theta(x_t, t)\right)$ under simplified variational MSE; **Classifier-Free Guidance (CFG)** extrapolates conditional vs. unconditional predictions via $\tilde{\varepsilon} = \varepsilon_\theta(x_t, \varnothing) + w\big(\varepsilon_\theta(x_t, c) - \varepsilon_\theta(x_t, \varnothing)\big)$ and **Latent Diffusion** operates in VAE latent space ([Unit 3](https://huggingface.co/learn/diffusion-course/unit3/1); see [Unit 2](https://huggingface.co/learn/diffusion-course/unit2/1) for classifier/loss guidance &amp; class conditioning), while deterministic **DDIM** ([Unit 4.2](https://huggingface.co/learn/diffusion-course/unit4/2)) compresses sampling to $20\text{–}50$ steps.
 
 ---
 
-## 3. Decision Networks &amp; Value of Perfect Information (VPI)
+## 3. Decision Networks, VPI/VSI &amp; Sequential POMDPs
 
-A **Decision Network (Influence Diagram)** augments a Bayesian Network with **decision rectangles** (controllable actions like `Restart` vs. `Drain`) and a **utility diamond** $U(\cdot)$. Evaluating a Decision Network sets evidence, treats the candidate action as a fixed node, runs Bayes Net inference on chance parents of $U$, computes expected utility, and chooses $a^* = \arg\max_a \text{EU}(a \mid e)$.
-
-Should an SRE enable expensive distributed full-trace profiling before acting? **VPI** measures the expected utility gain from learning variable $E_j$ *before* committing to action $a$:
+A **Decision Network (Influence Diagram)** augments a Bayes Net with action nodes $A$ and utility diamond $U(A, S)$ (forming the 1-step foundation of sequential **POMDP Belief-State MDPs** where active sensing trades probe fee against belief entropy). **Value of Perfect Information (VPI)** prices learning $E_j$ before deciding:
 
 $$
 \text{VPI}(E_j) = \left(\sum_{e_j} P(E_j = e_j \mid e)\,\max_{a}\text{EU}(a \mid e, E_j = e_j)\right) - \max_a \text{EU}(a \mid e) \ge 0
 $$
 
-**Proof of Non-Negativity:** Let $a^* = \arg\max_a \text{EU}(a \mid e)$. For every realization $e_j$, $\max_a \text{EU}(a \mid e, e_j) \ge \text{EU}(a^* \mid e, e_j)$. Taking expectation over $P(E_j = e_j \mid e)$ and applying the law of total expectation ($\sum_{e_j} P(e_j \mid e)\text{EU}(a^* \mid e, e_j) = \text{EU}(a^* \mid e)$) proves $\text{VPI}(E_j) \ge 0$ always (and equals $0$ iff the optimal action stays unchanged for all outcomes). Note that VPI is **not additive** across multiple probes ($\text{VPI}(E_1, E_2) \neq \text{VPI}(E_1) + \text{VPI}(E_2)$ whenever signals correlate or complement).
+<Callout type="proof" title="Proof of Non-Negativity &amp; Worked VPI vs. VSI Trace">
+  Let $a^* = \arg\max_a \text{EU}(a \mid e)$. Pointwise for every observation $e_j$, $\max_a \text{EU}(a \mid e, e_j) \ge \text{EU}(a^* \mid e, e_j)$. Multiplying by $P(e_j \mid e) \ge 0$ and summing yields $\sum_{e_j} P(e_j \mid e) \max_a \text{EU}(a \mid e, e_j) \ge \sum_{e_j} P(e_j \mid e)\text{EU}(a^* \mid e, e_j) = \text{EU}(a^* \mid e)$ by the law of total expectation, so $\text{VPI}(E_j) \ge 0$ always (and $\text{VPI} = 0$ iff $a^*$ stays optimal across every $e_j$). Note VPI is **non-additive** across correlated probes ($\text{VPI}(E_1, E_2) \neq \text{VPI}(E_1) + \text{VPI}(E_2)$).
+
+  **Worked SRE Triage Trace:** Hidden state $S \in \{\text{Healthy } (0.70),\; \text{Deadlock } (0.30)\}$. Utilities: `Ignore` yields $(0, -1000)$, `Restart` yields $(-120, -200)$.
+  1. **No Probe:** $\text{EU}(\text{Ignore}) = -300$, $\text{EU}(\text{Restart}) = 0.7(-120) + 0.3(-200) = \mathbf{-144} \implies \text{MEU}_{\varnothing} = -144$ (`Restart`).
+  2. **Perfect Oracle ($\text{VPI}(S)$):** Know $S$ first $\implies$ `Ignore` when Healthy ($0$), `Restart` when Deadlock ($-200$): $\text{VPI}(S) = [0.7(0) + 0.3(-200)] - (-144) = -60 - (-144) = \mathbf{+84.0}$.
+  3. **Imperfect Probe $T \in \{+, -\}$ ($\text{VSI}(T)$):** $P(+\mid \text{Deadlock}) = 0.9, P(+\mid \text{Healthy}) = 0.1$. Then $P(+) = 0.3(0.9)+0.7(0.1) = \mathbf{0.34}$ ($P(\text{Deadlock}\mid +) = 27/34 \approx 0.7941 \implies \text{Restart}$, $\text{EU} = -183.53$), and $P(-) = \mathbf{0.66}$ ($P(\text{Deadlock}\mid -) = 3/66 \approx 0.0455 \implies \text{Ignore}$, $\text{EU} = -45.45$). Thus $\text{VSI}(T) = [0.34(-183.5294) + 0.66(-45.4545)] - (-144) = -92.40 - (-144) = \mathbf{+51.60}$ ($\le \text{VPI}(S)=84$). Never pay more than $51.60$ utility units to run $T$!
+</Callout>
 
 ---
 
@@ -111,14 +132,15 @@ $$
 
 | Temporal / Decision Concept | Production Systems Analog |
 | :--- | :--- |
-| HMM Forward Filtering | Detecting true node degradation beneath noisy 1-second Prometheus spikes |
-| Log-space Viterbi decoding | Post-incident timeline reconstruction across partial health logs |
-| Kalman Filter gain $K_t$ | Adaptive latency smoothing weighting historical EWMA vs. raw probe jitter |
-| $\text{VPI}(E_j)$ | Deciding if extra profiler/tracing overhead justifies avoided downtime cost |
+| HMM Forward Filtering &amp; Smoothing | Online outage detection vs. post-incident retroactive root-cause attribution |
+| Log-space Viterbi decoding | Reconstructing exact degradation timelines across multi-hour metric logs without underflow |
+| Kalman Filter gain $K_t$ | Optimal EWMA balancing process drift $Q$ against noisy probe jitter $R$ |
+| Particle Filter ($N_{\text{eff}}$ + Systematic) | Tracking non-linear multi-modal saturation cliffs across thousands of hosts |
+| $\text{VPI}$ &amp; $\text{VSI}$ | Pricing eBPF / distributed trace profiling overhead against avoided SLA downtime |
 
 ---
 
-## 5. Reference Python: Log-Space Viterbi &amp; HMM Forward Filter
+## 5. Reference Python: Forward-Backward, Log-Viterbi, 1D Kalman &amp; VPI
 
 ```python
 import math
@@ -135,12 +157,10 @@ def hmm_forward_filter(
     history: List[Dict[str, float]] = []
     for obs in obs_seq:
         if history:
-            # Time predict step
             belief = {
                 s_next: sum(belief[s_prev] * trans[s_prev][s_next] for s_prev in states)
                 for s_next in states
             }
-        # Observation update + normalize
         unnorm = {s: belief[s] * emit[s][obs] for s in states}
         z = sum(unnorm.values())
         if z <= 0.0:
@@ -148,6 +168,34 @@ def hmm_forward_filter(
         belief = {s: val / z for s, val in unnorm.items()}
         history.append(belief)
     return history
+
+def hmm_forward_backward(
+    states: List[str],
+    prior: Dict[str, float],
+    trans: Dict[str, Dict[str, float]],
+    emit: Dict[str, Dict[str, float]],
+    obs_seq: List[str],
+) -> List[Dict[str, float]]:
+    fwd = hmm_forward_filter(states, prior, trans, emit, obs_seq)
+    n = len(obs_seq)
+    bwd = [{s: 1.0 for s in states} for _ in range(n)]
+    for t in range(n - 2, -1, -1):
+        obs_next = obs_seq[t + 1]
+        for s in states:
+            bwd[t][s] = sum(
+                trans[s][s_next] * emit[s_next][obs_next] * bwd[t + 1][s_next]
+                for s_next in states
+            )
+        z_b = sum(bwd[t].values())
+        if z_b > 0.0:
+            for s in states:
+                bwd[t][s] /= z_b  # Scale backward pass to prevent underflow for T >= 1000!
+    smoothed: List[Dict[str, float]] = []
+    for f, b in zip(fwd, bwd):
+        unnorm = {s: f[s] * b[s] for s in states}
+        z = sum(unnorm.values())
+        smoothed.append({s: unnorm[s] / z for s in states})
+    return smoothed
 
 def _safe_log(p: float) -> float:
     return math.log(p) if p > 0.0 else float("-inf")
@@ -183,49 +231,120 @@ def viterbi_log(
         cur = bp[cur]
         path.append(cur)
     return best_log_prob, list(reversed(path))
+
+def kalman_step_1d(x_hat: float, var: float, q: float, r: float, z: float) -> Tuple[float, float, float]:
+    p_pred = var + q
+    gain = p_pred / (p_pred + r)
+    x_upd = x_hat + gain * (z - x_hat)
+    p_upd = (1.0 - gain) * p_pred
+    return x_upd, p_upd, gain
+
+def compute_vpi_vsi(
+    prior: Dict[str, float],
+    utilities: Dict[str, Dict[str, float]],
+    likelihood_probe: Dict[str, Dict[str, float]],
+) -> Tuple[float, float]:
+    """Compute exact Value of Perfect Information (VPI) and Sample Information (VSI)."""
+    actions = list(utilities.keys())
+    states = list(prior.keys())
+    meu_0 = max(sum(prior[s] * utilities[a][s] for s in states) for a in actions)
+    meu_perf = sum(prior[s] * max(utilities[a][s] for a in actions) for s in states)
+    probe_vals = list(next(iter(likelihood_probe.values())).keys())
+    meu_probe = 0.0
+    for pv in probe_vals:
+        unnorm = {s: prior[s] * likelihood_probe[s][pv] for s in states}
+        p_pv = sum(unnorm.values())
+        if p_pv > 0.0:
+            post = {s: unnorm[s] / p_pv for s in states}
+            meu_probe += p_pv * max(sum(post[s] * utilities[a][s] for s in states) for a in actions)
+    return meu_perf - meu_0, meu_probe - meu_0
+
+if __name__ == "__main__":
+    st = ["H", "D"]
+    pr = {"H": 0.8, "D": 0.2}
+    tr = {"H": {"H": 0.9, "D": 0.1}, "D": {"H": 0.2, "D": 0.8}}
+    em = {"H": {"OK": 0.9, "Spike": 0.1}, "D": {"OK": 0.2, "Spike": 0.8}}
+    sm = hmm_forward_backward(st, pr, tr, em, ["Spike", "Spike"])
+    assert abs(sm[0]["D"] - 0.8859060402684563) < 1e-9
+    _, path = viterbi_log(st, pr, tr, em, ["OK", "Spike", "Spike"])
+    assert path == ["H", "D", "D"]
+    x1, v1, k1 = kalman_step_1d(20.0, 4.0, 5.0, 16.0, 45.0)
+    assert abs(k1 - 0.36) < 1e-12 and abs(x1 - 29.0) < 1e-12 and abs(v1 - 5.76) < 1e-12
+    vpi, vsi = compute_vpi_vsi(
+        {"Healthy": 0.7, "Deadlock": 0.3},
+        {"Ignore": {"Healthy": 0.0, "Deadlock": -1000.0}, "Restart": {"Healthy": -120.0, "Deadlock": -200.0}},
+        {"Healthy": {"+": 0.1, "-": 0.9}, "Deadlock": {"+": 0.9, "-": 0.1}},
+    )
+    assert abs(vpi - 84.0) < 1e-9 and abs(vsi - 51.6) < 1e-9
 ```
 
-<Callout type="failure-mode" title="Production Failure Mode: Particle Impoverishment &amp; Missing Jitter">
-  In a Particle Filter monitoring nearly deterministic state transitions, repeated resampling collapses all $N$ particles onto duplicates of a single lucky trajectory (**particle degeneracy**). When the real server suddenly transitions to `Degraded`, zero particles remain near the new state to track it! Always monitor Effective Sample Size $N_{\text{eff}} = 1 / \sum_i \tilde{w}_i^2$ (for **normalized** weights $\tilde{w}_i = w_i / \sum_j w_j$, or equivalently $(\sum w_i)^2 / \sum w_i^2$), resample only when $N_{\text{eff}} \lt  N/2$, and inject small transition process noise ("roughening") so the hypothesis cloud stays alive.
+<Callout type="failure-mode" title="Production Failure Mode: Particle Impoverishment &amp; Zero-Info Probes">
+  In a Particle Filter monitoring nearly deterministic transitions, repeated resampling collapses all $N$ hypotheses onto duplicates of one past trajectory (**particle degeneracy**): when a node suddenly enters `Degraded`, zero particles remain to track it! Always monitor Effective Sample Size $N_{\text{eff}} = 1 / \sum_i \tilde{w}_i^2$ (for normalized weights $\tilde{w}_i$), use low-variance systematic resampling only when $N_{\text{eff}} \lt N/2$, and inject small transition jitter ("roughening"). Likewise, never pay for noisy telemetry whose VSI/VPI fails to beat probe cost or fails to flip any downstream remediation decision.
 </Callout>
 
 ## 6. Free Reference Resources
 
 - **UC Berkeley CS 188 — Lectures 20 &amp; 21: HMMs, Particle Filters &amp; Decision Networks:** [inst.eecs.berkeley.edu/~cs188](https://inst.eecs.berkeley.edu/~cs188/)
-- **Stanford CS221 — Bayesian Networks &amp; Temporal Models:** [stanford-cs221.github.io](https://stanford-cs221.github.io/)
+- **Stanford CS221 — Temporal Models &amp; Value of Information:** [stanford-cs221.github.io](https://stanford-cs221.github.io/)
+- **Hugging Face Diffusion Models Course — DDPM Markov Chains &amp; Guidance:** [huggingface.co/learn/diffusion-course/unit1/1](https://huggingface.co/learn/diffusion-course/unit1/1)
 
 <QuickCheck
   quizId="w10"
   questions={[
     {
-      prompt: String.raw`How does the Viterbi algorithm modify standard HMM forward filtering to recover the single most likely state sequence?`,
+      prompt: String.raw`How does Viterbi decoding differ mathematically from standard HMM forward filtering?`,
       options: [
-        String.raw`It replaces summing over prior states with \(\max\) (or log-space addition + \(\max\)) and keeps backpointers.`,
-        String.raw`It ignores emission likelihoods \(P(e_t \mid X_t)\).`,
-        String.raw`It drops the transition matrix and treats time steps independently.`,
-      ],
-      answer: 0,
-      explanation: String.raw`Forward filtering sums over paths to compute marginal \(P(X_t \mid e_{1:t})\), whereas Viterbi maximizes over paths to extract \(\arg\max_{x_{1:t}} P(x_{1:t}, e_{1:t})\).`,
-    },
-    {
-      prompt: String.raw`Suppose a diagnostic probe reveals whether a service is healthy or stuck, yet under <em>both</em> outcomes your cheapest legal action remains <code>Restart</code>. What is \(\text{VPI}(\text{Probe})\)?`,
-      options: [
-        String.raw`Strictly positive (equal to restart cost)`,
-        String.raw`Zero — information that never changes the optimal decision has zero decision value`,
-        String.raw`Negative`,
+        String.raw`It ignores emission probabilities \(P(e_t \mid X_t)\).`,
+        String.raw`It replaces marginalizing (\(\sum_{x_{t-1}}\)) with maximization (\(\max_{x_{t-1}}\)) in log-space and keeps backpointers to recover \(\arg\max_{x_{1:t}} P(x_{1:t} \mid e_{1:t})\).`,
+        String.raw`It drops the Markov transition matrix entirely.`,
+        String.raw`It runs backward without touching prior \(P(X_1)\).`,
       ],
       answer: 1,
-      explanation: String.raw`VPI measures expected improvement in optimal action choice; if the optimal action doesn't change for any observation, \(\text{VPI} = 0\).`,
+      explanation: String.raw`Forward filtering sums over paths to yield pointwise marginals \(P(X_t \mid e_{1:t})\), while Viterbi maximizes over paths to recover the most likely complete trajectory.`,
     },
     {
-      prompt: String.raw`Why must production Viterbi implementations operate in log-probability space rather than raw products?`,
+      prompt: String.raw`In the 1D Kalman Filter update step \(\hat{x}_{t|t} = \hat{x}_{t|t-1} + K_t(z_t - \hat{x}_{t|t-1})\) with \(K_t = \frac{\sigma_{\text{pred}}^2}{\sigma_{\text{pred}}^2 + r}\), what happens as probe noise \(r \to 0\)?`,
       options: [
-        String.raw`Multiplying hundreds of transition and emission probabilities below 1 underflows IEEE-754 floats to 0.0, whereas log-sums preserve exact ordering.`,
-        String.raw`Because raw probabilities cannot be normalized.`,
-        String.raw`Logarithms make matrix dimensions square.`,
+        String.raw`Kalman gain \(K_t \to 0\), ignoring noisy sensor readings completely.`,
+        String.raw`Kalman gain \(K_t \to 1\), trusting the exact sensor measurement \(z_t\) and collapsing posterior variance \(\sigma_{t|t}^2 \to 0\).`,
+        String.raw`Posterior variance doubles at each observation.`,
+        String.raw`Prediction ignores process noise \(Q\).`,
+      ],
+      answer: 1,
+      explanation: String.raw`As measurement noise \(r \to 0\), \(K_t \to 1\), snapping state estimate \(\hat{x}_{t|t}\) directly to observation \(z_t\) with zero residual variance.`,
+    },
+    {
+      prompt: String.raw`Suppose a noisy telemetry probe tells you node health, yet under BOTH probe outcomes your best legal action remains <code>Restart</code>. What is \(\text{VPI}(\text{Probe})\)?`,
+      options: [
+        String.raw`Strictly positive equal to restart cost.`,
+        String.raw`Equal to the posterior entropy reduction.`,
+        String.raw`Negative because running a probe consumes CPU.`,
+        String.raw`Exactly zero — information that never changes any optimal decision has zero decision value before probe fees.`,
+      ],
+      answer: 3,
+      explanation: String.raw`If \(a^* = \arg\max_a \text{EU}(a \mid e, e_j)\) is unchanged across every outcome \(e_j\), the expected max equals \(\max_a \text{EU}(a \mid e)\), yielding \(\text{VPI} = 0\).`,
+    },
+    {
+      prompt: String.raw`Why must production Viterbi implementations sum log-probabilities instead of multiplying raw transition/emission floats?`,
+      options: [
+        String.raw`Multiplying hundreds of probabilities below \(1\) underflows IEEE-754 float64 to \(0.0\), destroying path comparisons.`,
+        String.raw`Because probabilities cannot sum to 1 without logarithms.`,
+        String.raw`Logarithms reduce time complexity from \(O(T|S|^2)\) to \(O(T)\).`,
+        String.raw`Logarithms automatically estimate transition matrices without training data.`,
       ],
       answer: 0,
-      explanation: String.raw`In log-space, \(\prod_t p_t\) becomes \(\sum_t \ln p_t\), eliminating underflow across arbitrary sequence lengths.`,
+      explanation: String.raw`Monotonic logarithm transforms \(\prod_t p_t\) into \(\sum_t \ln p_t\), preserving exact argmax rankings across arbitrarily long telemetry streams without underflow.`,
+    },
+    {
+      prompt: String.raw`When monitoring Particle Filter health via Effective Sample Size \(N_{\text{eff}} = 1 / \sum_{i=1}^N \tilde{w}_i^2\), what happens if \(N_{\text{eff}}\) collapses toward \(1\)?`,
+      options: [
+        String.raw`Particles spread uniformly across the entire state space.`,
+        String.raw`One lucky particle holds nearly all weight while \(N-1\) particles carry almost zero weight; trigger low-variance systematic resampling plus transition jitter.`,
+        String.raw`The system converges automatically to the exact Kalman Filter solution.`,
+        String.raw`Transition noise \(Q\) drops to zero automatically.`,
+      ],
+      answer: 1,
+      explanation: String.raw`When a single normalized weight \(\tilde{w}_1 \approx 1\), \(\sum \tilde{w}_i^2 \approx 1\) so \(N_{\text{eff}} \approx 1\), signaling weight degeneracy that requires resampling and process roughening.`,
     },
   ]}
 />

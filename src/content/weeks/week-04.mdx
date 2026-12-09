@@ -4,41 +4,46 @@ week: 4
 module: 1
 moduleLabel: "Module 1 · Search & CSPs"
 title: "Adversarial Search & Decision Theory"
-aima: "Ch. 5 (p. 146), Ch. 16.1–16.3 (p. 528)"
+aima: "Ch. 5 (p. 146), Ch. 16.1–16.3, 16.6 (p. 528)"
 analogy: "Red-team/blue-team attack graphs, worst-case SLA bounds, and diagnostic probe budgeting."
 deliverable: "Lab 2 Released: K8s CSP Scheduler"
 status: "Complete B.S. Lecture"
 objectives:
-  - "Implement Minimax and Alpha-Beta pruning; analyze why optimal move ordering halves the exponent to O(b^(m/2))."
-  - "Contrast worst-case Minimax against stochastic Expectimax and anytime Monte Carlo Tree Search (UCT)."
-  - "Apply Maximum Expected Utility (MEU), risk-aversion utility curves, and Value of Perfect Information (VPI)."
+  - "Implement Minimax, H-Minimax cutoff evaluation, and Alpha-Beta pruning; prove why optimal ordering halves the exponent to O(b^(m/2)) (Knuth-Moore)."
+  - "Contrast worst-case Minimax against stochastic Expectiminimax and anytime Monte Carlo Tree Search (UCT)."
+  - "Apply Maximum Expected Utility (MEU), positive affine invariance, concave risk aversion, and Value of Perfect Information (VPI)."
+  - "Bridge game-tree search with classical deterministic architectures (FSMs, Behavior Trees, GOAP, Utility AI) and Elo ratings."
 ---
 
 import Callout from '../../components/Callout.astro';
 import QuickCheck from '../../components/QuickCheck.astro';
 
 <Callout type="aima">
-  **Master:** AIMA 4th US Ed. **Ch. 5** (Minimax, Alpha-Beta, Stochastic Games, MCTS, pp. 146–179) and **Ch. 16.1–16.3, 16.6** (Expected Utility Theory &amp; VPI intro, pp. 528–539, 547).
+  **Master:** AIMA 4th US Ed. **Ch. 5** (Minimax, Alpha-Beta, Heuristic Cutoffs, Stochastic Games, MCTS, pp. 146–179) and **Ch. 16.1–16.3, 16.6** (Expected Utility Theory, Risk Attitudes &amp; VPI intro, pp. 528–539, 547).
 </Callout>
 
-## 1. Minimax &amp; Alpha-Beta Pruning
+## 1. Minimax, H-Minimax Cutoffs &amp; Alpha-Beta Pruning (Ch. 5.1–5.3)
 
-In zero-sum adversarial interactions (`MAX` maximizes utility while `MIN` minimizes it), the backed-up value of any node is:
+In zero-sum adversarial systems (`MAX` maximizes utility while `MIN` minimizes it), full-depth **Minimax** evaluates terminal payoffs upward, whereas depth-limited **$\text{H-Minimax}(s, d)$** replaces intractable full rollouts past cutoff predicate $\text{IsCutoff}(s, d)$ with a linear heuristic $\text{Eval}(s) = \sum_{i} w_i f_i(s)$:
 
 $$
-\text{Minimax}(s) = \begin{cases}
-\text{Utility}(s) & \text{if } \text{Terminal}(s) \\
-\max_{a \in A(s)} \text{Minimax}(\text{Result}(s,a)) & \text{if Player}(s) = \text{MAX} \\
-\min_{a \in A(s)} \text{Minimax}(\text{Result}(s,a)) & \text{if Player}(s) = \text{MIN}
+\text{H-Minimax}(s, d) = \begin{cases}
+\text{Eval}(s) & \text{if } \text{Terminal}(s) \text{ or } \text{IsCutoff}(s, d) \\
+\max_{a \in A(s)} \text{H-Minimax}(\text{Result}(s,a), d + 1) & \text{if Player}(s) = \text{MAX} \\
+\min_{a \in A(s)} \text{H-Minimax}(\text{Result}(s,a), d + 1) & \text{if Player}(s) = \text{MIN}
 \end{cases}
 $$
 
-**Alpha-Beta Pruning** computes the *exact same* root decision without traversing provably irrelevant branches by tracking bounds along the active path:
-- $\alpha$: best (highest) value already guaranteed to `MAX` somewhere above.
-- $\beta$: best (lowest) value already guaranteed to `MIN` somewhere above.
-- **Prune rule:** Inside a `MIN` node, once candidate value $v \le \alpha$, `MAX` will never choose this branch—stop expanding remaining siblings! Inside a `MAX` node, once $v \ge \beta$, `MIN` will never allow reaching this node.
+**Alpha-Beta Pruning** computes the **exact same backed-up value and root action** while skipping dominated subtrees via recursive bounds $(\alpha, \beta)$:
+- $\alpha$: highest payoff already guaranteed to `MAX` along ancestors (init $-\infty$).
+- $\beta$: lowest payoff already guaranteed to `MIN` along ancestors (init $+\infty$).
+- **Beta cutoff (`MAX` node):** Stop looping as soon as child value $v \ge \beta$ (`MIN` above will never allow play here).
+- **Alpha cutoff (`MIN` node):** Stop looping as soon as child value $v \le \alpha$ (`MAX` above already holds $\ge \alpha$).
 
-With worst move ordering, Alpha-Beta inspects $O(b^m)$ leaves (no savings). With **optimal move ordering** (best moves examined first), complexity drops to **$O(b^{m/2})$** — doubling reachable search depth on fixed CPU/time budgets.
+### Worked Trace &amp; Knuth–Moore Theorem ($O(b^{m/2})$)
+Trace Problem P1.3: `MAX` root ($-\infty, +\infty$) probes left child `MIN M1` over `[4, 7, 2]`: $v$ starts at $4$ ($\beta_{\text{M1}} \leftarrow 4$), stays $4$ on $7$, drops to $2$ ($\beta_{\text{M1}} \leftarrow 2$), and returns `2`, updating root $\alpha = \max(-\infty, 2) = 2$. Next `MAX` enters `M2` ($2, +\infty$) and probes first leaf `1`: immediately $v = 1 \le \alpha = 2$, proving `M2` returns at most `1`, so `MAX` will never pick `M2`. Leaves `[9, 8]` prune untouched!
+
+Under worst ordering, Alpha-Beta inspects all $b^m$ leaves. Under **optimal move ordering** (exploring Principal Variation children first), **Knuth &amp; Moore (1975)** proved leaf evaluations drop from $b^m$ down to exact **$b^{\lceil m/2 \rceil} + b^{\lfloor m/2 \rfloor} - 1$** ($= 2b^{m/2} - 1$ for even $m$, scaling as **$O(b^{m/2})$** and doubling searchable horizon depth). Practical engines approximate optimal ordering using **Iterative Deepening**, **Transposition Tables** (Zobrist hashes caching best refutations), **Killer Moves**, and **Quiescence Search** (extending unstable horizon states past cutoff $d$).
 
 <div class="not-prose my-5">
   <svg viewBox="0 0 720 185" class="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2" role="img" aria-label="Alpha-Beta pruning diagram matching Problem P1.3">
@@ -71,41 +76,55 @@ With worst move ordering, Alpha-Beta inspects $O(b^m)$ leaves (no savings). With
 
 ---
 
-## 2. Expectimax &amp; Monte Carlo Tree Search (MCTS)
+## 2. Expectiminimax &amp; Monte Carlo Tree Search (Ch. 5.4–5.5)
 
-Real infrastructure failures and stochastic workloads aren't malicious adversaries—modeling random packet loss or node reboots with worst-case Minimax yields overly pessimistic paralysis. **Expectimax** replaces `MIN` nodes with expectation `CHANCE` nodes weighted by transition probability $P(s' \mid s, a)$:
-
-$$
-V_{\text{chance}}(s, a) = \sum_{s'} P(s' \mid s, a) V(s')
-$$
-
-When branching factors are massive or heuristic evaluation functions are unreliable, **MCTS** builds an asymmetric search tree via repeated rollouts of four phases (**Selection** $\to$ **Expansion** $\to$ **Simulation** $\to$ **Backpropagation**), choosing child actions via **UCT**:
+Real cluster faults follow probability distributions rather than worst-case adversaries. **Expectiminimax** handles both adversaries and stochastic `CHANCE` nodes (taking expected value $\sum_{s'} P(s'\mid s, a) V(s')$ across chance outcomes):
 
 $$
-\text{UCT}(s, a) = \frac{W(s, a)}{N(s, a)} + c\sqrt{\frac{\ln N(s)}{N(s, a)}}
+\text{Expectiminimax}(s) = \begin{cases}
+\text{Utility}(s) & \text{if Terminal}(s) \\
+\max_a \text{Expectiminimax}(\text{Result}(s,a)) & \text{if MAX} \\
+\min_a \text{Expectiminimax}(\text{Result}(s,a)) & \text{if MIN} \\
+\sum_{r} P(r)\,\text{Expectiminimax}(\text{Result}(s, r)) & \text{if CHANCE}
+\end{cases}
 $$
 
-where $W(s, a)$ is cumulative simulated reward, $N(s, a)$ is child visit count (unvisited children $N(s, a) = 0$ receive $+\infty$ priority), $N(s)$ is parent visits, and $c$ tunes exploration vs. exploitation (note: **quiescence search** and **transposition tables** mitigate shallow depth cutoffs and repeated states).
+When branching explodes ($b \gt 50$), **Monte Carlo Tree Search (MCTS)** loops four asymmetric rollout phases:
+1. **Selection:** Walk stored tree picking the child maximizing **UCT (Upper Confidence Bound for Trees)** (normalizing win payoffs $z \in [0, 1]$ to match $c=\sqrt{2}$, and negating payoffs at opponent `MIN` plies in 2-player zero-sum games):
+   $$
+   \text{UCT}(s, a) = \frac{W(s, a)}{N(s, a)} + c\sqrt{\frac{\ln N(s)}{N(s, a)}} \qquad (\text{unvisited actions } N=0 \text{ get priority } +\infty)
+   $$
+2. **Expansion:** Attach one unvisited child leaf.
+3. **Simulation (Playout):** Sample randomized/fast-heuristic rollout to outcome $z$.
+4. **Backpropagation:** Update $N(s,a) \mathrel{+}= 1$, $W(s,a) \mathrel{+}= z_{\text{player}(s)}$ back to the root.
+
+*Worked UCT Calculation ($c = \sqrt{2} \approx 1.4142$, parent $N(s) = 100$, $\ln 100 \approx 4.6052$):*
+- Arm `RouteA`: $60/80$ wins ($N_A = 80$) $\implies 0.7500 + 1.4142\sqrt{4.6052/80} = 0.7500 + 0.3393 = \mathbf{1.0893}$.
+- Arm `RouteB`: $11/15$ wins ($N_B = 15$) $\implies 0.7333 + 1.4142\sqrt{4.6052/15} = 0.7333 + 0.7836 = \mathbf{1.5169}$.
+UCT selects `RouteB` to collapse uncertainty despite slightly lower mean win rate! *(Policy/value neural priors upgrade UCT to AlphaZero's PUCT.)*
 
 ---
 
-## 3. Utility Theory, Risk &amp; Value of Perfect Information (Ch. 16)
+## 3. Utility Theory, Risk Attitudes &amp; Hybrid Production AI (Ch. 16)
 
-Under the six **von Neumann–Morgenstern axioms** (orderability, transitivity, continuity, substitutability, monotonicity, decomposability), rational preferences are captured by a real **utility function** $U(s)$ and **Maximum Expected Utility (MEU)**:
+Under the six **von Neumann–Morgenstern axioms** (orderability, transitivity, continuity, substitutability, monotonicity, decomposability), rational preferences reduce to **Maximum Expected Utility (MEU)**:
 
 $$
 a^* = \arg\max_{a} \text{EU}(a \mid e), \qquad \text{EU}(a \mid e) = \sum_{s'} P(s' \mid a, e)\,U(s')
 $$
 
-Risk-averse operators exhibit **concave** utility $U(\cdot)$, where certainty equivalent $\text{CE}(L) = U^{-1}(\text{EU}(L)) \lt  \text{EMV}(L)$ reflects a positive risk premium. Crucially, **Expectimax requires positive affine invariance** ($U' = aU + b, a \gt  0$), whereas Minimax is invariant to *any* strictly monotonic transform!
+- **Positive Affine vs. Monotonic Invariance:** Any strictly increasing transformation $U'=f(U)$ preserves ordinal Minimax choices, whereas Expectimax averages utilities linearly and stays invariant **strictly under positive affine transformations** $U'(s) = aU(s) + b$ ($a \gt 0$).
+- **Concave Risk-Aversion Trace (P1.7):** Under $U(\ell) = -\ell^2$, deterministic $20\text{ ms}$ latency (`Route R1`) yields $\mathbb{E}[U(R1)] = -20^2 = \mathbf{-400}$. Stochastic `Route R2` ($10\text{ ms}$ $80\%$, $50\text{ ms}$ $20\%$) gives lower mean latency $18\text{ ms}$, yet expected utility drops to $0.8(-100) + 0.2(-2500) = \mathbf{-580} \lt -400$: strict concavity enforces tail-latency SLA safety!
+- **Value of Perfect Information (VPI):** $\text{VPI}_e(E_j) = \big(\sum_{e_j} P(e_j \mid e)\max_a \text{EU}(a \mid e, e_j)\big) - \max_a \text{EU}(a \mid e) \ge 0$ (derived in Week 10).
 
-To price diagnostic telemetry before mutating production state (expanded in Week 10), the **Value of Perfect Information (VPI)** measures the expected gain in MEU from learning exact value $e_j$ of variable $E_j$:
+### Production Decision Architectures &amp; Adversarial Elo Evaluation
+In production controllers and games ([HF ML for Games Bonus 1](https://huggingface.co/learn/ml-games-course/unitbonus1/ai-and-games)), deterministic state structures excel: **Finite State Machines (FSMs)** for failover transitions, **Behavior Trees** (`Selector`/`Sequence` remediation playbooks), **Utility AI** (direct MEU scoring), and **GOAP** (PDDL goal synthesis). In self-play arenas ([HF Deep RL Unit 7](https://huggingface.co/learn/deep-rl-course/unit7/self-play)), track anchored **Elo ratings**:
 
 $$
-\text{VPI}_e(E_j) = \left(\sum_{e_j} P(E_j = e_j \mid e)\max_{a} \text{EU}(a \mid e, E_j = e_j)\right) - \max_{a} \text{EU}(a \mid e) \ge 0
+E_A = \frac{1}{1 + 10^{(R_B - R_A)/400}}, \qquad R_A^{\text{new}} = R_A + K(S_A - E_A)
 $$
 
-Because averaging $\max$ beats $\max$ of averages (Jensen's inequality / information can never hurt an optimal planner in expectation), $\text{VPI}_e(E_j) \ge 0$ always holds.
+*(With $R_A=1600, R_B=1400, K=32, S_A=1$: $E_A = 1/(1+10^{-0.5}) \approx 0.7597 \implies R_A^{\text{new}} = 1600 + 32(0.2403) = \mathbf{1607.69}$.)*
 
 ---
 
@@ -113,16 +132,17 @@ Because averaging $\max$ beats $\max$ of averages (Jensen's inequality / informa
 
 | Game / Decision Concept | Production Systems Analog |
 | :--- | :--- |
-| Minimax / Alpha-Beta | Adversarial attack-path modeling &amp; worst-case DDoS mitigation budgeting |
-| Expectimax | Evaluating failover routes against measured stochastic packet-loss rates |
-| MCTS (UCT) | Anytime rollout search for combinatorial deployment or query optimization |
-| Concave utility $U(x)$ | Penalizing SLA breach tail risk (p99.9 outage) non-linearly over raw EC2 dollars |
+| Minimax / Alpha-Beta | Red-team vs. blue-team worst-case attack blast-radius bounds |
+| Expectiminimax &amp; Concave $U$ | Tail-latency SLA protection penalizing p99.9 outages super-linearly |
+| MCTS (UCT) &amp; Behavior Trees | Anytime rollout optimization + deterministic incident runbook trees |
+| Elo Rating Tracking | Head-to-head A/B model leaderboard &amp; LLM-as-Judge pairwise arena |
 
 ---
 
-## 5. Reference Python: Alpha-Beta Pruning Search
+## 5. Reference Python: Alpha-Beta, UCT Selection &amp; Elo Update
 
 ```python
+import math
 from typing import Callable, Tuple
 
 def alphabeta(
@@ -134,8 +154,9 @@ def alphabeta(
     actions_fn: Callable,
     result_fn: Callable,
     eval_fn: Callable,
+    terminal_fn: Callable | None = None,
 ) -> Tuple[float, object | None]:
-    if depth == 0:
+    if depth == 0 or (terminal_fn is not None and terminal_fn(state)):
         return eval_fn(state), None
     actions = list(actions_fn(state))
     if not actions:
@@ -147,71 +168,116 @@ def alphabeta(
         for act in actions:
             child_val, _ = alphabeta(
                 result_fn(state, act), depth - 1, alpha, beta, False,
-                actions_fn, result_fn, eval_fn
+                actions_fn, result_fn, eval_fn, terminal_fn
             )
             if child_val > val:
                 val, best_act = child_val, act
             alpha = max(alpha, val)
             if alpha >= beta:
-                break  # Beta cutoff
+                break
         return val, best_act
     else:
         val = float("inf")
         for act in actions:
             child_val, _ = alphabeta(
                 result_fn(state, act), depth - 1, alpha, beta, True,
-                actions_fn, result_fn, eval_fn
+                actions_fn, result_fn, eval_fn, terminal_fn
             )
             if child_val < val:
                 val, best_act = child_val, act
             beta = min(beta, val)
             if alpha >= beta:
-                break  # Alpha cutoff
+                break
         return val, best_act
+
+def uct_score(total_reward: float, child_visits: int, parent_visits: int, c: float = math.sqrt(2.0)) -> float:
+    if child_visits == 0:
+        return float("inf")
+    return (total_reward / child_visits) + c * math.sqrt(math.log(max(parent_visits, 1)) / child_visits)
+
+def elo_update(r_a: float, r_b: float, score_a: float, k: float = 32.0) -> Tuple[float, float]:
+    """Symmetric zero-sum Elo update where score_a in {1.0=win, 0.5=draw, 0.0=loss}."""
+    expected_a = 1.0 / (1.0 + 10.0 ** ((r_b - r_a) / 400.0))
+    delta = k * (score_a - expected_a)
+    return r_a + delta, r_b - delta
+
+if __name__ == "__main__":
+    tree = {"R": [("M1", "L1"), ("M2", "L2")], "L1": [("a", 4), ("b", 7), ("c", 2)], "L2": [("d", 1), ("e", 9), ("f", 8)]}
+    val, act = alphabeta("R", 2, float("-inf"), float("inf"), True, lambda s: [x[0] for x in tree.get(s, [])], lambda s, a: dict(tree[s])[a], lambda s: float(s) if isinstance(s, int) else 0.0)
+    assert val == 2.0 and act == "M1"
+    assert uct_score(11, 15, 100) > uct_score(60, 80, 100)
+    ra_new, _ = elo_update(1600.0, 1400.0, 1.0)
+    assert abs(ra_new - 1607.6881) < 1e-3
 ```
 
 <Callout type="failure-mode" title="Production Failure Mode: Horizon Effect &amp; Pruning Under Chance">
-  Fixed depth cutoffs create the **horizon effect**: delaying an inevitable failover or quota exhaustion just past `depth` makes a doomed branch look clean. Similarly, applying standard Alpha-Beta cutoffs directly across stochastic `CHANCE` nodes is **unsound** unless payoffs are strictly bounded; unbounded positive/negative utility tails mean an uninspected chance outcome can swing the average unpredictably.
+  Fixed search depth creates the **horizon effect**: pushing an unavoidable outage or quota exhaust just beyond `depth` makes a bad plan appear clean unless extended via Quiescence Search. Worse, naive Alpha-Beta cutoffs across stochastic `CHANCE` nodes are **unsound** unless leaf values lie within strict bounds because rare high-variance outcomes can swing expectation arbitrarily.
 </Callout>
 
 ## 6. Free Reference Resources
 
 - **UC Berkeley CS 188 — Lecture 8 &amp; 9: Games, Expectimax &amp; Utilities:** [inst.eecs.berkeley.edu/~cs188](https://inst.eecs.berkeley.edu/~cs188/)
-- **Stanford CS221 — Game Playing &amp; MCTS Notes:** [stanford-cs221.github.io](https://stanford-cs221.github.io/)
-- **Browne et al. (2012) — A Survey of Monte Carlo Tree Search Methods:** Classic algorithmic survey of UCT variants.
+- **HF ML for Games — Bonus 1: Classical Game AI (FSMs, Behavior Trees, GOAP, Utility AI):** [huggingface.co/learn/ml-games-course/unitbonus1/ai-and-games](https://huggingface.co/learn/ml-games-course/unitbonus1/ai-and-games)
+- **HF Deep RL Course — Unit 7: Self-Play &amp; Elo Evaluation:** [huggingface.co/learn/deep-rl-course/unit7/self-play](https://huggingface.co/learn/deep-rl-course/unit7/self-play)
+- **Browne et al. (2012) — A Survey of Monte Carlo Tree Search Methods:** Standard algorithmic UCT survey.
 
 <QuickCheck
   quizId="w4"
   questions={[
     {
-      prompt: String.raw`With branching factor \(b = 16\) and depth \(m = 6\), moving from Minimax (\(O(b^m)\)) to Alpha-Beta with optimal move ordering (\(O(b^{m/2})\)) reduces worst-case leaf evaluations by roughly:`,
+      prompt: String.raw`With branching factor \(b = 16\) and depth \(m = 6\), moving from Minimax (\(O(b^m)\)) to Alpha-Beta under optimal move ordering (\(O(b^{m/2})\)) drops evaluated leaves from \(16^6 \approx 1.68 \times 10^7\) down to exact Knuth–Moore bound:`,
       options: [
-        String.raw`A factor of \(2\)`,
-        String.raw`From \(16^6 \approx 1.68 \times 10^7\) down to \(16^3 = 4{,}096\)`,
-        String.raw`Only removes terminal duplicates`,
+        String.raw`\(16^5 = 1{,}048{,}576\)`,
+        String.raw`\(8{,}191\) (\(2\cdot 16^3 - 1\), asymptotically \(O(b^{m/2})\))`,
+        String.raw`\(16 \times 6 = 96\)`,
+        String.raw`\(16^6 / 2 \approx 8.39 \times 10^6\)`,
       ],
       answer: 1,
-      explanation: String.raw`Optimal move ordering halves the search exponent from \(m\) to \(m/2\), turning \(16^6\) into \(16^3 = 4{,}096\).`,
+      explanation: String.raw`Under optimal PV ordering, even-ply Alpha-Beta inspects exactly \(2b^{m/2} - 1 = 2(4{,}096) - 1 = 8{,}191\) leaves, halving the exponent.`,
     },
     {
-      prompt: String.raw`If we replace utilities \(U(s)\) with \(U'(s) = U(s)^3\) (preserving rank order but skewing extreme magnitudes), which algorithm's optimal root decision can change?`,
+      prompt: String.raw`If we apply strictly increasing non-affine transform \(U'(s) = U(s)^3\) across all states, which algorithm's optimal root choice can change?`,
       options: [
-        String.raw`Minimax`,
-        String.raw`Expectimax`,
-        String.raw`Both always return identical actions`,
+        String.raw`Minimax only`,
+        String.raw`Depth-limited Alpha-Beta pruning only`,
+        String.raw`Expectimax (weighted expectation requires positive affine invariance \(aU + b\), \(a \gt 0\))`,
+        String.raw`Neither Minimax nor Expectimax changes`,
       ],
-      answer: 1,
-      explanation: String.raw`Minimax depends only on ordinal comparisons (\(\max/\min\)), whereas Expectimax takes weighted averages that require affine-invariant cardinal utilities.`,
+      answer: 2,
+      explanation: String.raw`Minimax depends solely on ordinal comparisons, whereas Expectimax forms convex combinations that stay invariant only under positive affine scaling.`,
     },
     {
-      prompt: String.raw`In MCTS, what role does the second term \(c\sqrt{\ln N(s) / N(s,a)}\) in the UCT formula play?`,
+      prompt: String.raw`In MCTS with \(c = \sqrt{2}\), parent visits \(N(s)=100\), RouteA (\(60/80 = 0.75\)), and RouteB (\(11/15 \approx 0.7333\)), why does UCT pick RouteB?`,
       options: [
-        String.raw`It penalizes states that have already won.`,
-        String.raw`It adds an optimism bonus for under-visited actions so promising lines aren't starved after one unlucky rollout.`,
-        String.raw`It computes the exact Bellman discount factor.`,
+        String.raw`Because RouteB's exploration bonus \(\sqrt{2\ln(100)/15} \approx 0.7836\) pushes \(\text{UCT}_B \approx 1.5169 \gt \text{UCT}_A \approx 1.0893\).`,
+        String.raw`Because RouteB always achieves higher raw empirical win probability.`,
+        String.raw`Because MCTS resets win counts \(W(s,a)\) to zero every 50 rollouts.`,
+        String.raw`Because UCT minimizes uncertainty by choosing the largest visit count \(N(s,a)\).`,
       ],
-      answer: 1,
-      explanation: String.raw`As parent visits \(N(s)\) grow while child visits \(N(s,a)\) remain small, the exploration bonus grows logarithmically, guaranteeing every action is sampled.`,
+      answer: 0,
+      explanation: String.raw`Under-sampled arms receive a larger \(\sqrt{\ln N(s) / N(s,a)}\) confidence radius, preventing premature starvation.`,
+    },
+    {
+      prompt: String.raw`Under strictly concave latency utility \(U(\ell)\), why can a controller reject Route B (80% \(10\text{ ms}\), 20% \(50\text{ ms}\)) in favor of guaranteed \(20\text{ ms}\) Route A even though Route B has lower mean latency?`,
+      options: [
+        String.raw`Because Jensen's inequality \(\mathbb{E}[U(L)] \lt U(\mathbb{E}[L])\) penalizes extreme tail spikes super-linearly (risk aversion).`,
+        String.raw`Because mean latency is computed geometrically rather than linearly.`,
+        String.raw`Because concave utility functions enforce risk-seeking behavior on stochastic nodes.`,
+        String.raw`Because Route B is strictly dominated in every possible outcome realization.`,
+      ],
+      answer: 0,
+      explanation: String.raw`Concavity over outcomes makes high-variance tail failures outweigh minor average gains in Expected Utility.`,
+    },
+    {
+      prompt: String.raw`Why must self-play reinforcement learning benchmarks track anchored ratings like Elo instead of raw episodic reward?`,
+      options: [
+        String.raw`Because zero-sum self-play always assigns reward 0 even when policies improve.`,
+        String.raw`Because self-play policies cannot use Monte Carlo rollouts.`,
+        String.raw`Because raw episodic return scales directly with opponent weakness; win rates stay ~50% as both agents improve, whereas anchored Elo tracks transitive skill gains.`,
+        String.raw`Because Elo eliminates all cyclic non-transitivity in rock-paper-scissors games mathematically.`,
+      ],
+      answer: 2,
+      explanation: String.raw`Anchored pairwise Elo/TrueSkill tournament pools measure true relative progression against fixed reference checkpoints (note: cyclic rock-paper-scissors strategies still require population Nash/rating evaluation).`,
     },
   ]}
 />
